@@ -1,11 +1,11 @@
 ---
 name: "job-kit"
-description: "Job-application kit - triage a job search (a LinkedIn search link, several postings, or one posting: is it worth applying to?) into a ranked apply / maybe / skip shortlist, build a resume tailored to a posting, review a resume with a scored reviewer panel, or prepare the application (cover letter, tailoring note, interview and offer prep), adapted per domain profile. Use whenever the user shares a job-search or job-posting link, asks which jobs fit them, wants a shortlist, or mentions applying, a CV or resume, a cover letter or interview prep, even if they never name the kit."
+description: "Job-application kit - triage a job search (a LinkedIn search link, several postings, or one posting: is it worth applying to?) into a ranked apply / maybe / skip shortlist, build a resume tailored to a posting, review a resume with a scored reviewer panel, prepare the application (cover letter, tailoring note, interview and offer prep), adapted per domain profile, or track applications (what was sent, to whom, when, with which resume, status and follow-ups). Use whenever the user shares a job-search or job-posting link, asks which jobs fit them, wants a shortlist, says they applied or heard back from a company, asks what is waiting on them, or mentions applying, a CV or resume, a cover letter or interview prep, even if they never name the kit."
 ---
 
-# Job kit: triage, build, review, recruit
+# Job kit: triage, build, review, recruit, track
 
-One package for job applications. Four options on one shared base (config, rules, domain profiles):
+One package for job applications. Five options on one shared base (config, rules, domain profiles):
 
 | Option | Trigger | Output |
 |---|---|---|
@@ -13,6 +13,7 @@ One package for job applications. Four options on one shared base (config, rules
 | **Build** | "build / make / tailor a resume for X", a posting with a request for a resume | One-page resume PDF + HTML + Markdown in the company folder |
 | **Review** | "review / score / check my resume" | Scored report next to the resume |
 | **Recruit** | "cover letter", "tailoring note", "prepare the application", "interview prep", "offer" | Cover letter PDF + tailoring note (with interview and offer prep) |
+| **Track** | "I applied to X", "sent my CV to Y", "got an interview / offer / rejection from Z", "what's waiting on me", "where do my applications stand", "follow-ups" | `Applications/applications.json` in the jobs folder + the Applications tab of the result page |
 
 "Full application" / "everything for X" = Build → Review (full panel) → fix → Recruit. A search link or a batch of postings = Triage first, then the same chain for the postings the user picks. If the request is ambiguous, start with the most likely option and say which.
 
@@ -91,6 +92,7 @@ Tailoring to a specific job is Build with a posting. Two layers: the domain prof
 5. **Render** (section 6). **Fit the page limit:** cut by the profile's "cut first" list, then the weakest older bullet, then words. **Use leftover space:** if more than about 8% of the page is empty, add the next-best master bullet.
 6. **Quick review** (Review parts C, D, F and the rules, no panel). Fix and re-render.
 7. **Verify** (section 6). Deliver HTML, PDF and a Markdown copy in the company folder.
+8. **Track** (section 5b): add the application as `ready` with the resume just built (and `--triage`/`--job-id` when it came from a triage run), unless it is already tracked.
 
 ## 4. Option: Review
 
@@ -185,7 +187,7 @@ Browsing is read-only. Never click Apply, Easy Apply, Save, Follow, Message or a
 
 Save every listing into `<jobs folder>/Triage/<search label> - <YYYY-MM-DD>/postings/postings.jsonl`, one JSON line per posting, and never write that file by hand: for a posting you read in the browser pane or got pasted, write the description to a temporary text file (outside the skill folder) and run `python <skill folder>/scripts/postings_io.py add --folder "<postings folder>" --id "<id>" --title "<title>" --company "<company>" --location "<location>" --mode "<work mode, in the posting's wording, for example Hybrid, 2 days a week>" --posted "<date>" --link "<link>" --source "<site name>" --body-file "<the text file>"` (`--body-file -` reads standard input). It escapes the text itself and skips an id that is already saved; save each posting right after reading it. `postings_io.py list --folder ...` shows what is saved. Every source writes this same record (id, title, company, location, mode, posted, link, source, body), so the pre-filter, ranking and result page work the same whatever the source. Folders from before, with one `<Company> - <id>.md` file per job (`# Title`, then `Company:`, `Location:`, `Work mode:`, `Posted:`, `Link:`, `Job ID:`, `Source:`, a blank line, the description), are still read, and `postings_io.py convert --folder ...` turns them into the new file. The id is the number in LinkedIn's `currentJobId` or `/jobs/view/<id>`; use it to drop duplicates, and write the link as `https://www.linkedin.com/jobs/view/<id>/` without the tracking parameters (`eBP`, `trackingId`, `refId` and the like), which identify the user's session and mean nothing to anyone else. If a description could not be read in full (still cut off, behind a wall), mark the listing **unread** in the report instead of ranking it from the title.
 
-A listing is an application in progress when its company folder in the jobs folder names this job (its ID or exact title): list it as "already in progress" and do not rank it again. A company folder that does not name the job (another role at a company the user already applied to) is not in progress: rank it, and say that the company folder exists. The same title, company and place under a new job ID is a repost: keep one row and note the other ID.
+A listing is an application in progress when its job ID is in the application tracker (section 5b), or when its company folder in the jobs folder names this job (its ID or exact title): list it as "already in progress" and do not rank it again. A company folder that does not name the job (another role at a company the user already applied to) is not in progress: rank it, and say that the company folder exists. The same title, company and place under a new job ID is a repost: keep one row and note the other ID.
 
 ### Pre-filter script
 
@@ -229,13 +231,46 @@ Save `<jobs folder>/Triage/Triage - <search label> - <YYYY-MM-DD>.md`, in the us
 
 ### Result page
 
-Triage is one automatic run, from the search link to the page, with no commands left to the user: fetch, sort, rank, report, page. The sorter always writes `shortlist.html` next to `prefilter.json`. After ranking, write your verdicts as `verdicts.json` in the same folder (`{"<job id>": {"verdict": "Apply|Maybe|Skip", "reason": "one line"}}`, every row you ranked; for each Apply and Maybe row also add `"strengths"`, `"gaps"` (lists of short items, from the report's notes) and `"question"` (for Maybe, the question that would settle it), in the report's language) and run `python <skill folder>/scripts/build_results_page.py --prefilter <folder>/prefilter.json --verdicts <folder>/verdicts.json --out <folder>/shortlist.html --title "<search label>"` to rebuild it with the verdicts. Then show the page to the user without being asked (send or open the file) and give its path. It is a local, self-contained file: a filterable, sortable table of every posting with its verdict, reason and link. Clicking a row expands it in place: the assessment (strengths, gaps, question), the listing facts and the full posting text (read from the `postings` folder next to `prefilter.json`, or `--postings`), so the user rarely needs to open LinkedIn. Posting text is shown as plain text only. It lives in the jobs folder, never in the skill folder.
+Triage is one automatic run, from the search link to the page, with no commands left to the user: fetch, sort, rank, report, page. The sorter always writes `shortlist.html` next to `prefilter.json`. After ranking, write your verdicts as `verdicts.json` in the same folder (`{"<job id>": {"verdict": "Apply|Maybe|Skip", "reason": "one line"}}`, every row you ranked; for each Apply and Maybe row also add `"strengths"`, `"gaps"` (lists of short items, from the report's notes) and `"question"` (for Maybe, the question that would settle it), in the report's language) and run `python <skill folder>/scripts/build_results_page.py --prefilter <folder>/prefilter.json --verdicts <folder>/verdicts.json --out <folder>/shortlist.html --title "<search label>"` to rebuild it with the verdicts (add `--applications <jobs folder>/Applications/applications.json` when that file exists, so tracked jobs show their application status and the page gets the Applications tab). Then show the page to the user without being asked (send or open the file) and give its path. It is a local, self-contained file: a filterable, sortable table of every posting with its verdict, reason and link. Clicking a row expands it in place: the assessment (strengths, gaps, question), the listing facts and the full posting text (read from the `postings` folder next to `prefilter.json`, or `--postings`), so the user rarely needs to open LinkedIn. Posting text is shown as plain text only. It lives in the jobs folder, never in the skill folder.
 
 ### Hand-off
 
 End with one question and wait: "Build resumes for these N Apply postings?", naming them, and offering the Maybe rows separately. Do not start Build, Review or Recruit unasked: each takes real time and the user may want to drop a row first. When the user says yes, run Build for each chosen posting, one at a time, reusing the saved posting text (copy it into the company folder as `<Company> - Job Posting.md`, section 1) and the triage's gap map as the Build step 2 mapping; add Recruit only if they ask for it.
 
 Before reporting: open the saved report and check that every listing read has exactly one row or one line in the unread / in-progress section, that every row has a verdict, and that no link carries tracking parameters.
+
+## 5b. Option: Track
+
+Keep a record of every application: what was sent, to whom, when, with which resume, where it stands and what the next step is. The record is personal data, so it lives in the jobs folder, never in the skill folder: `<jobs folder>/Applications/applications.json` (the script keeps a `.bak` of the previous version on every write) and the page `Applications/applications.html`. The user tells you what happened in plain words; you run the script. Never edit the JSON by hand when the script can do it.
+
+```
+python <skill folder>/scripts/track.py --jobs-folder "<jobs folder>" <command> ...
+```
+
+| Command | Use |
+|---|---|
+| `add --company X --role Y [--job-id N] [--link URL]` | A new application. From a triage run use `--triage "<triage run folder>" --job-id <id>` instead of company and role: it takes the company, role, link, verdict and reason from that run and links back to its shortlist. |
+| `update <ref>` | A change to one application. `<ref>` is its id, the job ID, or a word from the company or role that matches only one active application. |
+| `list [--all]` | Active applications (closed ones too with `--all`). |
+| `due` | Next steps that are due today or overdue, and applications with no news for 30 days. |
+| `scan` | Company folders with a built resume that are not tracked yet. |
+| `page` | Rebuild `Applications/applications.html` (`add` and `update` already do this). |
+
+Fields for `add` and `update`: `--status`, `--date` (when it happened; default today), `--channel` (how it was sent: LinkedIn Easy Apply, company site, referral, recruiter, email), `--contact` (to whom: name and role), `--resume <file>`, `--cover-letter <file>`, `--note`, `--next <date> --action "<what>"`, and for `update` also `--done` (the next step was done). Job IDs are kept exactly as the source gives them, including a source prefix such as `gh-123`.
+
+**Statuses:** `ready` (resume built, not sent), `applied`, `screening` (recruiter or HR call), `interview`, `offer`, and the closed ones `accepted`, `rejected`, `withdrawn`, `no-response`. Each status sets a default next step: ready → send within 2 days, applied → follow up after 7 days, screening or interview → ask for an update after 5 days, offer → answer within 3 days; a closed status clears it. When the user gives a date (an interview on Tuesday at 10), set it with `--next` and `--action`. Never guess a status: "I talked to them" is a note until the user says what came of it.
+
+**Which resume was sent:** `--resume` copies the file to `<company folder>/Sent/<date> - <file name>` and stores its SHA-256, so the exact version sent stays available after the working copy changes. Give the file that was actually sent (the PDF from Build, or the general resume). If the user does not say which, ask once; if they don't know, record the most likely one and say so in `--note`.
+
+**Links:** an application added from triage keeps the triage folder, verdict and reason, and the shortlist page shows its status on that row; a later triage run marks a tracked job ID as "in progress" instead of ranking it again. Build adds its own output as `ready` (section 3, step 8).
+
+**Follow-ups, without a schedule:** at the start of any job-kit run, and whenever the user asks what is waiting, run `due` and mention in one line anything due ("2 follow-ups due: Acme (interview update), Globex (send)"). Do not set up scheduled or recurring runs unless the user asks for one. The page computes "due" from the day it is opened, so it stays correct without rebuilding.
+
+**Follow-up messages:** when the user asks, draft a short follow-up (2-4 sentences, the role, the date applied, one line of fit, a question) in the posting's language. Never send anything yourself: the user sends it, then you record it with `update <ref> --done --note "followed up by email"`.
+
+**Page:** the result page (section 5a) has an Applications tab: status, role, company, date applied, sent via, to, the resume copy sent (a link to the file), next step (red when due) and last update; filters Active / Follow-up due / Closed / All; clicking a row shows the timeline, the files sent with their hashes, the triage verdict with a link to its shortlist, and the posting link. Show the page after a change the user will want to see, and give its path.
+
+Before reporting: run `list` and check the change is there as the user said it (status, dates, contact, file).
 
 ## 6. Render and verify
 

@@ -1,11 +1,13 @@
 # job-kit
 
-A Claude skill for job applications. One package, four options:
+A Claude skill for job applications. One package, five options:
 
 - **Triage:** give it a job-search link (LinkedIn), search parameters, saved searches from your config, or a few postings and it reads them, ranks each against your master resume, level and location, and writes an apply / maybe / skip shortlist. It then offers to run Build on the ones you pick. Browsing is read-only.
 - **Build:** a resume tailored to a job posting, from your master resume, in your own design, fitted to your page limit.
 - **Review:** a 100-point score (ATS readability, 6-second scan, XYZ impact, keyword match, writing, accuracy) and, for a full review, a panel of six reviewers run as subagents: ATS parser, technical recruiter, local-market recruiter, hiring manager, domain engineer and fact checker.
 - **Recruit:** a short cover letter and a private tailoring note with keywords, gaps, interview stories, likely questions and an offer-stage checklist.
+
+- **Track:** a record of each application (what was sent, to whom, when, with which resume, status and next step), kept in your jobs folder, with an Applications tab on the result page and follow-ups that are due.
 
 Every claim is checked against your master resume. The skill never invents numbers and keeps shipped, designed and in-progress work apart.
 
@@ -16,7 +18,8 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `SKILL.md` | The skill |
 | `config.example.md` | Template for your personal config |
 | `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search, from a link, parameters or saved searches in the config (logged-out public pages, paced, resumable) |
-| `scripts/build_results_page.py` | Builds the shortlist.html result page |
+| `scripts/build_results_page.py` | Builds the shortlist.html result page (and the Applications tab) |
+| `scripts/track.py` | Application tracker: add and update applications, follow-ups due, a copy of each resume sent |
 | `scripts/office_distance.py` | Office location and walking distance to the nearest train station, with OpenStreetMap |
 | `scripts/rail_stations.py` | Maintenance: adds station coordinates to `data/israel-rail.md` (generic, committed) |
 | `scripts/rail_reach.py` | One-time setup: cities reachable from home by a direct train, from `data/israel-rail.md` |

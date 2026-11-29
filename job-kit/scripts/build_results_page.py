@@ -2,6 +2,13 @@
 """Build a single self-contained shortlist.html from the pre-filter output and the verdicts.
 
     python build_results_page.py --prefilter DIR/prefilter.json [--verdicts DIR/verdicts.json] [--postings DIR/postings] --out shortlist.html [--title "..."]
+                                 [--applications <jobs folder>/Applications/applications.json]
+    python build_results_page.py --applications <jobs folder>/Applications/applications.json --out applications.html
+
+With --applications (written by track.py) the page gets an Applications tab: every tracked application
+with its status, when and how it was sent, to whom, the resume copy that was sent, and the next step
+(highlighted when due, counted from the day the page is opened). Shortlist rows whose job ID is tracked show
+the application status. Without --prefilter the page holds the Applications tab only.
 
 verdicts.json (written by the model after ranking) maps job ID to
 {"verdict": "Apply|Maybe|Skip", "reason": "one line"} plus, optionally, "strengths", "gaps",
@@ -10,7 +17,7 @@ pre-filter status. Clicking a row expands it: the assessment, the listing facts 
 posting text (read from --postings, by default the "postings" folder next to prefilter.json).
 The page is local, has no network calls, and renders posting text as plain text only.
 """
-import argparse, json, os, re, sys
+import argparse, json, os, re, sys, urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
@@ -40,11 +47,20 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .det ul{margin:0;padding-left:18px}.det dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px;margin:0}
 .det dt{color:var(--mut)}.det dd{margin:0}.desc{white-space:pre-wrap;max-width:900px;max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:4px}
 .q{border-left:3px solid var(--maybe);padding-left:8px}
-.det div,.det li,.det dd,td.n{unicode-bidi:plaintext}
+.det div,.det li,.det dd,td.n,td.u{unicode-bidi:plaintext}
+:root{--due:#cf222e}:root[data-theme="dark"]{--due:#f85149}@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--due:#f85149}}
+.tabs{display:flex;gap:4px;padding:10px 20px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;margin-bottom:-1px;padding:6px 14px}
+.tabs button.on{border-color:var(--line);background:var(--bg);font-weight:600}
+.st{margin-left:6px;font-weight:500}td.d{white-space:nowrap}.due{color:var(--due);font-weight:600}.mut{color:var(--mut)}
+.tl{list-style:none;padding-left:0!important}.tl li{padding:2px 0}.tl b{font-weight:600;display:inline-block;min-width:92px;color:var(--mut)}
 </style>
 <header><button id="theme" type="button"></button><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
-<div class="bar" id="bar"></div>
-<div class="wrap"><table><thead><tr id="head"><th></th></tr></thead><tbody id="body"></tbody></table></div>
+<nav class="tabs" id="tabs" hidden></nav>
+<section id="sl"><div class="bar" id="bar"></div>
+<div class="wrap"><table><thead><tr id="head"><th></th></tr></thead><tbody id="body"></tbody></table></div></section>
+<section id="ap" hidden><div class="bar" id="apbar"></div>
+<div class="wrap"><table><thead><tr id="aphead"><th></th></tr></thead><tbody id="apbody"></tbody></table></div></section>
 <script>
 const DATA=__DATA__;
 (()=>{const root=document.documentElement,btn=document.getElementById("theme");
@@ -84,6 +100,8 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.leng
  if(r.office){const o=r.office;td.appendChild(el("h3","Office and train"));const d2=el("dl");
   [["Office",o.address||o.query],["Located by",o.source],["Nearest station",o.station],["Walk",o.walk_m!=null?o.walk_m+" m, about "+o.walk_min+" min ("+o.method+")":""],["Status",o.status==="ok"?"":o.status]]
    .forEach(([k,v])=>{if(v){d2.appendChild(el("dt",k));d2.appendChild(el("dd",v))}});td.appendChild(d2)}
+ if(r.app){td.appendChild(el("h3","Application"));const d3=el("dl");
+  [["Status",r.app.status],["Applied",r.app.applied],["Next step",r.app.next?r.app.next.date+" "+r.app.next.action:""]].forEach(([k,v])=>{if(v){d3.appendChild(el("dt",k));d3.appendChild(el("dd",v))}});td.appendChild(d3)}
  section(td,"Pre-filter hints",r.hints);
  td.appendChild(el("h3","Posting text"));td.appendChild(el("div",r.desc||"Posting text not available.","desc"));return tr}
 function render(){
@@ -96,12 +114,74 @@ function render(){
   cell(tr,open.has(r.id)?"\u25BE":"\u25B8","tw");
   tr.onclick=e=>{if(e.target.closest("a"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
   const t=cell(tr,"");const tag=document.createElement("span");tag.className="tag "+(["Apply","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag);
+  if(r.app){const b=document.createElement("span");b.className="tag st "+stCls(r.app.status);b.textContent=r.app.status;b.title="Application tracked";t.appendChild(b)}
   cell(tr,r.title);cell(tr,r.company);cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.level);cell(tr,r.matched+"/"+r.required);cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
 filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
 if(filter!=="All")DATA.rows.filter(r=>r.v===filter).forEach(r=>open.add(r.id));
 render();
+// ---- Applications tab (data from track.py) ----
+function stCls(s){return ["offer","accepted"].includes(s)?"Apply":s==="ready"?"Maybe":["rejected","withdrawn","no-response"].includes(s)?"Skip":"Other"}
+const APPS=DATA.apps||[],CLOSED=["accepted","rejected","withdrawn","no-response"];
+const pad=n=>String(n).padStart(2,"0"),now=new Date(),TODAY=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
+const ageDays=d=>d?Math.round((new Date(TODAY)-new Date(d))/864e5):null;
+APPS.forEach(a=>{a.active=!CLOSED.includes(a.status);a.nd=a.next&&a.next.date||"";
+ a.last=(a.events||[]).reduce((m,e)=>e.date>m?e.date:m,a.created||"");
+ a.stale=a.active&&a.status==="applied"&&ageDays(a.last)>=30;a.due=a.active&&((a.nd&&a.nd<=TODAY)||a.stale);
+ a.resumeName=a.resume?(a.resume.sent_copy||a.resume.path||"").split("/").pop():""});
+const acols=[["Status","status"],["Role","role"],["Company","company"],["Applied","applied"],["Sent via","channel"],["To","contact"],["Resume sent","resumeName"],["Next step","nd"],["Updated","last"]];
+let af="Active",aq="",ak="nd",ad=1;const aopen=new Set();
+const safeFile=h=>typeof h==="string"&&h&&!/^[a-z][a-z0-9+.-]*:/i.test(h)&&!h.startsWith("//");
+function flink(parent,text,href){if(safeFile(href)){const a=el("a",text);a.href=href;a.target="_blank";a.rel="noopener";parent.appendChild(a)}else parent.appendChild(document.createTextNode(text))}
+function adetail(a){const tr=el("tr",null,"det"),td=el("td");td.colSpan=acols.length+1;tr.appendChild(td);
+ if(a.next){td.appendChild(el("h3","Next step"));td.appendChild(el("div",a.next.date+"  "+a.next.action+(a.nd&&a.nd<TODAY?" (overdue "+ageDays(a.nd)+" days)":a.nd===TODAY?" (today)":""),a.due?"due":""))}
+ else if(a.stale){td.appendChild(el("h3","Next step"))}
+ if(a.stale)td.appendChild(el("div","No news for "+ageDays(a.last)+" days since the last update: follow up once more, or mark it no-response.","due"));
+ td.appendChild(el("h3","Application"));const dl=el("dl");
+ [["Company",a.company],["Role",a.role],["Status",a.status],["Applied",a.applied],["Sent via",a.channel],["To",a.contact],["Job ID",a.job_id]].forEach(([k,v])=>{if(v){dl.appendChild(el("dt",k));dl.appendChild(el("dd",v))}});
+ if(/^https:\/\/[^\s"'<>]+$/.test(a.link||"")){dl.appendChild(el("dt","Posting"));const dd=el("dd");const l=el("a","Open posting");l.href=a.link;l.target="_blank";l.rel="noopener noreferrer";dd.appendChild(l);dl.appendChild(dd)}
+ td.appendChild(dl);
+ const files=[["Resume sent",a.resume],["Cover letter sent",a.cover_letter]].filter(([k,f])=>f);
+ if(files.length){td.appendChild(el("h3","Files sent"));const d2=el("dl");
+  files.forEach(([k,f])=>{d2.appendChild(el("dt",k));const dd=el("dd");flink(dd,f.sent_copy||f.path,f.href);
+   dd.appendChild(el("span","  sent "+(f.date||"")+", from "+(f.path||"")+", sha256 "+(f.sha256||""),"mut"));d2.appendChild(dd)});td.appendChild(d2)}
+ if(a.triage){td.appendChild(el("h3","From triage"));const d4=el("dl");
+  if(a.triage.verdict){d4.appendChild(el("dt","Verdict"));d4.appendChild(el("dd",a.triage.verdict))}
+  if(a.triage.reason){d4.appendChild(el("dt","Reason"));d4.appendChild(el("dd",a.triage.reason))}
+  d4.appendChild(el("dt","Shortlist"));const dd=el("dd");flink(dd,a.triage.folder||"shortlist",a.triage.href);d4.appendChild(dd);td.appendChild(d4)}
+ const ev=(a.events||[]).slice().sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:0);
+ if(ev.length){td.appendChild(el("h3","Timeline"));const ul=el("ul",null,"tl");ev.forEach(e=>{const li=el("li");li.appendChild(el("b",e.date));li.appendChild(document.createTextNode(e.note||e.status||e.type));ul.appendChild(li)});td.appendChild(ul)}
+ section(td,"Notes",a.notes);return tr}
+function arender(){
+ document.querySelectorAll("#apbar button[data-a]").forEach(b=>b.classList.toggle("on",b.dataset.a===af));
+ const rows=APPS.filter(a=>(af==="All"||(af==="Active"&&a.active)||(af==="Due"&&a.due)||(af==="Closed"&&!a.active))&&
+  (!aq||[a.company,a.role,a.contact,a.channel,a.status,a.notes,...(a.events||[]).map(e=>e.note)].join(" ").toLowerCase().includes(aq)));
+ rows.sort((x,y)=>{const p=x[ak]||"\uffff",q=y[ak]||"\uffff";return (p>q?1:p<q?-1:0)*ad});
+ const body=document.getElementById("apbody");body.textContent="";
+ if(!rows.length){const tr=el("tr"),td=el("td",APPS.length?"No applications in this view.":"No applications tracked yet.","mut");td.colSpan=acols.length+1;tr.appendChild(td);body.appendChild(tr)}
+ rows.forEach(a=>{const tr=el("tr",null,"row");cell(tr,aopen.has(a.id)?"\u25BE":"\u25B8","tw");
+  tr.onclick=e=>{if(e.target.closest("a"))return;aopen.has(a.id)?aopen.delete(a.id):aopen.add(a.id);arender()};
+  const t=cell(tr,"");const tag=el("span",a.status,"tag "+stCls(a.status));t.appendChild(tag);
+  cell(tr,a.role,"u");cell(tr,a.company,"u");cell(tr,a.applied||"-","d");cell(tr,a.channel||"-","u");cell(tr,a.contact||"-","u");
+  const rc=cell(tr,"");if(a.resume)flink(rc,a.resumeName,a.resume.href);else rc.textContent="-";
+  const nc=cell(tr,a.next?a.next.date+" "+a.next.action:a.stale?"no news for "+ageDays(a.last)+" days":"-","u");if(a.due)nc.className="u due";
+  cell(tr,a.last||"-","d");body.appendChild(tr);if(aopen.has(a.id))body.appendChild(adetail(a))})}
+const asum=()=>{const c=f=>APPS.filter(f).length;return APPS.length+" applications. Active "+c(a=>a.active)+", follow-up due "+c(a=>a.due)+", interviews "+c(a=>a.status==="interview")+", offers "+c(a=>a.status==="offer")+", closed "+c(a=>!a.active)+"."};
+if(DATA.apps){const ab=document.getElementById("apbar");
+ [["Active","Active"],["Due","Follow-up due"],["Closed","Closed"],["All","All"]].forEach(([k,n])=>{const b=el("button");b.dataset.a=k;
+  const c=k==="All"?APPS.length:APPS.filter(a=>k==="Active"?a.active:k==="Due"?a.due:!a.active).length;b.textContent=n+" ("+c+")";b.onclick=()=>{af=k;arender()};ab.appendChild(b)});
+ const s2=el("input");s2.placeholder="Search company, role, contact, notes";s2.oninput=e=>{aq=e.target.value.toLowerCase();arender()};ab.appendChild(s2);
+ const ah=document.getElementById("aphead");acols.forEach(([n,k])=>{const th=el("th",n);th.onclick=()=>{ad=ak===k?-ad:1;ak=k;arender()};ah.appendChild(th)});
+ if(APPS.some(a=>a.due))af="Due";arender()}
+// tabs: shortlist and/or applications
+(()=>{const hasS=DATA.rows.length>0,hasA=!!DATA.apps,sl=document.getElementById("sl"),ap=document.getElementById("ap"),sub=document.getElementById("sub");
+ const show=w=>{sl.hidden=w!=="s";ap.hidden=w!=="a";sub.textContent=w==="s"?DATA.summary:asum();
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===w));try{localStorage.setItem("shortlist-tab",w)}catch(e){}};
+ if(hasS&&hasA){const tabs=document.getElementById("tabs");tabs.hidden=false;
+  [["s","Shortlist ("+DATA.rows.length+")"],["a","Applications ("+APPS.length+")"]].forEach(([k,n])=>{const b=el("button",n);b.dataset.t=k;b.onclick=()=>show(k);tabs.appendChild(b)});
+  let w=null;try{w=localStorage.getItem("shortlist-tab")}catch(e){}show(w==="a"?"a":"s")}
+ else show(hasA&&!hasS?"a":"s")})();
 </script></html>
 """
 
@@ -113,18 +193,51 @@ def refuse_inside_skill(path):
         sys.exit(f"refusing to write inside the skill folder ({p})")
 
 
+def load_apps(path, jobs, out):
+    """Applications from track.py, with each stored file path turned into a link relative to the page."""
+    if not os.path.isfile(path):
+        return []
+    apps = json.load(open(path, encoding="utf-8")).get("applications", [])
+    jobs = os.path.abspath(jobs or os.path.dirname(os.path.dirname(os.path.abspath(path))))
+    page_dir = os.path.dirname(os.path.abspath(out))
+
+    def href(rel):
+        if not rel:
+            return ""
+        p = rel if os.path.isabs(rel) else os.path.join(jobs, *rel.split("/"))
+        try:
+            r = os.path.relpath(p, page_dir)
+        except ValueError:  # another drive on Windows
+            return ""
+        return urllib.parse.quote(r.replace(os.sep, "/"))
+
+    for x in apps:
+        for k in ("resume", "cover_letter"):
+            if isinstance(x.get(k), dict):
+                x[k]["href"] = href(x[k].get("sent_copy") or x[k].get("path"))
+        if isinstance(x.get("triage"), dict):
+            x["triage"]["href"] = href(x["triage"].get("page"))
+    return apps
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--prefilter", required=True)
+    ap.add_argument("--prefilter", help="prefilter.json of a triage run (optional with --applications)")
+    ap.add_argument("--applications", help="applications.json from track.py: adds the Applications tab")
+    ap.add_argument("--jobs-folder", help="jobs folder the application file paths are relative to (default: two levels above applications.json)")
     ap.add_argument("--verdicts")
     ap.add_argument("--postings", help="folder of saved postings (default: postings/ next to prefilter.json; postings.jsonl or old .md files)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--title", default="Job search shortlist")
     a = ap.parse_args()
     refuse_inside_skill(a.out)
-    pf = json.load(open(a.prefilter, encoding="utf-8"))
+    if not a.prefilter and not a.applications:
+        ap.error("give --prefilter, --applications or both")
+    pf = json.load(open(a.prefilter, encoding="utf-8")) if a.prefilter else {"rows": [], "read": 0}
     ver = json.load(open(a.verdicts, encoding="utf-8")) if a.verdicts and os.path.exists(a.verdicts) else {}
-    pdir = a.postings or os.path.join(os.path.dirname(os.path.abspath(a.prefilter)), "postings")
+    pdir = a.postings or (os.path.join(os.path.dirname(os.path.abspath(a.prefilter)), "postings") if a.prefilter else "")
+    apps = load_apps(a.applications, a.jobs_folder, a.out) if a.applications else None
+    by_job = {x["job_id"]: x for x in (apps or []) if x.get("job_id")}
 
     texts = {}
     for r in postings_io.load(pdir):
@@ -146,15 +259,21 @@ def main():
                      "location": r["location"], "mode": r["mode"], "loccheck": r.get("location_check", ""), "commute": r.get("commute", ""), "source": r.get("source", ""),
                      "hints": r["reasons"] + r["hints"], "desc": desc(r["id"]),
                      **{k: v[k] for k in ("strengths", "gaps", "question", "notes", "office") if v.get(k)}})
+        if r["id"] in by_job:
+            x = by_job[r["id"]]
+            rows[-1]["app"] = {"status": x.get("status", ""), "applied": x.get("applied", ""), "next": x.get("next")}
     n = lambda x: sum(1 for r in rows if r["v"] == x)
     summary = (f"{len(rows)} postings. Apply {n('Apply')}, Maybe {n('Maybe')}, Skip {n('Skip')}, "
                f"to rank {n('To rank')}, unread {n('Unread')}, in progress {n('In progress')}. "
                f"Read {pf['read']} files, {pf.get('reposts_merged', 0)} reposts merged.")
-    data = json.dumps({"rows": rows, "summary": summary}, ensure_ascii=False).replace("</", "<\\/")
+    payload = {"rows": rows, "summary": summary if a.prefilter else ""}
+    if apps is not None:
+        payload["apps"] = apps
+    data = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     html = PAGE.replace("__DATA__", data).replace("__TITLE__", a.title.replace("<", "&lt;"))
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         f.write(html)
-    print(f"wrote {a.out} ({len(rows)} rows)")
+    print(f"wrote {a.out} ({len(rows)} rows" + (f", {len(apps)} applications)" if apps is not None else ")"))
 
 
 if __name__ == "__main__":

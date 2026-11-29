@@ -160,6 +160,104 @@ class PrefilterTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(h.SKILL, "shortlist-test.html")))
 
 
+# ---------------------------------------------------------------- track.py (application tracker)
+
+class TrackTest(Tmp):
+    def setUp(self):
+        super().setUp()
+        self.jobs = os.path.join(self.tmp, "jobs")
+        os.makedirs(os.path.join(self.jobs, "Acme"))
+        self.cv = os.path.join(self.jobs, "Acme", "Resume - Alex - Acme.pdf")
+        with open(self.cv, "wb") as f:
+            f.write(b"%PDF-1.4 fake")
+        self.run_pf = os.path.join(self.jobs, "Triage", "run")
+        code, _, err = h.run_main(h.load("triage_prefilter"), [
+            "--postings", POSTINGS, "--config", CONFIG, "--master", MASTER, "--jobs-folder", self.jobs, "--out", self.run_pf])
+        self.assertEqual(code, 0, err)
+
+    def track(self, *args):
+        return h.run_main(h.load("track"), ["--jobs-folder", self.jobs] + list(args))
+
+    def apps(self):
+        return json.load(open(os.path.join(self.jobs, "Applications", "applications.json"), encoding="utf-8"))["applications"]
+
+    def test_add_from_triage_with_resume_copy(self):
+        code, out, err = self.track("add", "--triage", self.run_pf, "--job-id", "1000000001", "--date", "2026-01-05",
+                                    "--channel", "company site", "--contact", "Recruiter", "--resume", self.cv)
+        self.assertEqual(code, 0, err)
+        a = self.apps()[0]
+        self.assertEqual((a["status"], a["applied"], a["job_id"]), ("applied", "2026-01-05", "1000000001"))
+        self.assertTrue(a["company"] and a["role"])
+        self.assertEqual(a["next"]["date"], "2026-01-12")
+        self.assertEqual(a["triage"]["folder"], "Triage/run")
+        sent = os.path.join(self.jobs, *a["resume"]["sent_copy"].split("/"))
+        self.assertTrue(os.path.isfile(sent))
+        self.assertIn("/Sent/2026-01-05 - ", a["resume"]["sent_copy"])
+        self.assertTrue(os.path.isfile(os.path.join(self.jobs, "Applications", "applications.html")))
+
+    def test_update_due_and_close(self):
+        self.track("add", "--company", "Acme", "--role", "Senior C++ Engineer", "--date", "2026-01-01")
+        code, out, _ = self.track("due", "--today", "2026-01-09")
+        self.assertIn("Follow up", out)
+        code, _, err = self.track("update", "acme", "--status", "interview", "--date", "2026-01-10",
+                                  "--next", "2026-01-15", "--action", "Technical interview")
+        self.assertEqual(code, 0, err)
+        a = self.apps()[0]
+        self.assertEqual((a["status"], a["next"]["action"]), ("interview", "Technical interview"))
+        self.track("update", "acme", "--status", "rejected")
+        self.assertIsNone(self.apps()[0]["next"])
+        _, out, _ = self.track("due", "--today", "2026-02-20")
+        self.assertIn("nothing due", out)
+        self.assertTrue(os.path.isfile(os.path.join(self.jobs, "Applications", "applications.json.bak")))
+
+    def test_stale_application_is_flagged(self):
+        self.track("add", "--company", "Beta Labs", "--role", "Engineer", "--date", "2026-01-01")
+        self.track("update", "beta", "--done", "--date", "2026-01-08")
+        _, out, _ = self.track("due", "--today", "2026-02-20")
+        self.assertIn("no-response", out)
+
+    def test_refs_and_duplicates(self):
+        self.track("add", "--company", "Acme", "--role", "Engineer A", "--job-id", "gh-1")
+        self.track("add", "--company", "Acme", "--role", "Engineer B")
+        code, _, err = self.track("update", "acme", "--note", "x")
+        self.assertNotEqual(code, 0)
+        self.assertIn("matches 2", err)
+        code, _, err = self.track("update", "gh-1", "--note", "called")
+        self.assertEqual(code, 0, err)
+        code, _, err = self.track("add", "--company", "Acme", "--role", "Again", "--job-id", "gh-1")
+        self.assertNotEqual(code, 0)
+        self.assertIn("already tracked", err)
+        code, _, _ = self.track("update", "nobody", "--note", "x")
+        self.assertNotEqual(code, 0)
+
+    def test_refuses_skill_folder(self):
+        code, _, err = h.run_main(h.load("track"), ["--jobs-folder", h.SKILL, "add", "--company", "A", "--role", "B"])
+        self.assertNotEqual(code, 0)
+        self.assertIn("refusing", err)
+        self.assertFalse(os.path.exists(os.path.join(h.SKILL, "Applications")))
+
+    def test_triage_marks_tracked_job_and_page_shows_it(self):
+        self.track("add", "--triage", self.run_pf, "--job-id", "1000000001")
+        out2 = os.path.join(self.tmp, "run2")
+        code, _, err = h.run_main(h.load("triage_prefilter"), [
+            "--postings", POSTINGS, "--config", CONFIG, "--master", MASTER, "--jobs-folder", self.jobs, "--out", out2])
+        self.assertEqual(code, 0, err)
+        rows = {r["id"]: r for r in json.load(open(os.path.join(out2, "prefilter.json"), encoding="utf-8"))["rows"]}
+        self.assertEqual(rows["1000000001"]["status"], "in-progress")
+        html = h.read(os.path.join(out2, "shortlist.html"))
+        self.assertEqual(h.network_loads(html), [])
+        _, data = h.page_data(html)
+        self.assertEqual(len(data["apps"]), 1)
+        self.assertEqual({r["id"]: r for r in data["rows"]}["1000000001"]["app"]["status"], "applied")
+
+    def test_applications_only_page(self):
+        self.track("add", "--company", "Acme", "--role", "Engineer", "--resume", self.cv)
+        html = h.read(os.path.join(self.jobs, "Applications", "applications.html"))
+        _, data = h.page_data(html)
+        self.assertEqual(data["rows"], [])
+        self.assertTrue(data["apps"][0]["resume"]["href"].startswith("../Acme/Sent/"))
+
+
 class ParseTest(unittest.TestCase):
     def setUp(self):
         self.tp = h.load("triage_prefilter")
