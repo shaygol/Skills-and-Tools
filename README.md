@@ -6,6 +6,7 @@ Skills for AI agents, a shared lessons playbook, and small tools.
 
 | Skill | What it does |
 |---|---|
+| [add-project-lessons](add-project-lessons/) | Extracts a project's lessons, generalizes them, and merges them into the shared [lessons playbook](add-project-lessons/playbook.md) without duplicates. |
 | [add-project-lessons](add-project-lessons/) | Extracts a project's lessons, generalizes them, and merges them into the shared [lessons playbook](lessons/playbook.md) without duplicates. |
 | [job-kit](job-kit/) | Job applications: build a resume tailored to a posting, review a resume with a scored reviewer panel, and prepare the application (cover letter, tailoring note, interview and offer prep). Adapts per domain profile. |
 | [lan-device-identifier](lan-device-identifier/) | Lists and identifies the devices on your own home network from a Windows PC (MAC vendor, hostname, services) and flags risky open services, read-only. |
@@ -23,7 +24,7 @@ Personal settings go in a config file outside this repository; see each skill's 
 
 ## Lessons
 
-[`lessons/playbook.md`](lessons/playbook.md) holds generic lessons from real projects (product, engineering, working with agents) and a pre-launch checklist. Add to it with the add-project-lessons skill.
+[`add-project-lessons/playbook.md`](add-project-lessons/playbook.md) holds generic lessons from real projects (product, engineering, working with agents) and a pre-launch checklist. Add to it with the add-project-lessons skill.
 
 ## Privacy check
 
