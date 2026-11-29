@@ -4,7 +4,7 @@ private/
 job-kit.config.md
 Triage/
 postings/
-crawl-state.json
+crawl-state*.json
 prefilter.json
 prefilter.md
 /Resume*
