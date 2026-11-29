@@ -61,14 +61,14 @@ def parse_config(text):
 def parse_posting(path):
     text = read(path)
     d = {"file": os.path.basename(path), "title": "", "company": "", "location": "", "mode": "",
-         "posted": "", "link": "", "id": "", "body": ""}
+         "posted": "", "link": "", "id": "", "source": "", "body": ""}
     lines = text.splitlines()
     i = 0
     if lines and lines[0].startswith("# "):
         d["title"] = lines[0][2:].strip()
         i = 1
     keys = {"company": "company", "location": "location", "work mode": "mode", "posted": "posted",
-            "link": "link", "job id": "id"}
+            "link": "link", "job id": "id", "source": "source"}
     while i < len(lines):
         m = re.match(r"^([A-Za-z ]+):\s*(.*)$", lines[i])
         if m and m.group(1).strip().lower() in keys:
@@ -308,7 +308,7 @@ def main():
         if status == "review" and skip_hint:
             status = "skip-hint"
         rows.append({"id": d["id"], "title": d["title"], "company": d["company"], "location": d["location"],
-                     "mode": d["mode"], "posted": d["posted"], "link": d["link"], "years": ("" if not lo else f"{lo}+" if lo == hi else f"{lo}-{hi}"),
+                     "mode": d["mode"], "posted": d["posted"], "link": d["link"], "source": d["source"] or ("LinkedIn" if "linkedin.com" in d["link"] else ""), "years": ("" if not lo else f"{lo}+" if lo == hi else f"{lo}-{hi}"),
                      "level": level, "location_check": loc, "commute": commute, "required": len(reqs), "matched": matched,
                      "gaps": gaps, "status": status, "reasons": reasons, "hints": hints, "file": d["file"]})
         seen_key[key] = rows[-1]

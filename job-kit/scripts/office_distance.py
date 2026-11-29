@@ -72,6 +72,19 @@ def stations(base, lat, lon, radius=4000):
     return out
 
 
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "israel-rail.md")
+
+
+def data_stations(path=DATA):
+    """Stations with coordinates from the generic data file ("Name @lat,lon"), if it has them."""
+    if not os.path.exists(path):
+        return []
+    out = []
+    for m in re.finditer(r"([^;:\n]+?)\s*@(-?\d+\.\d+),(-?\d+\.\d+)", open(path, encoding="utf-8").read()):
+        out.append({"name": m.group(1).strip(), "lat": float(m.group(2)), "lon": float(m.group(3))})
+    return out
+
+
 def walk(base, a, b):
     url = f"{base}/route/v1/foot/{a[1]},{a[0]};{b[1]},{b[0]}?overview=false"
     try:
@@ -93,7 +106,10 @@ def locate(a, company, city, address=None):
             q = f"{company}, {city}"
         if not g:
             return {"query": q, "status": "office not found on the map: check the company's site for the address"}
-        st = stations(a.overpass, g["lat"], g["lon"])
+        here = (g["lat"], g["lon"])
+        st = [s for s in data_stations() if metres(here, (s["lat"], s["lon"])) <= 4000]
+        if not st and not data_stations():  # no coordinates in the data file yet: ask Overpass
+            st = stations(a.overpass, g["lat"], g["lon"])
         info = {"query": q, "address": g["found"], "source": "address given" if address and q == address else "company name searched in city"}
         if not st:
             info["status"] = "no train station within 4 km"

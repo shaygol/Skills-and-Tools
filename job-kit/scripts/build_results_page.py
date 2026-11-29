@@ -75,7 +75,7 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.leng
  section(td,"Assessment",r.why);section(td,"Strengths",r.strengths);section(td,"Gaps",r.gaps);
  section(td,"Question for the recruiter",r.question,"q");section(td,"Notes",r.notes);
  td.appendChild(el("h3","Listing"));const dl=el("dl");
- [["Posted",r.posted],["Location",r.location],["Work mode",r.mode||"not stated"],["Years asked",r.years||"not stated"],["Level check",r.level],
+ [["Source",r.source],["Posted",r.posted],["Location",r.location],["Work mode",r.mode||"not stated"],["Years asked",r.years||"not stated"],["Level check",r.level],
   ["Location check",r.loccheck],["Required lines matched",r.required?r.matched+" of "+r.required:"n/a"],["Job ID",r.id]].forEach(([k,v])=>{if(v){dl.appendChild(el("dt",k));dl.appendChild(el("dd",v))}});
  td.appendChild(dl);
  if(r.office){const o=r.office;td.appendChild(el("h3","Office and train"));const d2=el("dl");
@@ -94,7 +94,7 @@ function render(){
   tr.onclick=e=>{if(e.target.closest("a"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
   const t=cell(tr,"");const tag=document.createElement("span");tag.className="tag "+(["Apply","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag);
   cell(tr,r.title);cell(tr,r.company);cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.level);cell(tr,r.matched+"/"+r.required);cell(tr,r.why,"n");
-  const l=cell(tr,"");if(/^https:\/\/www\.linkedin\.com\/jobs\/view\/\d+\/$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
+  const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
 filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
 if(filter!=="All")DATA.rows.filter(r=>r.v===filter).forEach(r=>open.add(r.id));
@@ -143,7 +143,7 @@ def main():
                      "loc": f"{r['location']} / {r['mode'] or 'mode unknown'}", "years": r["years"],
                      "level": r["level"], "matched": r["matched"], "required": r["required"],
                      "why": why, "link": r["link"], "id": r["id"], "posted": r.get("posted", ""),
-                     "location": r["location"], "mode": r["mode"], "loccheck": r.get("location_check", ""), "commute": r.get("commute", ""),
+                     "location": r["location"], "mode": r["mode"], "loccheck": r.get("location_check", ""), "commute": r.get("commute", ""), "source": r.get("source", ""),
                      "hints": r["reasons"] + r["hints"], "desc": desc(r.get("file")),
                      **{k: v[k] for k in ("strengths", "gaps", "question", "notes", "office") if v.get(k)}})
     n = lambda x: sum(1 for r in rows if r["v"] == x)

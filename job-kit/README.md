@@ -18,8 +18,10 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search, from a link, parameters or saved searches in the config (logged-out public pages, paced, resumable) |
 | `scripts/build_results_page.py` | Builds the shortlist.html result page |
 | `scripts/office_distance.py` | Office location and walking distance to the nearest train station, with OpenStreetMap |
+| `scripts/rail_stations.py` | Maintenance: adds station coordinates to `data/israel-rail.md` (generic, committed) |
 | `scripts/rail_reach.py` | One-time setup: cities reachable from home by a direct train, from `data/israel-rail.md` |
 | `data/israel-rail.md` | Generic Israel Railways stations and lines (no personal data) |
+| `scripts/fetch_careers.py` | Fetches open positions from company careers pages (Greenhouse, Lever, Ashby, SmartRecruiters, Comeet) in the same posting format |
 | `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master |
 | `templates/resume-template.html` | One-page resume design with placeholder content |
 | `profiles/` | Generic domain profiles (networking, embedded, systems C/C++, AI infrastructure) |
