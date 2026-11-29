@@ -8,3 +8,4 @@ private-terms*.txt
 # Python caches
 __pycache__/
 *.pyc
+dist/
