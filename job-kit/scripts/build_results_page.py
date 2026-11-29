@@ -16,9 +16,12 @@ PAGE = r"""<!doctype html><html lang="en"><meta charset="utf-8"><title>__TITLE__
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--bg:#fff;--fg:#1b1f24;--mut:#59636e;--line:#d8dee4;--apply:#1a7f37;--maybe:#9a6700;--skip:#8c959f;--other:#0969da}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--line:#30363d;--apply:#3fb950;--maybe:#d29922;--skip:#7d8590;--other:#58a6ff}}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--line:#30363d;--apply:#3fb950;--maybe:#d29922;--skip:#7d8590;--other:#58a6ff}}
+:root[data-theme="dark"]{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--line:#30363d;--apply:#3fb950;--maybe:#d29922;--skip:#7d8590;--other:#58a6ff}
+:root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
 body{font:14px/1.45 system-ui,sans-serif;margin:0;background:var(--bg);color:var(--fg)}
-header{padding:16px 20px;border-bottom:1px solid var(--line)}h1{font-size:18px;margin:0 0 4px}
+header{padding:16px 20px;border-bottom:1px solid var(--line);position:relative}
+#theme{position:absolute;top:14px;right:20px}h1{font-size:18px;margin:0 0 4px}
 .sub{color:var(--mut);font-size:13px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px;align-items:center}
 button,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
@@ -36,11 +39,16 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .q{border-left:3px solid var(--maybe);padding-left:8px}
 .det div,.det li,.det dd,td.n{unicode-bidi:plaintext}
 </style>
-<header><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
+<header><button id="theme" type="button"></button><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
 <div class="bar" id="bar"></div>
 <div class="wrap"><table><thead><tr id="head"><th></th></tr></thead><tbody id="body"></tbody></table></div>
 <script>
 const DATA=__DATA__;
+(()=>{const root=document.documentElement,btn=document.getElementById("theme");
+ const sys=()=>matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";
+ let t=null;try{t=localStorage.getItem("shortlist-theme")}catch(e){}
+ const apply=()=>{const cur=t||sys();root.dataset.theme=cur;btn.textContent=cur==="dark"?"\u2600 Light":"\u263E Dark";btn.title="Switch to "+(cur==="dark"?"light":"dark")+" mode"};
+ btn.onclick=()=>{t=(t||sys())==="dark"?"light":"dark";try{localStorage.setItem("shortlist-theme",t)}catch(e){}apply()};apply()})();
 const cols=[["Verdict","v"],["Role","title"],["Company","company"],["Location / mode","loc"],["Years asked","years"],["Level","level"],["Required matched","m"],["Why","why"],["Link",null]];
 let filter="All",q="",sortKey="rank",dir=1;const open=new Set();
 const order={Apply:0,Maybe:1,Skip:3,"To rank":2,Unread:4,"In progress":5};
