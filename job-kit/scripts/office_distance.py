@@ -15,22 +15,22 @@ Services: Nominatim (geocoding), Overpass (stations) and the FOSSGIS foot router
 (routing.openstreetmap.de). Their usage policies allow light personal use: one request a second,
 an identifying User-Agent, results cached. Nothing about the user is sent, only company and city.
 """
-import argparse, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 UA = "job-kit-triage/1.0 (personal job search; office-to-station distance)"
 NOMINATIM = "https://nominatim.openstreetmap.org"
-OVERPASS = "https://overpass-api.de/api/interpreter"
+OVERPASS = "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter"
 ROUTER = "https://routing.openstreetmap.de/routed-foot"
 _last = [0.0]
 
 
-def get(url, data=None):
+def get(url, data=None, timeout=30):
     wait = 1.1 - (time.time() - _last[0])
     if wait > 0:
         time.sleep(wait)
     req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, "Accept-Language": "en,he"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     finally:
         _last[0] = time.time()
@@ -54,7 +54,15 @@ def metres(a, b):
 def stations(base, lat, lon, radius=4000):
     q = (f'[out:json][timeout:25];(node["railway"="station"](around:{radius},{lat},{lon});'
          f'node["railway"="halt"](around:{radius},{lat},{lon}););out tags center;')
-    res = get(base, urllib.parse.urlencode({"data": q}).encode())
+    res, err = None, None
+    for url in base.split(","):  # main server first, then a mirror
+        try:
+            res = get(url.strip(), urllib.parse.urlencode({"data": q}).encode(), timeout=60)
+            break
+        except (OSError, ValueError) as e:
+            err = e
+    if res is None:
+        raise OSError(f"station lookup failed on every Overpass server: {err}")
     out = []
     for e in res.get("elements", []):
         t = e.get("tags", {})
@@ -70,7 +78,7 @@ def walk(base, a, b):
         r = get(url)
         if r.get("routes"):
             return round(r["routes"][0]["distance"]), round(r["routes"][0]["duration"] / 60), "walking route"
-    except (urllib.error.URLError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError):
         pass
     d = metres(a, b) * 1.3
     return round(d), round(d / 80), "straight line x1.3 (router unavailable)"
@@ -94,7 +102,7 @@ def locate(a, company, city, address=None):
         d, mins, how = walk(a.router, (g["lat"], g["lon"]), (best["lat"], best["lon"]))
         info.update({"station": best["name"], "walk_m": d, "walk_min": mins, "method": how, "status": "ok"})
         return info
-    except (urllib.error.URLError, ValueError, KeyError) as e:
+    except (OSError, ValueError, KeyError) as e:
         return {"query": q, "status": f"map lookup failed: {e}"}
 
 
@@ -125,7 +133,7 @@ def main():
         v = ver.get(r["id"], {})
         if v.get("verdict") not in ("Apply", "Maybe") or r.get("commute") not in tiers:
             continue
-        city = r["location"].split(",")[0].strip()
+        city = re.sub(r"\s+District$", "", r["location"].split(",")[0].strip())  # "Tel Aviv District" -> "Tel Aviv"
         v["office"] = locate(a, r["company"], city, addr.get(r["id"]))
         ver[r["id"]] = v
         done += 1
