@@ -24,6 +24,7 @@ max_commute: 60 min            # or an area, e.g. "Haifa area"
 work_mode: [onsite, hybrid]    # onsite | hybrid | remote
 target_titles: [Senior Software Engineer]
 seniority: Senior              # level you are aiming for, if different from today's title
+years_experience:              # optional; read from the master when empty
 dealbreakers: []               # e.g. ["relocation", "on-call 24/7", "clearance required"]
 triage_limit:                  # optional cap on listings read per search; empty = all
 nearby_cities: []              # cities within the commute; your city always counts
