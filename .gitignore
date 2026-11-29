@@ -1,0 +1,11 @@
+# Private data: never commit. Keep it outside this repository.
+private/
+private-terms*.txt
+*.config.md
+!config.example.md
+.env
+.env.*
+# Python caches
+__pycache__/
+*.pyc
+dist/
