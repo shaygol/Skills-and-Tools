@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Build a single self-contained shortlist.html from the pre-filter output and the verdicts.
+
+    python build_results_page.py --prefilter DIR/prefilter.json [--verdicts DIR/verdicts.json] --out shortlist.html [--title "..."]
+
+verdicts.json (written by the model after ranking) maps job ID to
+{"verdict": "Apply|Maybe|Skip", "reason": "one line"}. Rows without a verdict show the pre-filter
+status. The page is local, has no network calls, and renders posting text as plain text only.
+"""
+import argparse, json, os, sys
+
+PAGE = r"""<!doctype html><html lang="en"><meta charset="utf-8"><title>__TITLE__</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#fff;--fg:#1b1f24;--mut:#59636e;--line:#d8dee4;--apply:#1a7f37;--maybe:#9a6700;--skip:#8c959f;--other:#0969da}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--line:#30363d;--apply:#3fb950;--maybe:#d29922;--skip:#7d8590;--other:#58a6ff}}
+body{font:14px/1.45 system-ui,sans-serif;margin:0;background:var(--bg);color:var(--fg)}
+header{padding:16px 20px;border-bottom:1px solid var(--line)}h1{font-size:18px;margin:0 0 4px}
+.sub{color:var(--mut);font-size:13px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px;align-items:center}
+button,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
+button.on{border-color:var(--fg);font-weight:600}input{min-width:220px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{position:sticky;top:0;background:var(--bg);cursor:pointer;white-space:nowrap;font-size:12px;color:var(--mut)}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid currentColor;font-size:12px;font-weight:600;white-space:nowrap}
+.Apply{color:var(--apply)}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
+td.n{max-width:520px;color:var(--mut)}a{color:var(--other)}.wrap{overflow-x:auto}
+</style>
+<header><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
+<div class="bar" id="bar"></div>
+<div class="wrap"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div>
+<script>
+const DATA=__DATA__;
+const cols=[["Verdict","v"],["Role","title"],["Company","company"],["Location / mode","loc"],["Years asked","years"],["Level","level"],["Required matched","m"],["Why","why"],["Link",null]];
+let filter="All",q="",sortKey="rank",dir=1;
+const order={Apply:0,Maybe:1,Skip:3,"To rank":2,Unread:4,"In progress":5};
+DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000+i;r.m=r.required?r.matched/r.required:0;});
+const cnt=v=>DATA.rows.filter(r=>r.v===v).length;
+document.getElementById("sub").textContent=DATA.summary;
+const bar=document.getElementById("bar");
+["All","Apply","Maybe","To rank","Skip","Unread","In progress"].forEach(f=>{
+ const b=document.createElement("button");b.textContent=f+(f==="All"?" ("+DATA.rows.length+")":" ("+cnt(f)+")");
+ b.onclick=()=>{filter=f;render()};b.dataset.f=f;bar.appendChild(b)});
+const s=document.createElement("input");s.placeholder="Search role, company, notes";s.oninput=e=>{q=e.target.value.toLowerCase();render()};bar.appendChild(s);
+const head=document.getElementById("head");
+cols.forEach(([n,k])=>{const th=document.createElement("th");th.textContent=n;if(k)th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};head.appendChild(th)});
+function cell(tr,text,cls){const td=document.createElement("td");td.textContent=text;if(cls)td.className=cls;tr.appendChild(td);return td}
+function render(){
+ document.querySelectorAll("#bar button").forEach(b=>b.classList.toggle("on",b.dataset.f===filter));
+ const rows=DATA.rows.filter(r=>(filter==="All"||r.v===filter)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc).toLowerCase().includes(q)));
+ rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];return (x>y?1:x<y?-1:0)*dir});
+ const body=document.getElementById("body");body.textContent="";
+ rows.forEach(r=>{const tr=document.createElement("tr");
+  const t=cell(tr,"");const tag=document.createElement("span");tag.className="tag "+(["Apply","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag);
+  cell(tr,r.title);cell(tr,r.company);cell(tr,r.loc);cell(tr,r.years||"n/a");cell(tr,r.level);cell(tr,r.matched+"/"+r.required);cell(tr,r.why,"n");
+  const l=cell(tr,"");if(/^https:\/\/www\.linkedin\.com\/jobs\/view\/\d+\/$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
+  body.appendChild(tr)})}
+render();
+</script></html>
+"""
+
+
+def refuse_inside_skill(path):
+    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    p = os.path.realpath(path)
+    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
+        sys.exit(f"refusing to write inside the skill folder ({p})")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--prefilter", required=True)
+    ap.add_argument("--verdicts")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--title", default="Job search shortlist")
+    a = ap.parse_args()
+    refuse_inside_skill(a.out)
+    pf = json.load(open(a.prefilter, encoding="utf-8"))
+    ver = json.load(open(a.verdicts, encoding="utf-8")) if a.verdicts and os.path.exists(a.verdicts) else {}
+    label = {"review": "To rank", "skip-hint": "To rank", "unread": "Unread", "in-progress": "In progress"}
+    rows = []
+    for r in pf["rows"]:
+        v = ver.get(r["id"], {})
+        verdict = v.get("verdict") or label.get(r["status"], "To rank")
+        why = v.get("reason") or "; ".join(r["reasons"] + r["hints"])
+        rows.append({"v": verdict, "title": r["title"], "company": r["company"],
+                     "loc": f"{r['location']} / {r['mode'] or 'mode unknown'}", "years": r["years"],
+                     "level": r["level"], "matched": r["matched"], "required": r["required"],
+                     "why": why, "link": r["link"], "id": r["id"]})
+    n = lambda x: sum(1 for r in rows if r["v"] == x)
+    summary = (f"{len(rows)} postings. Apply {n('Apply')}, Maybe {n('Maybe')}, Skip {n('Skip')}, "
+               f"to rank {n('To rank')}, unread {n('Unread')}, in progress {n('In progress')}. "
+               f"Read {pf['read']} files, {pf.get('reposts_merged', 0)} reposts merged.")
+    data = json.dumps({"rows": rows, "summary": summary}, ensure_ascii=False).replace("</", "<\\/")
+    html = PAGE.replace("__DATA__", data).replace("__TITLE__", a.title.replace("<", "&lt;"))
+    with open(a.out, "w", encoding="utf-8", newline="\n") as f:
+        f.write(html)
+    print(f"wrote {a.out} ({len(rows)} rows)")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

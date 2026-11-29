@@ -1,6 +1,14 @@
-# Personal data - never commit
+# Personal data and results: never commit. Keep them in your jobs folder outside this repo,
+# or in a private/ folder here (ignored).
+private/
 job-kit.config.md
-/*.pdf
+Triage/
+postings/
+crawl-state.json
+prefilter.json
+prefilter.md
 /Resume*
 /Cover Letter*
 /Tailoring Note*
+*.pdf
+evals/results/
