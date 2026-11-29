@@ -87,6 +87,8 @@ function render(){
   cell(tr,r.title);cell(tr,r.company);cell(tr,r.loc);cell(tr,r.years||"n/a");cell(tr,r.level);cell(tr,r.matched+"/"+r.required);cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/www\.linkedin\.com\/jobs\/view\/\d+\/$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
+filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
+if(filter!=="All")DATA.rows.filter(r=>r.v===filter).forEach(r=>open.add(r.id));
 render();
 </script></html>
 """
