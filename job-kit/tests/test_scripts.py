@@ -3,6 +3,7 @@ user's own files."""
 import json, os, re, shutil, subprocess, sys, tempfile, types, unittest
 
 import helpers as h
+postings_io = h.load("postings_io")
 
 FIX = h.FIXTURES
 POSTINGS = os.path.join(FIX, "sample-postings")
@@ -226,15 +227,16 @@ class CrawlTest(Tmp):
         with h.MockServer(srv) as s:
             code, out, err = self.crawl(s, "--keywords", "Engineer", "--location", "Israel", "--jobage", "7", "--worktype", "hybrid")
             self.assertEqual(code, 0, err)
-            files = sorted(f for f in os.listdir(self.tmp) if f.endswith(".md"))
-            self.assertEqual(files, ["Acme & Co - 2000000001.md", "Gamma - 2000000003.md"])
+            saved = {r["id"]: r for r in postings_io.load(self.tmp)}
+            self.assertEqual(sorted(saved), ["2000000001", "2000000003"])
+            self.assertFalse([f for f in os.listdir(self.tmp) if f.endswith(".md")], "one postings.jsonl, no per-job files")
             state = json.load(open(os.path.join(self.tmp, "crawl-state.json")))
             self.assertEqual((state["saved"], state["closed"]), (2, 1))
             search = [q for m, p, q, ua in s.requests if p.endswith("/search")][0]
             self.assertEqual((search["f_TPR"], search["f_WT"], search["keywords"]), ("r604800", "3", "Engineer"))
             self.assertTrue(all("job-kit" in ua for *_, ua in s.requests), "requests should say who is asking")
-            p = h.load("triage_prefilter").parse_posting(os.path.join(self.tmp, "Acme & Co - 2000000001.md"))
-            self.assertEqual((p["id"], p["company"], p["mode"]), ("2000000001", "Acme & Co", "Hybrid"))
+            p = h.load("triage_prefilter").finish(saved["2000000001"])
+            self.assertEqual((p["id"], p["company"], p["mode"], p["source"]), ("2000000001", "Acme & Co", "Hybrid", "LinkedIn"))
             self.assertEqual(p["link"], "https://www.linkedin.com/jobs/view/2000000001/")
             self.assertIn("- C++", p["body"])
             n = len(s.requests)
@@ -315,18 +317,19 @@ class CareersTest(Tmp):
     def test_fetch_filters_and_saves(self):
         code, out, err = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
         self.assertEqual(code, 0, err)
-        self.assertEqual(sorted(os.listdir(self.tmp)), ["Acme - gh-11.md", "Beta Labs - lv-abc.md"])
-        p = h.load("triage_prefilter").parse_posting(os.path.join(self.tmp, "Acme - gh-11.md"))
+        saved = {r["id"]: r for r in postings_io.load(self.tmp)}
+        self.assertEqual(sorted(saved), ["gh-11", "lv-abc"])
+        p = h.load("triage_prefilter").finish(saved["gh-11"])
         self.assertEqual((p["id"], p["source"], p["link"]), ("gh-11", "greenhouse careers page", "https://boards.greenhouse.io/acme/jobs/11"))
         self.assertIn("C++ on Linux", p["body"])
-        lv = h.load("triage_prefilter").parse_posting(os.path.join(self.tmp, "Beta Labs - lv-abc.md"))
+        lv = h.load("triage_prefilter").finish(saved["lv-abc"])
         self.assertEqual((lv["mode"], lv["posted"]), ("Hybrid", "2026-01-01"))
         code, out, _ = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
         self.assertIn("total new postings: 0", out)
 
     def test_one_company(self):
         h.run_main(self.fc, ["--config", CONFIG, "--company", "beta labs", "--out", self.tmp])
-        self.assertEqual(os.listdir(self.tmp), ["Beta Labs - lv-abc.md"])
+        self.assertEqual([r["id"] for r in postings_io.load(self.tmp)], ["lv-abc"])
         self.assertFalse(any("greenhouse" in u for u in self.urls))
 
     def test_detect(self):
@@ -443,6 +446,82 @@ class RailTest(Tmp):
         self.assertEqual(rr.load(data), rr.load(os.path.join(h.DATA, "israel-rail.md")))
         rs.find = lambda name, city: self.fail("stations with coordinates must not be looked up again")
         self.assertEqual(h.run_main(rs, ["--data", data])[0], 0)
+
+
+# ---------------------------------------------------------------- postings_io (the shared postings store)
+
+class PostingsIOTest(Tmp):
+    def cli(self, *args, stdin=""):
+        return subprocess.run([sys.executable, os.path.join(h.SCRIPTS, "postings_io.py"), *args], input=stdin,
+                              capture_output=True, text=True, encoding="utf-8", env=h.subprocess_env(), timeout=60)
+
+    def add_cli(self, jid, body="A full description of the role, long enough to read."):
+        return self.cli("add", "--folder", self.tmp, "--id", jid, "--title", "Engineer", "--company", "Acme",
+                        "--location", "Haifa, Israel", "--link", f"https://example.com/jobs/{jid}", "--body-file", "-", stdin=body)
+
+    def test_add_then_skip_known_id(self):
+        r = self.add_cli("cm-1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("saved cm-1", r.stdout)
+        r = self.add_cli("cm-1", body="a second copy")
+        self.assertIn("already saved", r.stdout)
+        recs = postings_io.load(self.tmp)
+        self.assertEqual([x["id"] for x in recs], ["cm-1"])
+        self.assertEqual(recs[0]["body"], "A full description of the role, long enough to read.")
+        self.assertEqual(recs[0]["file"], "postings.jsonl")
+
+    def test_torn_last_line(self):
+        """A run that died mid-write leaves half a line: it is skipped, and the next add still saves."""
+        self.add_cli("cm-1")
+        with open(os.path.join(self.tmp, "postings.jsonl"), "a", encoding="utf-8") as f:
+            f.write('{"id": "cm-2", "title": "Half wri')
+        r = self.add_cli("cm-3")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([x["id"] for x in postings_io.load(self.tmp)], ["cm-1", "cm-3"])
+        r = self.cli("list", "--folder", self.tmp)
+        self.assertIn("not valid JSON", r.stderr)
+        self.assertIn("2 postings", r.stdout)
+
+    def test_add_needs_id_and_title(self):
+        with self.assertRaises(ValueError):
+            postings_io.add(self.tmp, {"id": "x", "title": ""})
+
+    def test_unicode_and_newlines_survive(self):
+        body = "\u05de\u05e9\u05e8\u05d4 \u05d1\u05d7\u05d9\u05e4\u05d4\nline two\n- C++"
+        postings_io.add(self.tmp, {"id": "x1", "title": "\u05de\u05d4\u05e0\u05d3\u05e1", "body": body})
+        self.assertEqual(postings_io.load(self.tmp)[0]["body"], body)
+        with open(os.path.join(self.tmp, "postings.jsonl"), encoding="utf-8") as f:
+            self.assertEqual(len(f.read().splitlines()), 1, "one job, one line")
+
+    def test_convert_old_md_folder(self):
+        for f in os.listdir(POSTINGS):
+            shutil.copy(os.path.join(POSTINGS, f), self.tmp)
+        old = postings_io.load(self.tmp)
+        r = self.cli("convert", "--folder", self.tmp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        new = postings_io._jsonl_records(self.tmp)
+        ids = [x["id"] for x in new]
+        self.assertEqual(sorted(set(ids)), sorted({x["id"] for x in old}))
+        self.assertEqual(len(ids), len(set(ids)), "convert wrote the same job twice")
+        first = {}
+        for x in old:
+            first.setdefault(x["id"], x)
+        for x in new:
+            self.assertEqual({k: x[k] for k in postings_io.FIELDS}, {k: first[x["id"]][k] for k in postings_io.FIELDS})
+        r = self.cli("convert", "--folder", self.tmp)
+        self.assertIn("converted 0", r.stdout)
+        self.assertEqual(postings_io.known_ids(self.tmp), set(ids))
+
+    def test_prefilter_reads_jsonl(self):
+        for jid in ("cm-1", "cm-2"):
+            postings_io.add(self.tmp, {"id": jid, "title": "Senior Software Engineer", "company": "Acme " + jid,
+                                       "location": "Haifa, Israel", "mode": "Hybrid 2 days", "link": f"https://example.com/{jid}",
+                                       "body": "Requirements\n- 5+ years of C++ on Linux\n- Python for tooling and tests"})
+        out = os.path.join(self.tmp, "out")
+        code, _, err = h.run_main(h.load("triage_prefilter"), ["--postings", self.tmp, "--config", CONFIG, "--master", MASTER, "--out", out])
+        self.assertEqual(code, 0, err)
+        pf = json.load(open(os.path.join(out, "prefilter.json"), encoding="utf-8"))
+        self.assertEqual(sorted(r["id"] for r in pf["rows"]), ["cm-1", "cm-2"])
 
 
 if __name__ == "__main__":

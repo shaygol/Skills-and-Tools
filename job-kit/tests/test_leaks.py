@@ -69,6 +69,8 @@ class GitignoreTest(unittest.TestCase):
             self.skipTest("the skill folder is not in a git repository")
         tracked = [t for t in r.stdout.splitlines() if t]
         self.assertEqual([t for t in tracked if h.is_personal_path(t)], [], "personal files are committed")
+        cache = [t for t in tracked if "__pycache__/" in t or t.endswith((".pyc", ".pyo"))]
+        self.assertEqual(cache, [], "Python cache files are committed: git rm -r --cached them")
         ign = subprocess.run(["git", "-C", h.SKILL, "ls-files", "-ci", "--exclude-standard"],
                              capture_output=True, text=True, timeout=30)
         self.assertEqual(ign.stdout.split(), [], "tracked files that .gitignore says to ignore")
@@ -86,6 +88,7 @@ class PersonalFilesTest(unittest.TestCase):
         _, prefix, names = z
         rels = [n[len(prefix):] for n in names]
         self.assertEqual([r for r in rels if h.is_personal_path(r) or r.startswith("private/")], [])
+        self.assertEqual([r for r in rels if "__pycache__/" in r or r.endswith(".pyc")], [], "Python caches in the zip")
 
     def test_zip_matches_skill_folder(self):
         z = zip_files()
