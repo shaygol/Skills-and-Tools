@@ -313,6 +313,7 @@ class CareersTest(Tmp):
         self.urls = []
         self.fc = h.load("fetch_careers")
         self.fc.get = self.fake_get
+        self.fc.post_json = lambda url, body, timeout=30: self.fail("unexpected POST " + url)
 
     def test_fetch_filters_and_saves(self):
         code, out, err = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
