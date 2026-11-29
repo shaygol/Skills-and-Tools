@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fetch open positions from company careers pages that run on a public applicant-tracking API,
-and save each one in the posting format triage_prefilter.py reads (the same as crawl_postings.py).
+and save each one through postings_io.py (the same as crawl_postings.py).
 Standard library only.
 
     python fetch_careers.py --config job-kit.config.md --out DIR             # every company in the config
@@ -31,7 +31,10 @@ nearby_cities, train_cities), and, if keywords are set (per company, or `careers
 all), when the title contains one of them. Job IDs are prefixed by system ("gh-123") so they never
 clash with LinkedIn IDs. Rerunning skips IDs already saved.
 """
-import argparse, glob, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import postings_io
 
 UA = "job-kit-triage/1.0 (personal job search)"
 PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm"}
@@ -172,16 +175,11 @@ def config_value(path, key):
     return [v.strip("\"'")] if v else []
 
 
-def safe(s, n=40):
-    return re.sub(r"[^\w .,&+-]", "", s or "x").strip()[:n] or "x"
-
-
 def save(out, company, system, j):
     jid = f"{PREFIX[system]}-{j['id']}"
-    text = (f"# {j['title']}\n\nCompany: {company}\nLocation: {j['location']}\nWork mode: {j['mode']}\n"
-            f"Posted: {j['posted']}\nLink: {j['link']}\nJob ID: {jid}\nSource: {system} careers page\n\n{j['description']}\n")
-    with open(os.path.join(out, f"{safe(company)} - {jid}.md"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
+    postings_io.add(out, {"id": jid, "title": j["title"], "company": company, "location": j["location"],
+                          "mode": j["mode"], "posted": j["posted"], "link": j["link"],
+                          "source": f"{system} careers page", "body": j["description"]})
     return jid
 
 
@@ -231,6 +229,7 @@ def main():
     places = ["israel", "ישראל"] + [p.lower() for k in ("city", "nearby_cities", "train_cities") for p in config_value(a.config, k)]
     gkw = [k.lower() for k in config_value(a.config, "careers_keywords")]
     total = 0
+    known = postings_io.known_ids(a.out)
     for c in comps:
         system = (c.get("ats") or "").lower()
         if system not in PREFIX or not c.get("id"):
@@ -251,11 +250,11 @@ def main():
         new = 0
         for j in jobs:
             jid = f"{PREFIX[system]}-{j['id']}"
-            if glob.glob(os.path.join(a.out, f"* - {glob.escape(jid)}.md")):
+            if jid in known:
                 continue
             if len(re.findall(r"\w+", j["description"])) < 12:
                 j["description"] += "\n\n(description incomplete: read it at the link)"
-            save(a.out, c["name"], system, j)
+            known.add(save(a.out, c["name"], system, j))
             new += 1
         total += new
         print(f"[{c['name']}] {system}: kept {len(jobs)}, new {new}")

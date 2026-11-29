@@ -19,6 +19,9 @@ The page is local, has no network calls, and renders posting text as plain text 
 """
 import argparse, json, os, re, sys, urllib.parse
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import postings_io
+
 PAGE = r"""<!doctype html><html lang="en"><meta charset="utf-8"><title>__TITLE__</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -223,7 +226,7 @@ def main():
     ap.add_argument("--applications", help="applications.json from track.py: adds the Applications tab")
     ap.add_argument("--jobs-folder", help="jobs folder the application file paths are relative to (default: two levels above applications.json)")
     ap.add_argument("--verdicts")
-    ap.add_argument("--postings", help="folder of saved postings (default: postings/ next to prefilter.json)")
+    ap.add_argument("--postings", help="folder of saved postings (default: postings/ next to prefilter.json; postings.jsonl or old .md files)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--title", default="Job search shortlist")
     a = ap.parse_args()
@@ -236,15 +239,12 @@ def main():
     apps = load_apps(a.applications, a.jobs_folder, a.out) if a.applications else None
     by_job = {x["job_id"]: x for x in (apps or []) if x.get("job_id")}
 
-    def desc(fname):
-        p = os.path.join(pdir, fname or "")
-        if not fname or not os.path.isfile(p):
-            return ""
-        lines = open(p, encoding="utf-8", errors="replace").read().splitlines()
-        i = 1 if lines and lines[0].startswith("# ") else 0
-        while i < len(lines) and (not lines[i].strip() or re.match(r"^(Company|Location|Work mode|Posted|Link|Job ID):", lines[i])):
-            i += 1
-        return "\n".join(lines[i:]).strip()[:20000]
+    texts = {}
+    for r in postings_io.load(pdir):
+        texts.setdefault(r["id"], r["body"])
+
+    def desc(jid):
+        return texts.get(jid, "")[:20000]
 
     label = {"review": "To rank", "skip-hint": "To rank", "unread": "Unread", "in-progress": "In progress"}
     rows = []
@@ -257,7 +257,7 @@ def main():
                      "level": r["level"], "matched": r["matched"], "required": r["required"],
                      "why": why, "link": r["link"], "id": r["id"], "posted": r.get("posted", ""),
                      "location": r["location"], "mode": r["mode"], "loccheck": r.get("location_check", ""), "commute": r.get("commute", ""), "source": r.get("source", ""),
-                     "hints": r["reasons"] + r["hints"], "desc": desc(r.get("file")),
+                     "hints": r["reasons"] + r["hints"], "desc": desc(r["id"]),
                      **{k: v[k] for k in ("strengths", "gaps", "question", "notes", "office") if v.get(k)}})
         if r["id"] in by_job:
             x = by_job[r["id"]]
