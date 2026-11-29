@@ -302,7 +302,7 @@ def main():
             else:
                 loc = "fail"
                 hints.append(f"{loc_city} by train with {days} office days a week is above max_office_days_train ({train_days})")
-        elif in_area and (days is None or days <= max_days):
+        elif in_area:
             loc = "ok" if days is not None else "ok-city, work mode unknown"
         elif not in_area and days is not None and days > max_days:
             loc = "fail"

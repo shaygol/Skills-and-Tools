@@ -3,7 +3,7 @@
 data/israel-rail.md. Run once at setup; the model then asks the user which of these are
 acceptable (or checks travel times) and saves them as `train_cities` in the config.
 
-    python rail_reach.py --home "Be'er Sheva" [--data ../data/israel-rail.md] [--exclude Omer,Lehavim]
+    python rail_reach.py --home "Haifa" [--data ../data/israel-rail.md] [--exclude "Kiryat Motzkin,Nesher"]
 """
 import argparse, os, re, sys
 
