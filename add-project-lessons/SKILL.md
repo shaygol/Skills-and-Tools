@@ -1,15 +1,15 @@
 ---
 name: add-project-lessons
-description: Use when asked to add a project's lessons to the shared lessons playbook (ספר לקחים), or to read it before starting work. Extracts lessons from the current project, generalizes them, and merges them into lessons/playbook.md without duplicates.
+description: Use when asked to add a project's lessons to the shared lessons playbook (ספר לקחים), or to read it before starting work. Extracts lessons from the current project, generalizes them, and merges them into playbook.md (next to this file) without duplicates.
 ---
 
 # Add project lessons to the shared playbook
 
-The playbook is `lessons/playbook.md` in this repository. It is public, so it holds only generic lessons: rules that would help any project, with no project, client, product or personal names. This skill works with any agent that can read files and use git (Claude, Gemini, Codex and others); see "Other agents" at the end.
+The playbook is `playbook.md` in this skill's folder (`add-project-lessons/playbook.md` in the skills repository). It is public, so it holds only generic lessons: rules that would help any project, with no project, client, product or personal names. This skill works with any agent that can read files and use git (Claude, Gemini, Codex and others); see "Other agents" at the end.
 
 ## Steps
 
-1. **Find the playbook.** Use a local clone of this repository if there is one; otherwise clone it. If you cannot reach the repository at all, ask the user for its location and stop.
+1. **Find the playbook.** It is `playbook.md` next to this `SKILL.md`. To change it you need a git clone of the skills repository; when this folder is linked from a clone (see the repository README), it already is one. Otherwise clone the repository. If you cannot reach the repository at all, ask the user for its location and stop.
 2. **Read the playbook first,** to learn its sections and the lessons already there.
 3. **Gather the project's history** from whatever you have: project memory or notes, chat threads, specs and reports, the repository README, docs, commit and PR history, and lessons files other agents wrote (for example a `lessons-learned.md`).
 4. **Extract** decisions and why, recurring bugs, what worked, what to avoid, and how the owner likes to work.

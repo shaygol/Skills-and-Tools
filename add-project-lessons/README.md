@@ -1,6 +1,6 @@
 # add-project-lessons
 
-Keeps a shared lessons playbook: generic rules learned from real projects. Ask your agent "add this project's lessons to the lessons playbook" and it extracts the lessons, strips anything project-specific or personal, merges them into [`lessons/playbook.md`](../lessons/playbook.md) without duplicates, runs the repository's privacy check and opens a pull request.
+Keeps a shared lessons playbook: generic rules learned from real projects. Ask your agent "add this project's lessons to the lessons playbook" and it extracts the lessons, strips anything project-specific or personal, merges them into [`playbook.md`](playbook.md) in this folder without duplicates, runs the repository's privacy check and opens a pull request.
 
 Works with Claude, Gemini, Codex and other agents that can read files and use git. See the end of [SKILL.md](SKILL.md) for how each one loads it.
 

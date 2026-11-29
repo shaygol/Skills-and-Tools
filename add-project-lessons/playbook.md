@@ -2,7 +2,7 @@
 
 Generic lessons from real projects, written so they apply to any app. Each lesson is a rule, then the failure that taught it. "Seen in" counts the projects where it came up; a lesson seen in more projects carries more weight.
 
-No project, client or product names, no people, no URLs to private systems, no secrets. Project-specific notes stay with the project. To add lessons, use the [add-project-lessons](../add-project-lessons/) skill.
+No project, client or product names, no people, no URLs to private systems, no secrets. Project-specific notes stay with the project. To add lessons, use the add-project-lessons skill ([SKILL.md](SKILL.md), in this folder).
 
 Last updated: 2026-11-29.
 
