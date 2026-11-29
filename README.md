@@ -7,7 +7,7 @@ Skills for AI agents, a shared lessons playbook, and small tools.
 | Skill | What it does |
 |---|---|
 | [add-project-lessons](add-project-lessons/) | Extracts a project's lessons, generalizes them, and merges them into the shared [lessons playbook](add-project-lessons/playbook.md) without duplicates. |
-| [firebase-auth-own-domain](firebase-auth-own-domain/) | Makes the Firebase Auth Google sign-in popup show the app's own domain on a Vercel-hosted app, in the order that keeps sign-in working. |
+| [add-project-lessons](add-project-lessons/) | Extracts a project's lessons, generalizes them, and merges them into the shared [lessons playbook](lessons/playbook.md) without duplicates. |
 | [job-kit](job-kit/) | Job applications: build a resume tailored to a posting, review a resume with a scored reviewer panel, and prepare the application (cover letter, tailoring note, interview and offer prep). Adapts per domain profile. |
 | [lan-device-identifier](lan-device-identifier/) | Lists and identifies the devices on your own home network from a Windows PC (MAC vendor, hostname, services) and flags risky open services, read-only. |
 | [pdf-to-markdown](pdf-to-markdown/) | Converts PDFs to Markdown with an audit before and after the conversion. |
