@@ -1,0 +1,8 @@
+# Instructions for AI agents
+
+This repository holds skills and shared lessons. It is public.
+
+- **Skills:** each folder with a `SKILL.md` is one skill. To use one, read its `SKILL.md` and follow it. The frontmatter (`name`, `description`) says when it applies.
+- **Lessons playbook:** `lessons/playbook.md` holds generic lessons from past projects. Read the sections that fit your task before starting UI, backend or agent work. To add lessons from a project, follow `add-project-lessons/SKILL.md`.
+- **Privacy:** never commit names, emails, phone numbers, employers, clients, private URLs, home-folder paths or secrets. Personal settings live in config files outside this repository. Before every commit run `python tests/run_tests.py` from the repository root and fix every hit. A skill with its own `tests/` folder has its own checks too (`python tests/run_tests.py --skills` runs them all).
+- **Changes:** work on a branch and open a pull request; do not push to `main`.
