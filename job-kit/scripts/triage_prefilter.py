@@ -69,13 +69,17 @@ def parse_posting(path):
         i = 1
     keys = {"company": "company", "location": "location", "work mode": "mode", "posted": "posted",
             "link": "link", "job id": "id", "source": "source"}
+    seen = False
     while i < len(lines):
         m = re.match(r"^([A-Za-z ]+):\s*(.*)$", lines[i])
         if m and m.group(1).strip().lower() in keys:
             d[keys[m.group(1).strip().lower()]] = m.group(2).strip()
+            seen = True
             i += 1
-        elif not lines[i].strip() and not d["body"]:
+        elif not lines[i].strip():
             i += 1
+            if seen:
+                break
         else:
             break
     d["body"] = "\n".join(lines[i:]).strip()
