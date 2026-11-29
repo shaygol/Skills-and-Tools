@@ -49,8 +49,8 @@ const DATA=__DATA__;
  let t=null;try{t=localStorage.getItem("shortlist-theme")}catch(e){}
  const apply=()=>{const cur=t||sys();root.dataset.theme=cur;btn.textContent=cur==="dark"?"\u2600 Light":"\u263E Dark";btn.title="Switch to "+(cur==="dark"?"light":"dark")+" mode"};
  btn.onclick=()=>{t=(t||sys())==="dark"?"light":"dark";try{localStorage.setItem("shortlist-theme",t)}catch(e){}apply()};apply()})();
-const cols=[["Verdict","v"],["Role","title"],["Company","company"],["Location / mode","loc"],["Years asked","years"],["Level","level"],["Required matched","m"],["Why","why"],["Link",null]];
-let filter="All",q="",sortKey="rank",dir=1;const open=new Set();
+const cols=[["Verdict","v"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Level","level"],["Required matched","m"],["Why","why"],["Link",null]];
+let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set();
 const order={Apply:0,Maybe:1,Skip:3,"To rank":2,Unread:4,"In progress":5};
 DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000+i;r.m=r.required?r.matched/r.required:0;});
 const cnt=v=>DATA.rows.filter(r=>r.v===v).length;
@@ -59,6 +59,10 @@ const bar=document.getElementById("bar");
 ["All","Apply","Maybe","To rank","Skip","Unread","In progress"].forEach(f=>{
  const b=document.createElement("button");b.textContent=f+(f==="All"?" ("+DATA.rows.length+")":" ("+cnt(f)+")");
  b.onclick=()=>{filter=f;render()};b.dataset.f=f;bar.appendChild(b)});
+const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM[r.commute]||"Far");
+const sep=document.createElement("span");sep.textContent="Commute:";sep.style.marginLeft="8px";sep.style.color="var(--mut)";bar.appendChild(sep);
+["All","Near","Train","Far"].forEach(f=>{const b=document.createElement("button");b.dataset.c=f;
+ b.textContent=f+(f==="All"?"":" ("+DATA.rows.filter(r=>r.commute===f).length+")");b.onclick=()=>{cf=f;render()};bar.appendChild(b)});
 const s=document.createElement("input");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};bar.appendChild(s);
 const head=document.getElementById("head");
 cols.forEach(([n,k])=>{const th=document.createElement("th");th.textContent=n;if(k)th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};head.appendChild(th)});
@@ -76,15 +80,16 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.leng
  td.appendChild(dl);section(td,"Pre-filter hints",r.hints);
  td.appendChild(el("h3","Posting text"));td.appendChild(el("div",r.desc||"Posting text not available.","desc"));return tr}
 function render(){
- document.querySelectorAll("#bar button").forEach(b=>b.classList.toggle("on",b.dataset.f===filter));
- const rows=DATA.rows.filter(r=>(filter==="All"||r.v===filter)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q)));
+ document.querySelectorAll("#bar button[data-f]").forEach(b=>b.classList.toggle("on",b.dataset.f===filter));
+ document.querySelectorAll("#bar button[data-c]").forEach(b=>b.classList.toggle("on",b.dataset.c===cf));
+ const rows=DATA.rows.filter(r=>(filter==="All"||r.v===filter)&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q)));
  rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];return (x>y?1:x<y?-1:0)*dir});
  const body=document.getElementById("body");body.textContent="";
  rows.forEach(r=>{const tr=document.createElement("tr");tr.className="row";
   cell(tr,open.has(r.id)?"\u25BE":"\u25B8","tw");
   tr.onclick=e=>{if(e.target.closest("a"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
   const t=cell(tr,"");const tag=document.createElement("span");tag.className="tag "+(["Apply","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag);
-  cell(tr,r.title);cell(tr,r.company);cell(tr,r.loc);cell(tr,r.years||"n/a");cell(tr,r.level);cell(tr,r.matched+"/"+r.required);cell(tr,r.why,"n");
+  cell(tr,r.title);cell(tr,r.company);cell(tr,r.loc);cell(tr,r.commute);cell(tr,r.years||"n/a");cell(tr,r.level);cell(tr,r.matched+"/"+r.required);cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/www\.linkedin\.com\/jobs\/view\/\d+\/$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
 filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
@@ -134,7 +139,7 @@ def main():
                      "loc": f"{r['location']} / {r['mode'] or 'mode unknown'}", "years": r["years"],
                      "level": r["level"], "matched": r["matched"], "required": r["required"],
                      "why": why, "link": r["link"], "id": r["id"], "posted": r.get("posted", ""),
-                     "location": r["location"], "mode": r["mode"], "loccheck": r.get("location_check", ""),
+                     "location": r["location"], "mode": r["mode"], "loccheck": r.get("location_check", ""), "commute": r.get("commute", ""),
                      "hints": r["reasons"] + r["hints"], "desc": desc(r.get("file")),
                      **{k: v[k] for k in ("strengths", "gaps", "question", "notes") if v.get(k)}})
     n = lambda x: sum(1 for r in rows if r["v"] == x)

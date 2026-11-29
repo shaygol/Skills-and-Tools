@@ -17,6 +17,8 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `config.example.md` | Template for your personal config |
 | `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search, from a link, parameters or saved searches in the config (logged-out public pages, paced, resumable) |
 | `scripts/build_results_page.py` | Builds the shortlist.html result page |
+| `scripts/rail_reach.py` | One-time setup: cities reachable from home by a direct train, from `data/israel-rail.md` |
+| `data/israel-rail.md` | Generic Israel Railways stations and lines (no personal data) |
 | `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master |
 | `templates/resume-template.html` | One-page resume design with placeholder content |
 | `profiles/` | Generic domain profiles (networking, embedded, systems C/C++, AI infrastructure) |

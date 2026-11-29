@@ -28,6 +28,8 @@ dealbreakers: []               # e.g. ["relocation", "on-call 24/7", "clearance 
 triage_limit:                  # optional cap on listings read per search; empty = all
 nearby_cities: []              # cities within the commute; your city always counts
 max_office_days: 3             # most office days a week you accept on a hybrid role
+train_cities: []               # cities a direct train reaches in acceptable time, e.g. [Tel Aviv, Herzliya]
+max_office_days_train: 2       # most office days a week you accept in a train city
 searches:                      # saved job searches, run with "run my searches"
   - name: senior-swe
     keywords: Senior Software Engineer

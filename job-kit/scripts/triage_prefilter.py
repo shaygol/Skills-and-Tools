@@ -128,6 +128,16 @@ def office_days(mode):
     return None
 
 
+def place(s):
+    """Lower-case a place name and drop punctuation, so Ra'anana, Raanana and Tel Aviv-Yafo compare."""
+    return re.sub(r"[^a-z\u0590-\u05ff]+", "", (s or "").lower())
+
+
+def in_list(city, names):
+    c = place(city)
+    return bool(c) and any(n and (c == n or c.startswith(n)) for n in names)
+
+
 def master_terms(master):
     skills = re.search(r"^##\s*Skills\s*$(.*?)(?=^##\s|\Z)", master, re.I | re.M | re.S)
     block = skills.group(1) if skills else ""
@@ -204,8 +214,10 @@ def main():
         m = re.search(r"(\d+)\s*\+?\s*years", master, re.I)
         my_years = int(m.group(1)) if m else None
     home = cfg.get("city", "")
-    nearby = [c.lower() for c in (cfg.get("nearby_cities") or [])] + ([home.lower()] if home else [])
+    nearby = [place(c) for c in (cfg.get("nearby_cities") or [])] + ([place(home)] if home else [])
+    train = [place(c) for c in (cfg.get("train_cities") or [])]
     max_days = int(cfg["max_office_days"]) if str(cfg.get("max_office_days", "")).isdigit() else 3
+    train_days = int(cfg["max_office_days_train"]) if str(cfg.get("max_office_days_train", "")).isdigit() else 2
     folders = company_folders(a.jobs_folder or cfg.get("jobs_folder"))
 
     files = sorted(os.path.join(a.postings, f) for f in os.listdir(a.postings) if f.lower().endswith(".md"))
@@ -258,10 +270,24 @@ def main():
 
         # location
         days = office_days(d["mode"])
-        loc_city = d["location"].split(",")[0].strip().lower()
-        in_area = loc_city in nearby
+        loc_city = d["location"].split(",")[0].strip()
+        in_area = in_list(loc_city, nearby)
+        by_train = not in_area and in_list(loc_city, train)
+        commute = "near" if in_area else "train" if by_train else "far"
+        if re.search(r"\bdistrict\b", loc_city, re.I):
+            hints.append(f"only a district is given ({loc_city}): the city, and so the commute, is unknown")
         if d["mode"].lower().startswith("remote") and "israel" in d["location"].lower():
             loc = "ok"
+        elif by_train:
+            if days is None:
+                loc = "train city, work mode unknown"
+                hints.append(f"{loc_city} is a train city: fine with up to {train_days} office days a week; mode not stated")
+            elif days <= train_days:
+                loc = "ok-train"
+                hints.append(f"{loc_city} by train, {days} office days a week: check how far the office is from the station")
+            else:
+                loc = "fail"
+                hints.append(f"{loc_city} by train with {days} office days a week is above max_office_days_train ({train_days})")
         elif in_area and (days is None or days <= max_days):
             loc = "ok" if days is not None else "ok-city, work mode unknown"
         elif not in_area and days is not None and days > max_days:
@@ -283,7 +309,7 @@ def main():
             status = "skip-hint"
         rows.append({"id": d["id"], "title": d["title"], "company": d["company"], "location": d["location"],
                      "mode": d["mode"], "posted": d["posted"], "link": d["link"], "years": ("" if not lo else f"{lo}+" if lo == hi else f"{lo}-{hi}"),
-                     "level": level, "location_check": loc, "required": len(reqs), "matched": matched,
+                     "level": level, "location_check": loc, "commute": commute, "required": len(reqs), "matched": matched,
                      "gaps": gaps, "status": status, "reasons": reasons, "hints": hints, "file": d["file"]})
         seen_key[key] = rows[-1]
 
@@ -308,7 +334,8 @@ def main():
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import build_results_page
         sys.argv = ["build_results_page", "--prefilter", os.path.join(a.out, "prefilter.json"),
-                    "--verdicts", os.path.join(a.out, "verdicts.json"), "--out", os.path.join(a.out, "shortlist.html")]
+                    "--verdicts", os.path.join(a.out, "verdicts.json"), "--postings", a.postings,
+                    "--out", os.path.join(a.out, "shortlist.html")]
         build_results_page.main()
     except SystemExit:
         pass
