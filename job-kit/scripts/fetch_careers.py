@@ -13,6 +13,8 @@ Supported systems (public, documented job-board APIs, no sign-in):
   ashby            api.ashbyhq.com/posting-api/job-board/<id>
   smartrecruiters  api.smartrecruiters.com/v1/companies/<id>/postings
   comeet           www.comeet.co/careers-api/2.0/company/<id>/positions?token=<token>
+  workday          <id>.myworkdayjobs.com/wday/cxs/<tenant>/<site>/jobs   (id: nvidia.wd5, token: the site name)
+  oracle           <id>/hcmRestApi/resources/latest/recruitingCEJobRequisitions   (id: host, token: site number)
 
 Config block (in job-kit.config.md):
 
@@ -25,6 +27,16 @@ Config block (in job-kit.config.md):
     - name: Example
       ats: greenhouse
       id: example
+    - name: Example Workday          # workday: `--detect <careers URL>` prints id, token and the Israel facet
+      ats: workday
+      id: example.wd5
+      token: ExternalCareerSite
+      facet: locations=<id>|<id>     # optional: limits the listing to Israel
+    - name: Example Oracle           # oracle: token is data-sitenumber on the careers page
+      ats: oracle
+      id: careers.example.com
+      token: CX_1001
+      facet: <Israel location id>    # optional
 
 Positions are kept when their location mentions Israel or one of the cities in the config (city,
 nearby_cities, train_cities), and, if keywords are set (per company, or `careers_keywords` for
@@ -37,15 +49,34 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
 
 UA = "job-kit-triage/1.0 (personal job search)"
-PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm"}
+PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or"}
+BACKOFF = (4, 10, 16, 22)  # seconds to wait after a 429 / challenge page, one wait per retry
+
+
+def _send(req, timeout):
+    """One request, retried after a pause when the site answers 429 or 503 (Workday sits behind Cloudflare, which
+    blocks some requests at random). A challenge page is never worked around: after the last retry it is an error."""
+    for wait in (*BACKOFF, None):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                body = r.read().decode("utf-8", "replace")
+            time.sleep(1.0)
+            return body
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 503) or wait is None:
+                if e.code == 429:
+                    raise OSError("blocked by the site's bot protection (HTTP 429); run again later") from e
+                raise
+            time.sleep(wait)
 
 
 def get(url, timeout=30):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        body = r.read().decode("utf-8", "replace")
-    time.sleep(1.0)
-    return body
+    return _send(urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"}), timeout)
+
+
+def post_json(url, body, timeout=30):
+    return _send(urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers={
+        "User-Agent": UA, "Accept": "application/json", "Content-Type": "application/json"}), timeout)
 
 
 def text_of(fragment):
@@ -140,6 +171,94 @@ def comeet(c):
     return out
 
 
+def workday(c, keep, known):
+    """Workday: `id` is host and data-center (nvidia.wd5), `token` the careers site (NVIDIAExternalCareerSite).
+    `facet` (optional) narrows the listing to Israel: key=id1|id2 taken from `--detect <careers URL>`.
+    Without it the listing is a text search for "Israel" and every posting's own country is checked."""
+    host = c["id"] + ".myworkdayjobs.com"
+    tenant, site = c["id"].split(".")[0], c.get("token")
+    if not site:
+        sys.exit(f"{c['name']}: workday needs `token` (the careers site name in the careers page address)")
+    api = f"https://{host}/wday/cxs/{tenant}/{site}"
+    applied = {}
+    if c.get("facet"):
+        key, _, ids = c["facet"].partition("=")
+        applied = {key.strip(): [i.strip() for i in ids.split("|") if i.strip()]}
+    out, offset, total, seen = [], 0, None, set()
+    try:
+        while total is None or offset < total:
+            d = json.loads(post_json(f"{api}/jobs", {"appliedFacets": applied, "limit": 20, "offset": offset,
+                                                      "searchText": "" if applied else "Israel"}))
+            if total is None:  # the total is only reliable on the first page
+                total = d.get("total", 0)
+            page = d.get("jobPostings") or []
+            paths = [j.get("externalPath", "") for j in page]
+            if not page or set(paths) <= seen:  # past the end Workday repeats the first page
+                break
+            seen.update(paths)
+            for j in page:
+                path = j.get("externalPath", "")
+                jid = ((j.get("bulletFields") or [""])[0] or path.rsplit("_", 1)[-1] or path).strip()
+                item = {"id": jid, "title": j.get("title", ""), "location": "Israel" if applied else j.get("locationsText", ""),
+                        "mode": "", "posted": "", "link": f"https://{host}/{site}{path}", "description": ""}
+                if f"{PREFIX['workday']}-{jid}" in known or not keep(item):
+                    continue
+                info = json.loads(get(api + path)).get("jobPostingInfo") or {}
+                country = (info.get("jobRequisitionLocation") or {}).get("country") or info.get("country") or {}
+                if country.get("alpha2Code", "IL") != "IL":
+                    continue
+                where = ", ".join([info.get("location", "")] + list(info.get("additionalLocations") or []))
+                if "israel" not in where.lower():
+                    where += ", Israel"
+                item.update({"location": where.strip(", "), "mode": mode_of(info.get("remoteType")),
+                             "posted": info.get("startDate", ""), "link": info.get("externalUrl") or item["link"],
+                             "description": text_of(info.get("jobDescription"))})
+                out.append(item)
+            offset += 20
+    except OSError as e:  # blocked half way: keep what was read; the rerun fetches the rest
+        print(f"[{c['name']}] stopped: {e}; kept {len(out)} read so far, run again later for the rest")
+    return out
+
+
+def oracle(c, keep, known):
+    """Oracle Recruiting Cloud: `id` is the host (enterpriseplatform.dell.com), `token` the site number (CX_1001,
+    in data-sitenumber on the careers page), `facet` (optional) the Israel location id, `slug` (default careers)
+    the site name used in the public job link."""
+    host, site = c["id"], c.get("token")
+    if not site:
+        sys.exit(f"{c['name']}: oracle needs `token` (the site number, data-sitenumber on the careers page)")
+    api = f"https://{host}/hcmRestApi/resources/latest"
+    narrow = f"locationId={c['facet']}" if c.get("facet") else "keyword=Israel"
+    out, offset, total = [], 0, None
+    while total is None or offset < total:
+        d = json.loads(get(f"{api}/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations"
+                           f"&finder=findReqs;siteNumber={site},facetsList=LOCATIONS;WORKPLACE_TYPES,limit=200,offset={offset},"
+                           f"{narrow},sortBy=POSTING_DATES_DESC"))
+        top = (d.get("items") or [{}])[0]
+        total = top.get("TotalJobsCount", 0) if total is None else total
+        page = top.get("requisitionList") or []
+        if not page:
+            break
+        for j in page:
+            jid = str(j.get("Id", ""))
+            where = j.get("PrimaryLocation", "")
+            if j.get("PrimaryLocationCountry") == "IL" and "israel" not in where.lower():
+                where += ", Israel"
+            item = {"id": jid, "title": j.get("Title", ""), "location": where, "mode": mode_of(j.get("WorkplaceType")),
+                    "posted": j.get("PostedDate", ""), "description": "",
+                    "link": f"https://{host}/hcmUI/CandidateExperience/en/sites/{c.get('slug') or 'careers'}/job/{jid}"}
+            if j.get("PrimaryLocationCountry") not in (None, "", "IL") or f"{PREFIX['oracle']}-{jid}" in known or not keep(item):
+                continue
+            det = json.loads(get(f"{api}/recruitingCEJobRequisitionDetails?expand=all&onlyData=true"
+                                 f"&finder=ById;Id=%22{urllib.parse.quote(jid)}%22,siteNumber={site}"))
+            det = (det.get("items") or [det])[0]
+            item["description"] = "\n\n".join(text_of(det.get(k)) for k in
+                                               ("ExternalDescriptionStr", "ExternalResponsibilitiesStr", "ExternalQualificationsStr") if det.get(k))
+            out.append(item)
+        offset += 200
+    return out
+
+
 SYSTEMS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "comeet": comeet}
 
 # --- config and saving
@@ -183,7 +302,43 @@ def save(out, company, system, j):
     return jid
 
 
+def location_facets(node, key="", out=None):
+    """Leaves (id, name, count) of the location facets in a Workday listing response, by facet key."""
+    out = {} if out is None else out
+    if isinstance(node, dict):
+        k = node.get("facetParameter") or key
+        vals = node.get("values")
+        if isinstance(vals, list):
+            for v in vals:
+                if isinstance(v, dict) and v.get("id") and "values" not in v:
+                    if "location" in k.lower():
+                        out.setdefault(k, []).append((v["id"], v.get("descriptor", ""), v.get("count", "")))
+                else:
+                    location_facets(v, k, out)
+    elif isinstance(node, list):
+        for v in node:
+            location_facets(v, key, out)
+    return out
+
+
+def detect_workday(url):
+    m = re.search(r"https?://(([\w-]+)\.wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([\w-]+)", url)
+    if not m:
+        return False
+    host, tenant, site = m.group(1), m.group(2), m.group(3)
+    d = json.loads(post_json(f"https://{host}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs",
+                             {"appliedFacets": {}, "limit": 1, "offset": 0, "searchText": ""}))
+    print(f"  - name: <company>\n    ats: workday\n    id: {host}\n    token: {site}\n    facet: <key>=<id>|<id>   # pick from below")
+    print(f"\nLocation facets ({d.get('total', '?')} jobs in all). Use the country, or the Israeli cities, as key=id|id:")
+    for key, leaves in location_facets(d.get("facets", [])).items():
+        for i, name, n in leaves:
+            print(f"    {key}={i}   {name} ({n})")
+    return True
+
+
 def detect(url):
+    if detect_workday(url):
+        return
     page = get(url)
     found = []
     for system, pat in (("greenhouse", r"boards(?:-api)?\.greenhouse\.io/(?:v1/boards/|embed/job_board\?for=)?([\w-]+)"),
@@ -243,8 +398,13 @@ def main():
             return in_place and (not kw or any(k in j["title"].lower() for k in kw))
 
         try:
-            jobs = smartrecruiters(c, keep) if system == "smartrecruiters" else [j for j in SYSTEMS[system](c) if keep(j)]
-        except (OSError, ValueError, KeyError) as e:
+            if system == "smartrecruiters":
+                jobs = smartrecruiters(c, keep)
+            elif system in ("workday", "oracle"):
+                jobs = (workday if system == "workday" else oracle)(c, keep, known)  # fetch details only for new, kept postings
+            else:
+                jobs = [j for j in SYSTEMS[system](c) if keep(j)]
+        except (OSError, ValueError, KeyError, TypeError) as e:
             print(f"[{c['name']}] failed: {e}")
             continue
         new = 0
