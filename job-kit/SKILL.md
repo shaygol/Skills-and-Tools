@@ -9,7 +9,7 @@ One package for job applications. Four options on one shared base (config, rules
 
 | Option | Trigger | Output |
 |---|---|---|
-| **Triage** | A LinkedIn (or other) job-search link, several postings, "which of these jobs fit me", "is this worth applying to", "shortlist" | Ranked apply / maybe / skip report in `<jobs folder>/Triage/`, then an offer to run Build |
+| **Triage** | A LinkedIn (or other) job-search link, search parameters ("find senior C++ jobs in Israel from the last week"), "run my searches", several postings, "which of these jobs fit me", "is this worth applying to", "shortlist" | Ranked apply / maybe / skip report in `<jobs folder>/Triage/`, then an offer to run Build |
 | **Build** | "build / make / tailor a resume for X", a posting with a request for a resume | One-page resume PDF + HTML + Markdown in the company folder |
 | **Review** | "review / score / check my resume" | Scored report next to the resume |
 | **Recruit** | "cover letter", "tailoring note", "prepare the application", "interview prep", "offer" | Cover letter PDF + tailoring note (with interview and offer prep) |
@@ -24,7 +24,7 @@ Personal details live in `job-kit.config.md` in the user's jobs folder, never in
 
 The config gives: the user's name and contact details, the jobs folder, the master resume path, the current general resume, the resume template, the profiles folder, the market (for example `israel`), page limit, extra banned phrases, design notes and any personal rules. Personal rules in the config override this skill where they conflict.
 
-Triage also reads these optional fields: `max_commute` (for example "60 min" or "Haifa area"), `work_mode` (onsite, hybrid, remote, or a list), `target_titles`, `seniority` (the level the user is aiming for, if different from the current title), `dealbreakers`, `nearby_cities` (cities inside the commute; the home city is always included), `max_office_days` (default 3), `years_experience` (otherwise read from the master) and `triage_limit` (optional cap on listings read; by default there is none). If a field Triage needs is missing, ask for all missing ones in one question, then save the answers to the config so the question is never asked twice.
+Triage also reads these optional fields: `max_commute` (for example "60 min" or "Haifa area"), `work_mode` (onsite, hybrid, remote, or a list), `target_titles`, `seniority` (the level the user is aiming for, if different from the current title), `dealbreakers`, `nearby_cities` (cities inside the commute; the home city is always included), `max_office_days` (default 3), `years_experience` (otherwise read from the master) `triage_limit` (optional cap on listings read; by default there is none) and `searches` (saved job searches, see Intake). If a field Triage needs is missing, ask for all missing ones in one question, then save the answers to the config so the question is never asked twice.
 
 ### Files
 
@@ -37,7 +37,7 @@ Triage also reads these optional fields: `max_commute` (for example "60 min" or 
 
 ### Inputs
 
-A job posting (URL, text or file): optional for Review, preferred for Build, required for Recruit. Triage takes one or more postings, or a job-search URL. Company and role title. Don't ask for what you can find; say what was missing and carry on.
+A job posting (URL, text or file): optional for Review, preferred for Build, required for Recruit. Triage takes one or more postings, a job-search URL, search parameters, or nothing (then it runs the saved searches). Company and role title. Don't ask for what you can find; say what was missing and carry on.
 
 ### Rules
 
@@ -164,6 +164,17 @@ Decide which listings deserve an application before spending an hour on a resume
 Sources, in the order the user gave them:
 
 - **A LinkedIn job-search URL:** run `python <skill folder>/scripts/crawl_postings.py --url "<the URL>" --out "<postings folder>"`. It reads the filters from the URL (keywords, location, `geoId`, `f_TPR`, work type, distance), pages through logged-out public job pages until the results end, fetches each posting's full description, skips closed listings, saves in the format below, and can be rerun to resume. It never signs in and sends no cookies. Automated access is against LinkedIn's terms, so say so once to the user when first using it, keep the default pacing (3 s plus jitter), and if it reports that it stopped (bot check, rate limit, sign-in wall), do not retry in a loop: run the next stages on what was saved and tell the user where it stopped. It cannot see "Easy Apply", work mode or salary unless the URL filtered on work type; those stay "unknown".
+- **Search parameters, or no link at all:** the same script builds the search itself. Parameters the user gives in the request (keywords, location, how recent, work type, distance) go in as flags: `--keywords "<...>" --location "<...>" --jobage <days> --worktype onsite|remote|hybrid --distance <miles>`; it needs a location or a `--geoid`. With no link and no parameters ("run my searches", "find me jobs"), run the config's saved searches: `--config "<jobs folder>/job-kit.config.md" --search all` (or `--search <name>[,<name>]`; `--list-searches` prints them). Several searches write to one postings folder and duplicates are skipped; if the site pushes back the rest are not run, and it says which. Use the search name (or the keywords) as the search label. If the config has no `searches` block and the user gave no parameters, ask once for keywords, location and how recent, offer to save them, and on yes add them to the config as below. When the user gives new parameters, offer once at the end to save them as a named search. Fill missing keywords from `target_titles` and a missing location from `city`/`market` only when the user asked to "just search", and say what you used.
+
+  ```
+  searches:
+    - name: cpp-senior          # short label, used for the folder name
+      keywords: Senior C++ Developer
+      location: Israel          # or geoid: <LinkedIn geoId>
+      jobage: 7                 # days: 1, 7, 14 or 30
+      worktype: hybrid          # onsite | remote | hybrid (optional)
+      distance: 50              # miles from location (optional)
+  ```
 - **If the script cannot reach the pages** (or the user prefers it): use the browser pane as in the next bullet.
 - **A job-search URL, otherwise:** open it in the built-in browser pane (`preview_start` with the `url`, then read with `get_page_text` / `read_page`; prefer text over screenshots). The list loads as you scroll, and the right-hand pane shows one job at a time with its description cut off behind "See more". Expand it, or open the job's own page, so you read the whole description. Read the whole result set: keep scrolling and moving to the next results page until the results end, unless the user set `triage_limit`. Save each posting as soon as you have read it, so a stop halfway keeps everything read so far, and say how many you read and how many pages. Move at a human pace and don't reload pages you already have. If the site starts refusing, stop at the point it does, run the next stages on what you have, and tell the user where it stopped so they can continue later (a repeated run skips job IDs already saved).
 - **Pasted text, files, or individual job links:** read each one the same way.

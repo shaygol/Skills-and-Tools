@@ -9,9 +9,12 @@ pushes back, saves as it goes, and can be rerun to resume.
 
     python crawl_postings.py --url "<your LinkedIn job search URL>" --out DIR
     python crawl_postings.py --keywords "Senior Software Engineer" --location Israel --jobage 30 --out DIR
+    python crawl_postings.py --config job-kit.config.md --search all --out DIR
 
 Filters taken from --url: keywords, location, geoId, f_TPR (recency), f_WT (work type),
-distance. Flags given explicitly override the URL.
+distance. --search reads named searches from the config's `searches:` block (one name, a
+comma-separated list, or "all"); several searches share one output folder and duplicates are
+skipped. Flags given explicitly override the URL and the saved search.
 """
 import argparse, glob, html, json, os, random, re, sys, time
 import urllib.error, urllib.parse, urllib.request
@@ -117,6 +120,68 @@ def refuse_inside_skill(path):
         sys.exit(f"refusing to write inside the skill folder ({p}); use your jobs folder or a 'private/' folder")
 
 
+SEARCH_KEYS = {"keywords", "location", "geoid", "jobage", "worktype", "distance", "url"}
+
+
+def load_searches(path):
+    """Read the `searches:` block of the config: a list of `- name: x` items, each followed by
+    indented `key: value` lines (keywords, location, geoid, jobage, worktype, distance, url)."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
+    out, cur, inside = [], None, False
+    for raw in lines:
+        line = re.sub(r"\s+#.*$", "", raw).rstrip()
+        if not line.strip():
+            continue
+        if not raw.startswith((" ", "\t", "-")):
+            inside = line.strip().lower() == "searches:"
+            continue
+        if not inside:
+            continue
+        m = re.match(r"^\s*(-\s*)?([A-Za-z_]+):\s*(.*)$", line)
+        if not m:
+            continue
+        key, val = m.group(2).lower(), m.group(3).strip().strip("\"'")
+        if m.group(1):
+            cur = {}
+            out.append(cur)
+        if cur is not None and (key == "name" or key in SEARCH_KEYS):
+            cur[key] = val
+    for i, s in enumerate(out, 1):
+        s.setdefault("name", f"search-{i}")
+    return out
+
+
+def pick_searches(all_s, which):
+    if which.strip().lower() == "all":
+        return all_s
+    names = [w.strip().lower() for w in which.split(",") if w.strip()]
+    by = {s["name"].lower(): s for s in all_s}
+    missing = [n for n in names if n not in by]
+    if missing:
+        sys.exit(f"no saved search named {', '.join(missing)}; saved: {', '.join(by) or 'none'}")
+    return [by[n] for n in names]
+
+
+def filters(a, saved=None):
+    saved = saved or {}
+    url = a.url or saved.get("url")
+    q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(url).query).items()} if url else {}
+    pick = lambda flag, key, qkey: flag or saved.get(key) or q.get(qkey)
+    jobage, worktype = a.jobage or saved.get("jobage"), (a.worktype or saved.get("worktype") or "").lower()
+    if worktype and worktype not in ("onsite", "remote", "hybrid"):
+        sys.exit(f"worktype must be onsite, remote or hybrid, not {worktype!r}")
+    f = {"keywords": pick(a.keywords, "keywords", "keywords"), "location": pick(a.location, "location", "location"),
+         "geoId": pick(a.geoid, "geoid", "geoId"), "distance": pick(a.distance, "distance", "distance"),
+         "f_TPR": (f"r{int(jobage) * 86400}" if jobage else q.get("f_TPR")),
+         "f_WT": ({"onsite": "1", "remote": "2", "hybrid": "3"}[worktype] if worktype else q.get("f_WT"))}
+    if not (f["location"] or f["geoId"]):
+        sys.exit("need a location or a geoId (give --url, --location, --geoid or a saved search with one)")
+    if f["distance"]:
+        f["distance"] = str(int(float(f["distance"])))
+    return {k: v for k, v in f.items() if v}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", help="your LinkedIn job search URL; its filters are used")
@@ -126,36 +191,58 @@ def main():
     ap.add_argument("--jobage", help="days (1, 7, 14, 30); becomes f_TPR")
     ap.add_argument("--worktype", choices=["onsite", "remote", "hybrid"])
     ap.add_argument("--distance")
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--config", help="job-kit.config.md with a `searches:` block")
+    ap.add_argument("--search", help="saved search name(s) from the config, comma-separated, or 'all'")
+    ap.add_argument("--list-searches", action="store_true", help="print the saved searches and exit")
+    ap.add_argument("--out")
     ap.add_argument("--delay", type=float, default=3.0, help="seconds between requests (plus up to 50%% jitter)")
     ap.add_argument("--max-pages", type=int, help="optional cap; default none, until results end")
     ap.add_argument("--max-errors", type=int, default=3)
     ap.add_argument("--base", default=BASE, help=argparse.SUPPRESS)
     a = ap.parse_args()
+    saved = load_searches(a.config) if a.config else []
+    if a.list_searches:
+        for s_ in saved:
+            print(s_["name"] + ": " + ", ".join(f"{k}={v}" for k, v in s_.items() if k != "name"))
+        return 0
+    if not a.out:
+        sys.exit("--out is required")
     refuse_inside_skill(a.out)
-
-    q = {}
-    if a.url:
-        q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(a.url).query).items()}
-    f = {"keywords": a.keywords or q.get("keywords"), "location": a.location or q.get("location"),
-         "geoId": a.geoid or q.get("geoId"), "distance": a.distance or q.get("distance"),
-         "f_TPR": (f"r{int(a.jobage) * 86400}" if a.jobage else q.get("f_TPR")),
-         "f_WT": ({"onsite": "1", "remote": "2", "hybrid": "3"}[a.worktype] if a.worktype else q.get("f_WT"))}
-    if not (f["location"] or f["geoId"]):
-        sys.exit("need a location or a geoId (give --url, --location or --geoid)")
-    if f["distance"]:
-        f["distance"] = str(int(float(f["distance"])))
-    mode = WT.get((f.get("f_WT") or "").split(",")[0], "")
-    params = {k: v for k, v in f.items() if v}
-
+    if a.search:
+        if not a.config:
+            sys.exit("--search needs --config")
+        runs = [(s_["name"], filters(a, s_)) for s_ in pick_searches(saved, a.search)]
+    else:
+        runs = [("", filters(a))]
     os.makedirs(a.out, exist_ok=True)
-    sp = os.path.join(a.out, "crawl-state.json")
+    total = 0
+    for name, params in runs:
+        saved_n, msg, blocked = crawl(a, params, name)
+        total += saved_n
+        print(f"[{name or 'search'}] {msg}")
+        if blocked:
+            left = [n for n, _ in runs[runs.index((name, params)) + 1:]]
+            if left:
+                print(f"not run, because the site pushed back: {', '.join(left)}")
+            break
+    if len(runs) > 1:
+        print(f"total saved={total}")
+    return 0
+
+
+def crawl(a, params, name):
+    mode = WT.get((params.get("f_WT") or "").split(",")[0], "")
+    key = re.sub(r"[^\w-]", "_", name)[:40] if name else ""
+    sp = os.path.join(a.out, f"crawl-state{'-' + key if key else ''}.json")
     state = json.load(open(sp)) if os.path.exists(sp) else {"next_page": 1, "saved": 0, "closed": 0}
+    if state.get("params") not in (None, params):
+        state = {"next_page": 1, "saved": 0, "closed": 0}
+    state["params"] = params
 
     def pause():
         time.sleep(a.delay + random.uniform(0, a.delay / 2))
 
-    page, errors, stop = state["next_page"], 0, "results ended"
+    page, errors, stop, blocked = state["next_page"], 0, "results ended", False
     try:
         while not (a.max_pages and page > a.max_pages):
             url = f"{a.base}/seeMoreJobPostings/search?" + urllib.parse.urlencode({**params, "start": (page - 1) * 10})
@@ -186,9 +273,9 @@ def main():
         else:
             stop = "reached --max-pages"
     except Blocked as e:
-        stop = f"stopped: {e}; run again later to resume"
+        stop, blocked = f"stopped: {e}; run again later to resume", True
     json.dump(state, open(sp, "w"))
-    print(f"saved={state['saved']} closed={state['closed']} next_page={state['next_page']} {stop}")
+    return state["saved"], f"saved={state['saved']} closed={state['closed']} next_page={state['next_page']} {stop}", blocked
 
 
 if __name__ == "__main__":
