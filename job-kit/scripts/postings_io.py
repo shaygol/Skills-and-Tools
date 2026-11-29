@@ -152,6 +152,7 @@ def main():
             r = parse_md(p)
             if r["id"] not in have:
                 add(a.folder, r)
+                have.add(r["id"])
                 n += 1
         print(f"converted {n} postings into {os.path.join(a.folder, NAME)}")
 

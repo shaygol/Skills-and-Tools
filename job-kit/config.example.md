@@ -34,9 +34,10 @@ max_office_days_train: 2       # most office days a week you accept in a train c
 careers_keywords: [engineer, developer]   # title keywords for careers pages (optional)
 companies:                     # careers pages to fetch (fetch_careers.py --detect <URL> prints an entry)
   - name: Example Ltd
-    ats: greenhouse            # greenhouse | lever | ashby | smartrecruiters | comeet
-    id: example                # board id from the careers page URL
-    # token: <comeet only>
+    ats: greenhouse            # greenhouse | lever | ashby | smartrecruiters | comeet | workday | oracle
+    id: example                # board id from the careers page URL (workday: host like example.wd5; oracle: host)
+    # token: <comeet: public token; workday: careers site name; oracle: site number such as CX_1001>
+    # facet: <workday: key=id|id for Israel; oracle: Israel location id>   (optional)
 searches:                      # saved job searches, run with "run my searches"
   - name: senior-swe
     keywords: Senior Software Engineer

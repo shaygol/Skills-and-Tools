@@ -4,6 +4,7 @@ private/
 job-kit.config.md
 Triage/
 postings/
+postings.jsonl
 crawl-state*.json
 prefilter.json
 prefilter.md
@@ -19,4 +20,6 @@ Sent/
 /Tailoring Note*
 *.pdf
 evals/results/
+# Python caches
 __pycache__/
+*.pyc
