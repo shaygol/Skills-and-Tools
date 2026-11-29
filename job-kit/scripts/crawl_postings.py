@@ -16,8 +16,11 @@ distance. --search reads named searches from the config's `searches:` block (one
 comma-separated list, or "all"); several searches share one output folder and duplicates are
 skipped. Flags given explicitly override the URL and the saved search.
 """
-import argparse, glob, html, json, os, random, re, sys, time
+import argparse, html, json, os, random, re, sys, time
 import urllib.error, urllib.parse, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import postings_io
 
 BASE = "https://www.linkedin.com/jobs-guest/jobs/api"
 UA = "Mozilla/5.0 (compatible; job-kit-triage/1.0; personal job search)"
@@ -96,20 +99,15 @@ def parse_detail(page):
     return d
 
 
-def safe(s, n=40):
-    return re.sub(r"[^\w .,&+-]", "", s or "x").strip()[:n] or "x"
-
-
 def save(out, job, mode):
     jid = job["id"]
     facts = [f"{k}: {job[k]}" for k in ("seniority", "employmentType", "jobFunction", "industries") if job.get(k)]
-    text = (f"# {job['title']}\n\nCompany: {job['company']}\nLocation: {job['location']}\nWork mode: {mode}\n"
-            f"Posted: {job['date']}\nLink: https://www.linkedin.com/jobs/view/{jid}/\nJob ID: {jid}\n\n"
-            f"{job['description']}\n")
+    body = job["description"].strip()
     if facts:
-        text += "\n## Listing facts\n" + "\n".join("- " + f for f in facts) + "\n"
-    with open(os.path.join(out, f"{safe(job['company'])} - {jid}.md"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
+        body += "\n\n## Listing facts\n" + "\n".join("- " + f for f in facts)
+    postings_io.add(out, {"id": jid, "title": job["title"], "company": job["company"], "location": job["location"],
+                          "mode": mode, "posted": job["date"], "link": f"https://www.linkedin.com/jobs/view/{jid}/",
+                          "source": "LinkedIn", "body": body})
 
 
 def refuse_inside_skill(path):
@@ -242,6 +240,7 @@ def crawl(a, params, name):
     def pause():
         time.sleep(a.delay + random.uniform(0, a.delay / 2))
 
+    known = postings_io.known_ids(a.out)
     page, errors, stop, blocked = state["next_page"], 0, "results ended", False
     try:
         while not (a.max_pages and page > a.max_pages):
@@ -250,7 +249,7 @@ def crawl(a, params, name):
             if not cards:
                 break
             for c in cards:
-                if glob.glob(os.path.join(a.out, f"* - {c['id']}.md")):
+                if c["id"] in known:
                     continue
                 pause()
                 det = parse_detail(fetch(f"{a.base}/jobPosting/{c['id']}"))
@@ -265,6 +264,7 @@ def crawl(a, params, name):
                     continue
                 errors = 0
                 save(a.out, {**c, **det}, mode)
+                known.add(c["id"])
                 state["saved"] += 1
             page += 1
             state["next_page"] = page

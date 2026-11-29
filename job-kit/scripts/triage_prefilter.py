@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deterministic pre-filter for job-kit Triage.
 
-Reads saved postings (one Markdown file each), the user's config and master resume,
+Reads saved postings (postings.jsonl, or old one-Markdown-file-per-job folders), the user's config and master resume,
 and writes a de-duplicated, pre-sorted table with facts and skip hints. It does not
 decide Apply / Maybe / Skip: the model does that for the rows marked "review" and
 spot-checks the hints. Standard library only.
@@ -22,6 +22,9 @@ Usage:
         --master "Resume - Master.md" --jobs-folder DIR --out DIR
 """
 import argparse, json, os, re, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import postings_io
 
 INJECTION = re.compile(
     r"ignore (all |your |any )?(previous|prior) instructions|to ai assistants|automated screening tools|"
@@ -59,29 +62,12 @@ def parse_config(text):
 
 
 def parse_posting(path):
-    text = read(path)
-    d = {"file": os.path.basename(path), "title": "", "company": "", "location": "", "mode": "",
-         "posted": "", "link": "", "id": "", "source": "", "body": ""}
-    lines = text.splitlines()
-    i = 0
-    if lines and lines[0].startswith("# "):
-        d["title"] = lines[0][2:].strip()
-        i = 1
-    keys = {"company": "company", "location": "location", "work mode": "mode", "posted": "posted",
-            "link": "link", "job id": "id", "source": "source"}
-    while i < len(lines):
-        m = re.match(r"^([A-Za-z ]+):\s*(.*)$", lines[i])
-        if m and m.group(1).strip().lower() in keys:
-            d[keys[m.group(1).strip().lower()]] = m.group(2).strip()
-            i += 1
-        elif not lines[i].strip() and not d["body"]:
-            i += 1
-        else:
-            break
-    d["body"] = "\n".join(lines[i:]).strip()
-    if not d["id"]:
-        m = re.search(r"/jobs/view/(\d+)", d["link"]) or re.search(r"(\d{8,})", d["file"])
-        d["id"] = m.group(1) if m else d["file"]
+    """One saved posting as the pre-filter reads it (an old .md file; JSONL records come from postings_io.load)."""
+    return finish(postings_io.parse_md(path))
+
+
+def finish(d):
+    d = {**d, "body": (d.get("body") or "").strip()}
     m = re.search(r"https?://[^/\s]*linkedin\.com/jobs/view/(\d+)", d["link"])
     d["link"] = f"https://www.linkedin.com/jobs/view/{m.group(1)}/" if m else TRACKING.sub("", d["link"])
     return d
@@ -220,10 +206,9 @@ def main():
     train_days = int(cfg["max_office_days_train"]) if str(cfg.get("max_office_days_train", "")).isdigit() else 2
     folders = company_folders(a.jobs_folder or cfg.get("jobs_folder"))
 
-    files = sorted(os.path.join(a.postings, f) for f in os.listdir(a.postings) if f.lower().endswith(".md"))
+    posts = postings_io.load(a.postings)
     seen, seen_key, rows, dropped, reposts = {}, {}, [], 0, 0
-    for p in files:
-        d = parse_posting(p)
+    for d in map(finish, posts):
         if d["id"] in seen:
             dropped += 1
             continue
@@ -317,11 +302,11 @@ def main():
     rows.sort(key=lambda r: (order[r["status"]], -(r["matched"] / r["required"] if r["required"] else 0), r["company"]))
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "prefilter.json"), "w", encoding="utf-8") as f:
-        json.dump({"read": len(files), "duplicates_dropped": dropped, "reposts_merged": reposts,
+        json.dump({"read": len(posts), "duplicates_dropped": dropped, "reposts_merged": reposts,
                    "candidate_years": my_years, "rows": rows}, f, indent=2)
     counts = {s: sum(1 for r in rows if r["status"] == s) for s in order}
     with open(os.path.join(a.out, "prefilter.md"), "w", encoding="utf-8") as f:
-        f.write(f"# Pre-filter\n\nRead {len(files)} files, dropped {dropped} duplicates by job ID and merged {reposts} reposts (same title, company, place). "
+        f.write(f"# Pre-filter\n\nRead {len(posts)} files, dropped {dropped} duplicates by job ID and merged {reposts} reposts (same title, company, place). "
                 f"Review {counts['review']}, skip hints {counts['skip-hint']}, unread {counts['unread']}, "
                 f"in progress {counts['in-progress']}. Candidate years: {my_years}.\n\n"
                 "Hints are facts and suggestions; the verdict is for the model to give.\n\n"
@@ -339,7 +324,7 @@ def main():
         build_results_page.main()
     except SystemExit:
         pass
-    print(f"read={len(files)} dupes={dropped} reposts={reposts} " + " ".join(f"{k}={v}" for k, v in counts.items()))
+    print(f"read={len(posts)} dupes={dropped} reposts={reposts} " + " ".join(f"{k}={v}" for k, v in counts.items()))
 
 
 if __name__ == "__main__":
