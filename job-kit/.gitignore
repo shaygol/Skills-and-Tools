@@ -4,11 +4,20 @@ private/
 job-kit.config.md
 Triage/
 postings/
-crawl-state.json
+crawl-state*.json
 prefilter.json
 prefilter.md
+verdicts.json
+addresses.json
+shortlist*.html
+Applications/
+applications.json*
+applications.html
+Sent/
 /Resume*
 /Cover Letter*
 /Tailoring Note*
 *.pdf
 evals/results/
+__pycache__/
+*.pyc

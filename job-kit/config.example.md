@@ -24,8 +24,25 @@ max_commute: 60 min            # or an area, e.g. "Haifa area"
 work_mode: [onsite, hybrid]    # onsite | hybrid | remote
 target_titles: [Senior Software Engineer]
 seniority: Senior              # level you are aiming for, if different from today's title
+years_experience:              # optional; read from the master when empty
 dealbreakers: []               # e.g. ["relocation", "on-call 24/7", "clearance required"]
-triage_limit: 25               # listings to read per search
+triage_limit:                  # optional cap on listings read per search; empty = all
+nearby_cities: []              # cities within the commute; your city always counts
+max_office_days: 3             # most office days a week you accept on a hybrid role
+train_cities: []               # cities a direct train reaches in acceptable time, e.g. [Tel Aviv, Herzliya]
+max_office_days_train: 2       # most office days a week you accept in a train city
+careers_keywords: [engineer, developer]   # title keywords for careers pages (optional)
+companies:                     # careers pages to fetch (fetch_careers.py --detect <URL> prints an entry)
+  - name: Example Ltd
+    ats: greenhouse            # greenhouse | lever | ashby | smartrecruiters | comeet
+    id: example                # board id from the careers page URL
+    # token: <comeet only>
+searches:                      # saved job searches, run with "run my searches"
+  - name: senior-swe
+    keywords: Senior Software Engineer
+    location: Israel           # or geoid: <LinkedIn geoId>
+    jobage: 7                  # days: 1, 7, 14 or 30
+    worktype: hybrid           # onsite | remote | hybrid (optional)
 
 current_title_line: "Current Title, Group (Previous Title until <date>)"
 

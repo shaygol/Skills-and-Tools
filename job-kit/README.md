@@ -2,7 +2,7 @@
 
 A Claude skill for job applications. One package, four options:
 
-- **Triage:** give it a job-search link (LinkedIn) or a few postings and it reads them, ranks each against your master resume, level and location, and writes an apply / maybe / skip shortlist. It then offers to run Build on the ones you pick. Browsing is read-only.
+- **Triage:** give it a job-search link (LinkedIn), search parameters, saved searches from your config, or a few postings and it reads them, ranks each against your master resume, level and location, and writes an apply / maybe / skip shortlist. It then offers to run Build on the ones you pick. Browsing is read-only.
 - **Build:** a resume tailored to a job posting, from your master resume, in your own design, fitted to your page limit.
 - **Review:** a 100-point score (ATS readability, 6-second scan, XYZ impact, keyword match, writing, accuracy) and, for a full review, a panel of six reviewers run as subagents: ATS parser, technical recruiter, local-market recruiter, hiring manager, domain engineer and fact checker.
 - **Recruit:** a short cover letter and a private tailoring note with keywords, gaps, interview stories, likely questions and an offer-stage checklist.
@@ -15,7 +15,14 @@ Every claim is checked against your master resume. The skill never invents numbe
 |---|---|
 | `SKILL.md` | The skill |
 | `config.example.md` | Template for your personal config |
-| `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search (logged-out public pages, paced, resumable) |
+| `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search, from a link, parameters or saved searches in the config (logged-out public pages, paced, resumable) |
+| `scripts/build_results_page.py` | Builds the shortlist.html result page |
+| `scripts/office_distance.py` | Office location and walking distance to the nearest train station, with OpenStreetMap |
+| `scripts/rail_stations.py` | Maintenance: adds station coordinates to `data/israel-rail.md` (generic, committed) |
+| `scripts/rail_reach.py` | One-time setup: cities reachable from home by a direct train, from `data/israel-rail.md` |
+| `data/israel-rail.md` | Generic Israel Railways stations and lines (no personal data) |
+| `scripts/fetch_careers.py` | Fetches open positions from company careers pages (Greenhouse, Lever, Ashby, SmartRecruiters, Comeet) in the same posting format |
+| `scripts/postings_io.py` | Saves and reads postings: one JSON line per job in `postings.jsonl` (older one-Markdown-file-per-job folders are still read); also a command for adding a posting read in the browser or pasted |
 | `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master |
 | `templates/resume-template.html` | One-page resume design with placeholder content |
 | `profiles/` | Generic domain profiles (networking, embedded, systems C/C++, AI infrastructure) |
@@ -28,7 +35,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 4. Copy `profiles/` into your jobs folder and fill in "Lead with" and "Known gaps" for the fields you apply to.
 5. Optional: copy `templates/resume-template.html` and adjust the design once.
 
-Then ask, for example: "Build a resume for this posting", "Review my resume", or "Prepare the application for Company X", or paste a LinkedIn search link and ask "which of these should I apply to?".
+Then ask, for example: "Build a resume for this posting", "Review my resume", or "Prepare the application for Company X", paste a LinkedIn search link and ask "which of these should I apply to?", or say "find senior C++ jobs in Israel from the last week" / "run my searches".
 
 ## Requirements
 
