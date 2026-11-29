@@ -158,11 +158,21 @@ def has(term, text):
 
 
 def company_folders(jobs_folder):
-    skip = {"triage", "templates", "profiles", "backup", "job-kit", "node_modules"}
+    skip = {"triage", "templates", "profiles", "backup", "job-kit", "applications", "node_modules"}
     if not jobs_folder or not os.path.isdir(jobs_folder):
         return []
     return [os.path.join(jobs_folder, d) for d in os.listdir(jobs_folder)
             if os.path.isdir(os.path.join(jobs_folder, d)) and d.lower() not in skip and not d.startswith(".")]
+
+
+def tracked_jobs(jobs_folder):
+    """Job IDs already in the application tracker (Applications/applications.json, written by track.py)."""
+    p = os.path.join(jobs_folder or "", "Applications", "applications.json")
+    try:
+        apps = json.load(open(p, encoding="utf-8")).get("applications", [])
+    except (OSError, ValueError):
+        return {}
+    return {x["job_id"]: x.get("status", "") for x in apps if x.get("job_id")}
 
 
 def folder_mentions(folder, job):
@@ -219,6 +229,7 @@ def main():
     max_days = int(cfg["max_office_days"]) if str(cfg.get("max_office_days", "")).isdigit() else 3
     train_days = int(cfg["max_office_days_train"]) if str(cfg.get("max_office_days_train", "")).isdigit() else 2
     folders = company_folders(a.jobs_folder or cfg.get("jobs_folder"))
+    tracked = tracked_jobs(a.jobs_folder or cfg.get("jobs_folder"))
 
     files = sorted(os.path.join(a.postings, f) for f in os.listdir(a.postings) if f.lower().endswith(".md"))
     seen, seen_key, rows, dropped, reposts = {}, {}, [], 0, 0
@@ -246,7 +257,10 @@ def main():
         comp = d["company"].lower()
         match = [f for f in folders if comp and (os.path.basename(f).lower().startswith(comp)
                                                  or comp.startswith(os.path.basename(f).lower()))]
-        if match:
+        if d["id"] in tracked:
+            status = "in-progress"
+            reasons.append(f"application tracked ({tracked[d['id']]})")
+        elif match:
             if any(folder_mentions(f, d) for f in match):
                 status = "in-progress"
                 reasons.append("company folder exists and names this job")
@@ -336,6 +350,9 @@ def main():
         sys.argv = ["build_results_page", "--prefilter", os.path.join(a.out, "prefilter.json"),
                     "--verdicts", os.path.join(a.out, "verdicts.json"), "--postings", a.postings,
                     "--out", os.path.join(a.out, "shortlist.html")]
+        apps = os.path.join(a.jobs_folder or cfg.get("jobs_folder") or "", "Applications", "applications.json")
+        if os.path.isfile(apps):
+            sys.argv += ["--applications", apps]
         build_results_page.main()
     except SystemExit:
         pass

@@ -12,3 +12,8 @@ prefilter.md
 /Tailoring Note*
 *.pdf
 evals/results/
+Applications/
+applications.json*
+applications.html
+Sent/
+__pycache__/
