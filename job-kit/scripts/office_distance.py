@@ -108,7 +108,7 @@ def locate(a, company, city, address=None):
             return {"query": q, "status": "office not found on the map: check the company's site for the address"}
         here = (g["lat"], g["lon"])
         st = [s for s in data_stations() if metres(here, (s["lat"], s["lon"])) <= 4000]
-        if not st and not data_stations():  # no coordinates in the data file yet: ask Overpass
+        if not st:  # none with coordinates nearby (the data file may lack this city's stations): ask Overpass
             st = stations(a.overpass, g["lat"], g["lon"])
         info = {"query": q, "address": g["found"], "source": "address given" if address and q == address else "company name searched in city"}
         if not st:
