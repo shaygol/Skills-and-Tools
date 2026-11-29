@@ -19,6 +19,14 @@ market: israel                 # israel | default
 page_limit: 1
 documents_language: English
 
+# Triage (job-search shortlisting)
+max_commute: 60 min            # or an area, e.g. "Haifa area"
+work_mode: [onsite, hybrid]    # onsite | hybrid | remote
+target_titles: [Senior Software Engineer]
+seniority: Senior              # level you are aiming for, if different from today's title
+dealbreakers: []               # e.g. ["relocation", "on-call 24/7", "clearance required"]
+triage_limit: 25               # listings to read per search
+
 current_title_line: "Current Title, Group (Previous Title until <date>)"
 
 banned_phrases:

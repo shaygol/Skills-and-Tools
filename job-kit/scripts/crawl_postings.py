@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Fetch every posting of a LinkedIn job search and save each one as a Markdown file in the
+format triage_prefilter.py reads. Standard library only, self-contained.
+
+It reads LinkedIn's public, logged-out job pages (the same ones a signed-out browser gets).
+LinkedIn's terms forbid automated access: use it for your own job search, at a moderate pace.
+It never logs in, never sends cookies and never applies to anything. It stops if the site
+pushes back, saves as it goes, and can be rerun to resume.
+
+    python crawl_postings.py --url "<your LinkedIn job search URL>" --out DIR
+    python crawl_postings.py --keywords "Senior Software Engineer" --location Israel --jobage 30 --out DIR
+
+Filters taken from --url: keywords, location, geoId, f_TPR (recency), f_WT (work type),
+distance. Flags given explicitly override the URL.
+"""
+import argparse, glob, html, json, os, random, re, sys, time
+import urllib.error, urllib.parse, urllib.request
+
+BASE = "https://www.linkedin.com/jobs-guest/jobs/api"
+UA = "Mozilla/5.0 (compatible; job-kit-triage/1.0; personal job search)"
+WT = {"1": "Onsite", "2": "Remote", "3": "Hybrid"}
+
+
+class Blocked(Exception):
+    pass
+
+
+def fetch(url, timeout=20, tries=4):
+    delay = 1.0
+    for n in range(tries):
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                if "authwall" in r.geturl() or "/login" in r.geturl():
+                    raise Blocked("redirected to a sign-in wall")
+                return r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return ""
+            if e.code in (403, 999):
+                raise Blocked(f"HTTP {e.code} (bot check)")
+            if e.code == 429 or e.code >= 500:
+                time.sleep(delay + random.uniform(0, 1))
+                delay = min(delay * 2, 30)
+                continue
+            raise
+        except urllib.error.URLError:
+            time.sleep(delay)
+            delay = min(delay * 2, 30)
+    raise Blocked("repeated failures or rate limiting")
+
+
+def text_of(fragment):
+    s = re.sub(r"(?is)<(script|style|template)\b.*?</\1>", "", fragment)
+    s = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</ul>|</h\d>", "\n", s)
+    s = re.sub(r"(?i)<li[^>]*>", "\n- ", s)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s)
+    s = re.sub(r"[​-‏ -‮⁠﻿\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", "", s)
+    s = re.sub(r"[ \t]+\n", "\n", s)
+    return re.sub(r"\n{3,}", "\n\n", s).strip()
+
+
+def grab(chunk, cls, attr=None):
+    m = re.search(r'class="[^"]*\b' + re.escape(cls) + r'\b[^"]*"[^>]*>(.*?)</', chunk, re.S)
+    return text_of(m.group(1)) if m else ""
+
+
+def parse_cards(page):
+    out = []
+    for chunk in re.split(r'data-entity-urn="urn:li:jobPosting:', page)[1:]:
+        m = re.match(r"(\d+)", chunk)
+        if not m:
+            continue
+        d = re.search(r'job-search-card__listdate[^"]*"[^>]*datetime="([^"]+)"', chunk)
+        out.append({"id": m.group(1), "title": grab(chunk, "base-search-card__title"),
+                    "company": grab(chunk, "base-search-card__subtitle"),
+                    "location": grab(chunk, "job-search-card__location"), "date": d.group(1) if d else ""})
+    return [c for c in out if c["title"]]
+
+
+def parse_detail(page):
+    d = {}
+    m = re.search(r'class="[^"]*show-more-less-html__markup[^"]*"[^>]*>(.*?)</div>', page, re.S) or \
+        re.search(r'class="[^"]*description__text[^"]*"[^>]*>(.*?)</section>', page, re.S)
+    d["description"] = text_of(m.group(1)) if m else ""
+    top = page.split("show-more-less-html")[0]
+    d["closed"] = bool(re.search(r"closed-job|no longer accepting applications", top, re.I))
+    for key, label in (("seniority", "Seniority level"), ("employmentType", "Employment type"),
+                       ("jobFunction", "Job function"), ("industries", "Industries")):
+        m = re.search(re.escape(label) + r".*?description__job-criteria-text[^>]*>(.*?)</span>", page, re.S | re.I)
+        d[key] = text_of(m.group(1)) if m else ""
+    return d
+
+
+def safe(s, n=40):
+    return re.sub(r"[^\w .,&+-]", "", s or "x").strip()[:n] or "x"
+
+
+def save(out, job, mode):
+    jid = job["id"]
+    facts = [f"{k}: {job[k]}" for k in ("seniority", "employmentType", "jobFunction", "industries") if job.get(k)]
+    text = (f"# {job['title']}\n\nCompany: {job['company']}\nLocation: {job['location']}\nWork mode: {mode}\n"
+            f"Posted: {job['date']}\nLink: https://www.linkedin.com/jobs/view/{jid}/\nJob ID: {jid}\n\n"
+            f"{job['description']}\n")
+    if facts:
+        text += "\n## Listing facts\n" + "\n".join("- " + f for f in facts) + "\n"
+    with open(os.path.join(out, f"{safe(job['company'])} - {jid}.md"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def refuse_inside_skill(path):
+    """Personal data and results must live in the user's jobs folder, never in this (public) skill folder."""
+    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    p = os.path.realpath(path)
+    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
+        sys.exit(f"refusing to write inside the skill folder ({p}); use your jobs folder or a 'private/' folder")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--url", help="your LinkedIn job search URL; its filters are used")
+    ap.add_argument("--keywords")
+    ap.add_argument("--location")
+    ap.add_argument("--geoid")
+    ap.add_argument("--jobage", help="days (1, 7, 14, 30); becomes f_TPR")
+    ap.add_argument("--worktype", choices=["onsite", "remote", "hybrid"])
+    ap.add_argument("--distance")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--delay", type=float, default=3.0, help="seconds between requests (plus up to 50%% jitter)")
+    ap.add_argument("--max-pages", type=int, help="optional cap; default none, until results end")
+    ap.add_argument("--max-errors", type=int, default=3)
+    ap.add_argument("--base", default=BASE, help=argparse.SUPPRESS)
+    a = ap.parse_args()
+    refuse_inside_skill(a.out)
+
+    q = {}
+    if a.url:
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(a.url).query).items()}
+    f = {"keywords": a.keywords or q.get("keywords"), "location": a.location or q.get("location"),
+         "geoId": a.geoid or q.get("geoId"), "distance": a.distance or q.get("distance"),
+         "f_TPR": (f"r{int(a.jobage) * 86400}" if a.jobage else q.get("f_TPR")),
+         "f_WT": ({"onsite": "1", "remote": "2", "hybrid": "3"}[a.worktype] if a.worktype else q.get("f_WT"))}
+    if not (f["location"] or f["geoId"]):
+        sys.exit("need a location or a geoId (give --url, --location or --geoid)")
+    if f["distance"]:
+        f["distance"] = str(int(float(f["distance"])))
+    mode = WT.get((f.get("f_WT") or "").split(",")[0], "")
+    params = {k: v for k, v in f.items() if v}
+
+    os.makedirs(a.out, exist_ok=True)
+    sp = os.path.join(a.out, "crawl-state.json")
+    state = json.load(open(sp)) if os.path.exists(sp) else {"next_page": 1, "saved": 0, "closed": 0}
+
+    def pause():
+        time.sleep(a.delay + random.uniform(0, a.delay / 2))
+
+    page, errors, stop = state["next_page"], 0, "results ended"
+    try:
+        while not (a.max_pages and page > a.max_pages):
+            url = f"{a.base}/seeMoreJobPostings/search?" + urllib.parse.urlencode({**params, "start": (page - 1) * 10})
+            cards = parse_cards(fetch(url))
+            if not cards:
+                break
+            for c in cards:
+                if glob.glob(os.path.join(a.out, f"* - {c['id']}.md")):
+                    continue
+                pause()
+                det = parse_detail(fetch(f"{a.base}/jobPosting/{c['id']}"))
+                if det["closed"]:
+                    state["closed"] += 1
+                    continue
+                if not det["description"]:
+                    errors += 1
+                    print(f"no description for {c['id']}", file=sys.stderr)
+                    if errors >= a.max_errors:
+                        raise Blocked("descriptions are not coming back")
+                    continue
+                errors = 0
+                save(a.out, {**c, **det}, mode)
+                state["saved"] += 1
+            page += 1
+            state["next_page"] = page
+            json.dump(state, open(sp, "w"))
+            pause()
+        else:
+            stop = "reached --max-pages"
+    except Blocked as e:
+        stop = f"stopped: {e}; run again later to resume"
+    json.dump(state, open(sp, "w"))
+    print(f"saved={state['saved']} closed={state['closed']} next_page={state['next_page']} {stop}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
