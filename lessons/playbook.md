@@ -12,7 +12,7 @@ Last updated: 2026-11-29.
 2. **Always show where the user is.** An active menu item, breadcrumbs where useful, and no screen that shows the same information twice. Seen in: 1.
 3. **No business values in code.** Prices, quotas, expiry and spend caps are admin settings, each with a default and the current real value next to it. Seen in: 1.
 4. **i18n from day one,** including server errors, admin screens and join flows. Test right-to-left with mixed text: a monospace font may lack the script, `dir=auto` is not enough, and addresses and dates break without bidi isolation. Seen in: 1.
-5. **Check privacy against the code and the database rules, not against the wording.** Why: a review of the privacy text missed that admins could read user content; only reading the rules showed it. Seen in: 1.
+5. **Check privacy against the code and the database rules, not against the wording.** Why: a review of the privacy text missed that admins could read user content; only reading the rules showed it. Seen in: 2.
 6. **Empty, error and loading states are screens.** Each says what to do next. Seen in: 1.
 7. **Keep pricing to one number.** One balance, always visible. Why: a daily quota next to a credit balance confused users. Seen in: 1.
 8. **Guests:** save on the device, move the data to the account on sign-in, a shared daily cap, and fail closed when the cap service is down. Seen in: 1.
@@ -27,7 +27,7 @@ Last updated: 2026-11-29.
 2. **Database permission rules have emulator tests and deploy from CI,** without stored keys. Seen in: 1.
 3. **Serverless functions keep no state in memory.** Rate limits, quotas and cleanup use timestamps in a durable store. Paid calls take an idempotency key and a cache, and refund on failure. Why: an in-memory rate limiter, timer-based cleanup, and dropped mobile responses that were retried caused double charges. Seen in: 1.
 4. **Never swallow permission errors as success,** and never throw inside a realtime listener callback. Test secondary admins against every rule. Seen in: 1.
-5. **Admin numbers need ordered queries.** A `limit(N)` without an order gives misleading totals. Seen in: 1.
+5. **Admin numbers need ordered queries and clear time scopes.** A `limit(N)` without an order gives misleading totals, and mixing today, 30-day, and all-time metrics without labels makes daily monitoring harder. Seen in: 2.
 6. **Treat code synced from another tool as a regression risk.** Before merging it, check the build, the preview deploy, and whether removed code came back. Seen in: 1.
 7. **Review in stages, then verify.** Architect, developer and QA passes, then a round that re-checks each finding. P0 before launch, P1 before load. Why: this found four launch blockers that single reviews missed. Seen in: 1.
 8. **Test a prompt against the real model before saying it works,** and write down what was not tested. Seen in: 1.
@@ -38,6 +38,10 @@ Last updated: 2026-11-29.
 13. **Performance budget in CI.** Lazy loading, splitting or a new dependency can make the site several times slower without any test failing. A Playwright test on slow 4G with CPU throttling measures bytes and time for each main route and for a cached menu click, and fails over budget. Bytes are the hard gate (stable); time is a wide ceiling. Also check that pages that do not need the backend SDK do not download it. Why: a text page grew to 2 MB and 11 seconds on a slow phone, and every menu click became a full page load. Only the product owner noticed. Seen in: 1.
 14. **Split the bundle and prefetch in the background.** Replace `window.confirm` with an in-app dialog. Seen in: 1.
 15. **A public repository gets a leak check.** Generic patterns (emails, phone numbers, profile links, home-folder paths) run in CI; names and other private terms come from a local file outside the repository and run before every push. Seen in: 1.
+16. **Omit `Cross-Origin-Opener-Policy` when using popup OAuth, and keep popup sign-in over redirect in normal browsers.** OAuth providers send COOP headers on the popup that emit harmless `window.closed` / `window.close` console warnings; setting COOP on the host breaks popup auth, while switching to redirect drops unsaved in-memory UI state. Why: a one-off popup-blocked error alongside COOP console warnings looked like a broken host header, though the host intentionally omitted COOP. Seen in: 1.
+17. **Exclude admin and dev traffic from product usage metrics, but keep it in real AI spend.** Mark admin browsers locally for visit counters and tag admin API calls on the server so user, project, and call-count metrics reflect real customers without hiding actual model bills. Why: testing on production inflated daily visits and check counts, making real adoption hard to read. Seen in: 1.
+18. **Keep database and auth SDK imports out of UI components and contexts, with zero runtime overhead.** Route all client subscriptions and queries through service modules and server stores behind interfaces. Why: direct SDK calls inside components and contexts scatter database coupling; moving them to services adds zero latency while preparing for a future backend swap. Seen in: 1.
+19. **Run CI stages in parallel with browser caching and dynamic test discovery.** Split unit tests, database emulator tests, and browser E2E tests into parallel jobs, cache the browser binary, and discover test files dynamically. Why: running everything sequentially and re-downloading the browser on every run made CI slow even when unit tests took only seconds. Seen in: 1.
 
 ## Working with AI agents
 
