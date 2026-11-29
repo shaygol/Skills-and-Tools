@@ -82,9 +82,9 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual(self.rows["1000000010"]["commute"], "far")
         self.assertEqual(self.rows["1000000010"]["location_check"], "fail")
 
-    @unittest.expectedFailure  # known: an onsite role in the home city is marked "unknown", not "ok"
     def test_onsite_in_home_city_is_ok(self):
         self.assertEqual(self.rows["gh-55"]["location_check"], "ok")
+        self.assertEqual(self.rows["1000000005"]["location_check"], "ok")
 
     def test_levels_and_gaps(self):
         self.assertEqual(self.rows["1000000005"]["level"], "below")
