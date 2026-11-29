@@ -19,3 +19,5 @@ Sent/
 /Tailoring Note*
 *.pdf
 evals/results/
+__pycache__/
+*.pyc
