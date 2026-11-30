@@ -63,6 +63,7 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 <div class="wrap"><table><thead><tr id="aphead"><th></th></tr></thead><tbody id="apbody"></tbody></table></div></section>
 <script>
 const DATA=__DATA__;
+if(location.search.includes("embed=1")){const h=document.querySelector("header");if(h)h.hidden=true;const tb=document.getElementById("tabs");if(tb)tb.style.display="none"}
 (()=>{const root=document.documentElement,btn=document.getElementById("theme");
  const sys=()=>matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";
  let t=null;try{t=localStorage.getItem("shortlist-theme")}catch(e){}

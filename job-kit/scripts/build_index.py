@@ -51,14 +51,20 @@ def _run_sort_key(p: Path) -> tuple[str, str]:
     return (m.group(1) if m else "", p.name)
 
 
+def _norm_row_key(r: dict) -> tuple[str, str, str]:
+    n = lambda s: re.sub(r"[^a-z0-9\u0590-\u05ff]+", " ", (s or "").lower()).strip()
+    return (n(r.get("company", "")), n(r.get("title", "")), n(r.get("location", "")))
+
+
 def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
-    """Merge all Triage runs (newest first, deduplicated by job ID) into Triage/_all/shortlist.html."""
+    """Merge all Triage runs (newest first, deduplicated by job ID and company/title/location) into Triage/_all/shortlist.html."""
     if len(runs) < 2:
         return None
     triage_dir = root / "Triage"
     combined_dir = triage_dir / "_all"
     combined_dir.mkdir(parents=True, exist_ok=True)
     merged_rows: dict[str, dict] = {}
+    seen_keys: dict[tuple[str, str, str], str] = {}
     merged_ver: dict[str, dict] = {}
     total_read = 0
     for run in runs:  # runs is already sorted newest-first
@@ -82,9 +88,14 @@ def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
             jid = r.get("id", "")
             if not jid:
                 continue
+            nk = _norm_row_key(r)
+            if jid not in merged_rows and nk in seen_keys:
+                continue
             # Prefer real verdicts over seen-skip when merging across runs
             if jid not in merged_rows:
                 merged_rows[jid] = r
+                if nk[1]:
+                    seen_keys[nk] = jid
             elif merged_rows[jid].get("status") == "seen-skip" and r.get("status") != "seen-skip":
                 merged_rows[jid] = r
             if jid in ver and jid not in merged_ver:
@@ -478,16 +489,16 @@ function render() {
     docPane.hidden = true;
     frame.hidden = !run;
     if (run) {
-      const target = encodeURI(run.shortlist);
+      const target = encodeURI(run.shortlist) + "?embed=1";
       if (!frame.getAttribute("src") || frame.getAttribute("src") !== target) frame.src = target;
-      popOut.href = target; popOut.hidden = false;
+      popOut.href = encodeURI(run.shortlist); popOut.hidden = false;
     } else popOut.hidden = true;
   } else if (state.view === "apps" && DATA.applications) {
     docPane.hidden = true;
     frame.hidden = false;
-    const target = encodeURI(DATA.applications.html);
+    const target = encodeURI(DATA.applications.html) + "?embed=1";
     if (frame.getAttribute("src") !== target) frame.src = target;
-    popOut.href = target; popOut.hidden = false;
+    popOut.href = encodeURI(DATA.applications.html); popOut.hidden = false;
   } else if (state.view === "report") {
     const run = DATA.triage_runs[state.runIdx];
     frame.hidden = true;
