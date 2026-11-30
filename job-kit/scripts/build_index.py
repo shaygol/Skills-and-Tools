@@ -51,13 +51,94 @@ def _run_sort_key(p: Path) -> tuple[str, str]:
     return (m.group(1) if m else "", p.name)
 
 
+def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
+    """Merge all Triage runs (newest first, deduplicated by job ID) into Triage/_all/shortlist.html."""
+    if len(runs) < 2:
+        return None
+    triage_dir = root / "Triage"
+    combined_dir = triage_dir / "_all"
+    combined_dir.mkdir(parents=True, exist_ok=True)
+    merged_rows: dict[str, dict] = {}
+    merged_ver: dict[str, dict] = {}
+    total_read = 0
+    for run in runs:  # runs is already sorted newest-first
+        sub = triage_dir / run["name"]
+        pf_path = sub / "prefilter.json"
+        ver_path = sub / "verdicts.json"
+        if not pf_path.exists():
+            continue
+        try:
+            pf = json.loads(pf_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        total_read += pf.get("read", 0)
+        ver = {}
+        if ver_path.exists():
+            try:
+                ver = json.loads(ver_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                ver = {}
+        for r in pf.get("rows", []):
+            jid = r.get("id", "")
+            if not jid:
+                continue
+            # Prefer real verdicts over seen-skip when merging across runs
+            if jid not in merged_rows:
+                merged_rows[jid] = r
+            elif merged_rows[jid].get("status") == "seen-skip" and r.get("status") != "seen-skip":
+                merged_rows[jid] = r
+            if jid in ver and jid not in merged_ver:
+                merged_ver[jid] = ver[jid]
+
+    pf_out = combined_dir / "prefilter.json"
+    ver_out = combined_dir / "verdicts.json"
+    sl_out = combined_dir / "shortlist.html"
+    pf_out.write_text(json.dumps({"read": total_read, "reposts_merged": 0, "rows": list(merged_rows.values())}, indent=2), encoding="utf-8")
+    ver_out.write_text(json.dumps(merged_ver, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Build combined shortlist.html using build_results_page.py from the same skill scripts/
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import build_results_page
+    argv_bak = sys.argv
+    sys.argv = [
+        "build_results_page",
+        "--prefilter", str(pf_out),
+        "--verdicts", str(ver_out),
+        "--out", str(sl_out),
+        "--title", "All Triage Runs (Combined)",
+    ]
+    apps = root / "Applications" / "applications.json"
+    if apps.is_file():
+        sys.argv += ["--applications", str(apps), "--jobs-folder", str(root)]
+    try:
+        build_results_page.main()
+    finally:
+        sys.argv = argv_bak
+
+    counts = {"Apply": 0, "Apply-Pending": 0, "Maybe": 0, "Skip": 0, "seen_skip": 0}
+    for r in merged_rows.values():
+        v = (merged_ver.get(r.get("id", "")) or {}).get("verdict")
+        if v in counts:
+            counts[v] += 1
+        elif r.get("status") == "seen-skip":
+            counts["seen_skip"] += 1
+
+    return {
+        "name": "All Runs (Combined)",
+        "shortlist": sl_out.relative_to(root).as_posix(),
+        "report_rel": "",
+        "report_md": "",
+        "counts": counts,
+    }
+
+
 def gather_triage_runs(root: Path) -> list[dict]:
     triage_dir = root / "Triage"
     if not triage_dir.exists():
         return []
     runs = []
     for sub in sorted(triage_dir.iterdir(), key=_run_sort_key, reverse=True):
-        if not sub.is_dir():
+        if sub.name.startswith("_") or not sub.is_dir():
             continue
         shortlist = sub / "shortlist.html"
         if not shortlist.exists():
@@ -99,6 +180,9 @@ def gather_triage_runs(root: Path) -> list[dict]:
             "report_md": read_text_safe(report) if report.exists() else "",
             "counts": counts,
         })
+    combined = build_combined_run(root, runs)
+    if combined:
+        runs.insert(0, combined)
     return runs
 
 

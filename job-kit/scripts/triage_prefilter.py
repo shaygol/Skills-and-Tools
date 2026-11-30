@@ -191,7 +191,7 @@ def prior_verdicts(jobs_folder, out_dir):
     out = {}
     for name in sorted(os.listdir(triage_dir)):
         sub = os.path.join(triage_dir, name)
-        if not os.path.isdir(sub) or os.path.realpath(sub) == out_real:
+        if name.startswith("_") or not os.path.isdir(sub) or os.path.realpath(sub) == out_real:
             continue
         vp = os.path.join(sub, "verdicts.json")
         if not os.path.isfile(vp):
