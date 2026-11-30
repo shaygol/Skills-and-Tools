@@ -7,6 +7,7 @@ index.html
 Triage/
 postings/
 postings.jsonl
+!tests/fixtures/sample-postings/postings.jsonl
 crawl-state*.json
 prefilter.json
 prefilter.md

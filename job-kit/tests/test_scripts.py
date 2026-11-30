@@ -594,8 +594,12 @@ class PostingsIOTest(Tmp):
             self.assertEqual(len(f.read().splitlines()), 1, "one job, one line")
 
     def test_convert_old_md_folder(self):
-        for f in os.listdir(POSTINGS):
-            shutil.copy(os.path.join(POSTINGS, f), self.tmp)
+        for fn, body in [
+            ("Acme - 101.md", "# Senior C++\nCompany: Acme\nLocation: Haifa\nWork mode: Hybrid\nPosted: 2026-01-01\nLink: https://example.com/101\nJob ID: 101\n\nC++ role\n"),
+            ("Beta - 102.md", "# Linux Engineer\nCompany: Beta\nLocation: Tel Aviv\nWork mode: Remote\nPosted: 2026-01-02\nLink: https://example.com/102\nJob ID: 102\n\nLinux role\n"),
+        ]:
+            with open(os.path.join(self.tmp, fn), "w", encoding="utf-8") as f:
+                f.write(body)
         old = postings_io.load(self.tmp)
         r = self.cli("convert", "--folder", self.tmp)
         self.assertEqual(r.returncode, 0, r.stderr)

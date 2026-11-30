@@ -111,7 +111,10 @@ def skill_files(root=SKILL, include_tests=True):
 
 
 def is_personal_path(rel):
-    parts = rel.replace("\\", "/").split("/")
+    rel_norm = rel.replace("\\", "/")
+    if rel_norm.startswith("tests/fixtures/"):
+        return False
+    parts = rel_norm.split("/")
     if any(p in PERSONAL_DIRS for p in parts[:-1]):
         return True
     return any(re.fullmatch(p, parts[-1]) for p in PERSONAL_NAMES)
