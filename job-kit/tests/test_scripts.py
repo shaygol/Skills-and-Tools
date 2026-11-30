@@ -662,6 +662,18 @@ class PostingsIOTest(Tmp):
         self.assertIsInstance(banned, list)
         self.assertIn(limit, (None, 1))
 
+    def test_import_linkedin_zip(self):
+        import zipfile
+        il = h.load("import_linkedin")
+        zp = os.path.join(self.tmp, "export.zip")
+        with zipfile.ZipFile(zp, "w") as z:
+            z.writestr("Company Follows.csv", "Organization\nAcme Corp\nBeta Labs\n")
+            z.writestr("Profile.csv", "Headline,Summary\nSenior Engineer,C++ and Linux\n")
+            z.writestr("Skills.csv", "Name\nC++\nRust\n")
+        rep = il.build_report(zp, CONFIG, MASTER, do_detect=False)
+        self.assertIn("Followed companies:** 2", rep)
+        self.assertIn("Rust", rep)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -39,7 +39,7 @@ button.on{border-color:var(--fg);font-weight:600}input{min-width:220px}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{position:sticky;top:0;background:var(--bg);cursor:pointer;white-space:nowrap;font-size:12px;color:var(--mut)}
 .tag{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid currentColor;font-size:12px;font-weight:600;white-space:nowrap}
-.Apply{color:var(--apply)}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
+.Apply{color:var(--apply)}.Apply-Pending{color:var(--apply);border-style:dashed}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
 td.n{max-width:520px;color:var(--mut)}a{color:var(--other)}.wrap{overflow-x:auto}
 tr.row{cursor:pointer}tr.row:hover td{background:color-mix(in srgb,var(--line) 35%,transparent)}
 td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18px 34px;background:color-mix(in srgb,var(--line) 18%,transparent)}
@@ -70,13 +70,13 @@ const DATA=__DATA__;
  btn.onclick=()=>{t=(t||sys())==="dark"?"light":"dark";try{localStorage.setItem("shortlist-theme",t)}catch(e){}apply()};apply()})();
 const cols=[["Pick",null],["Verdict","v"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Level","level"],["Required matched","m"],["Why","why"],["Link",null]];
 let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
-const order={Apply:0,Maybe:1,Skip:3,"To rank":2,Unread:4,"In progress":5,"Seen (Skip)":6};
+const order={Apply:0,"Apply-Pending":1,Maybe:2,Skip:4,"To rank":3,Unread:5,"In progress":6,"Seen (Skip)":7};
 DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000+i;r.m=r.required?r.matched/r.required:0;});
 const cnt=v=>DATA.rows.filter(r=>r.v===v).length;
 document.getElementById("sub").textContent=DATA.summary;
 const bar=document.getElementById("bar");
-["All","Apply","Maybe","To rank","Skip","Unread","In progress","Seen (Skip)"].forEach(f=>{
- if(f==="Seen (Skip)"&&!cnt(f))return;
+["All","Apply","Apply-Pending","Maybe","To rank","Skip","Unread","In progress","Seen (Skip)"].forEach(f=>{
+ if((f==="Seen (Skip)"||f==="Apply-Pending")&&!cnt(f))return;
  const b=document.createElement("button");b.textContent=f+(f==="All"?" ("+DATA.rows.length+")":" ("+cnt(f)+")");
  b.onclick=()=>{filter=f;render()};b.dataset.f=f;bar.appendChild(b)});
 const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM[r.commute]||"Far");
@@ -123,7 +123,7 @@ function render(){
   tr.onclick=e=>{if(e.target.closest("a,input"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
   const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);
   cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};pc.appendChild(cb);
-  const t=cell(tr,"");const tag=document.createElement("span");tag.className="tag "+(["Apply","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag);
+  const t=cell(tr,"");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag);
   if(r.app){const b=document.createElement("span");b.className="tag st "+stCls(r.app.status);b.textContent=r.app.status;b.title="Application tracked";t.appendChild(b)}
   cell(tr,r.title);cell(tr,r.company);cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.level);cell(tr,r.matched+"/"+r.required);cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
@@ -272,7 +272,8 @@ def main():
             x = by_job[r["id"]]
             rows[-1]["app"] = {"status": x.get("status", ""), "applied": x.get("applied", ""), "next": x.get("next")}
     n = lambda x: sum(1 for r in rows if r["v"] == x)
-    summary = (f"{len(rows)} postings. Apply {n('Apply')}, Maybe {n('Maybe')}, Skip {n('Skip')}, "
+    ap_note = f"Apply-Pending {n('Apply-Pending')}, " if n("Apply-Pending") else ""
+    summary = (f"{len(rows)} postings. Apply {n('Apply')}, {ap_note}Maybe {n('Maybe')}, Skip {n('Skip')}, "
                f"to rank {n('To rank')}, unread {n('Unread')}, in progress {n('In progress')}. "
                f"Read {pf['read']} files, {pf.get('reposts_merged', 0)} reposts merged.")
     payload = {"rows": rows, "summary": summary if a.prefilter else ""}

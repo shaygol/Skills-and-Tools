@@ -20,6 +20,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search, from a link, parameters or saved searches in the config (logged-out public pages, paced, resumable) |
 | `scripts/build_results_page.py` | Builds the shortlist.html result page (and the Applications tab) |
 | `scripts/build_index.py` | Builds a unified `index.html` hub in your jobs folder across Triage runs |
+| `scripts/import_linkedin.py` | Imports a LinkedIn data export (.zip/folder) for ATS discovery and Profile Audit against your Master |
 | `scripts/track.py` | Application tracker: add and update applications, follow-ups due, a copy of each resume sent |
 | `scripts/office_distance.py` | Office location and walking distance to the nearest train station, with OpenStreetMap |
 | `scripts/rail_stations.py` | Maintenance: adds station coordinates to `data/israel-rail.md` (generic, committed) |
