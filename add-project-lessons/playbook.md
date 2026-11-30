@@ -37,7 +37,7 @@ Last updated: 2026-11-30.
 12. **Check assumptions about the code with data.** Why: "information pages do not load the backend SDK" was false; a bundle measurement showed the text pages loading the whole app. Seen in: 1.
 13. **Performance budget in CI.** Lazy loading, splitting or a new dependency can make the site several times slower without any test failing. A Playwright test on slow 4G with CPU throttling measures bytes and time for each main route and for a cached menu click, and fails over budget. Bytes are the hard gate (stable); time is a wide ceiling. Also check that pages that do not need the backend SDK do not download it. Why: a text page grew to 2 MB and 11 seconds on a slow phone, and every menu click became a full page load. Only the product owner noticed. Seen in: 1.
 14. **Split the bundle and prefetch in the background.** Replace `window.confirm` with an in-app dialog. Seen in: 1.
-15. **A public repository gets a leak check.** Generic patterns (emails, phone numbers, profile links, home-folder paths) run in CI; names and other private terms come from a local file outside the repository and run before every push. Seen in: 1.
+15. **A public repository gets a leak check.** Generic patterns (emails, phone numbers, profile links, home-folder paths) run in CI; names and other private terms come from a local file outside the repository and run before every push. Seen in: 2.
 16. **Omit `Cross-Origin-Opener-Policy` when using popup OAuth, and keep popup sign-in over redirect in normal browsers.** OAuth providers send COOP headers on the popup that emit harmless `window.closed` / `window.close` console warnings; setting COOP on the host breaks popup auth, while switching to redirect drops unsaved in-memory UI state. Why: a one-off popup-blocked error alongside COOP console warnings looked like a broken host header, though the host intentionally omitted COOP. Seen in: 1.
 17. **Exclude admin and dev traffic from product usage metrics, but keep it in real AI spend.** Mark admin browsers locally for visit counters and tag admin API calls on the server so user, project, and call-count metrics reflect real customers without hiding actual model bills. Why: testing on production inflated daily visits and check counts, making real adoption hard to read. Seen in: 1.
 18. **Keep database and auth SDK imports out of UI components and contexts, with zero runtime overhead.** Route all client subscriptions and queries through service modules and server stores behind interfaces. Why: direct SDK calls inside components and contexts scatter database coupling; moving them to services adds zero latency while preparing for a future backend swap. Seen in: 1.
@@ -46,6 +46,8 @@ Last updated: 2026-11-30.
 21. **Pair 7-day PITR with weekly (not daily) scheduled backups for early-stage databases.** Point-in-time recovery already covers minute-by-minute restores for the last week, so daily snapshots duplicate storage cost. Why: daily backups alongside PITR added unnecessary backup volume for a low-traffic database. Seen in: 1.
 22. **Avoid reserved keywords like `click` as Mermaid `classDef` names.** GitHub's Mermaid renderer parses `click` as a link/callback directive and fails to render the diagram. Why: `classDef click ...` caused a parse error on the README pipeline diagram. Seen in: 1.
 23. **Update static route-guard tests when splitting server route modules.** Regex checks that scan only the main server file break or miss routes once endpoints move into separate files. Why: extracting routes into a module caused the static POST-route guard test to fail with a lower route count. Seen in: 1.
+24. **Check application logs when a config or plugin fails to load silently, and avoid unexpanded `~` paths or filesystem junctions in external manifests.** Why: Windows directory junctions were skipped by the discovery scanner, and `~/` in a JSON config failed absolute-path resolution in the app log until replaced with a full path. Seen in: 1.
+25. **Never write to a shared output file from concurrent processes.** Give each parallel worker or scraper its own output directory and merge deduplicated records before the next stage. Why: concurrent writes to one JSONL file risk interleaved lines, whereas separate outputs merge cleanly without race conditions. Seen in: 1.
 
 ## Working with AI agents
 
@@ -55,7 +57,8 @@ Last updated: 2026-11-30.
 4. **Before and after screenshots for every UI change.** Seen in: 1.
 5. **Long jobs on a small home server** run from a queue, one at a time, and survive a reboot. Give the board a proper power supply. Seen in: 1.
 6. **Never revert what the owner already approved.** A review suggests changes; it does not silently undo approved wording or decisions. Seen in: 1.
-7. **Verify the final output where the user will use it** (the real file, on the real device) before calling it ready. Seen in: 1.
+7. **Verify the final output where the user will use it** (the real file, on the real device) before calling it ready. Seen in: 2.
+8. **Default to parallel subagents for independent batches (discovery, intake, ranking, and per-item builds), followed by a single merge and consistency pass.** Why: running 100+ items sequentially in one context was slow; splitting into parallel batches cut turnaround while keeping verdicts comparable in one final pass. Seen in: 1.
 
 ## Pre-launch checklist
 
