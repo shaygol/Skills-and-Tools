@@ -65,8 +65,8 @@ def _legacy_files(folder):
     return sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith(".md"))
 
 
-def _jsonl_records(folder):
-    path = os.path.join(folder, NAME)
+def _jsonl_records(folder, filename=NAME):
+    path = os.path.join(folder, filename)
     out = []
     if not os.path.isfile(path):
         return out
@@ -81,13 +81,14 @@ def _jsonl_records(folder):
                 print(f"{path}: line {n} is not valid JSON, skipped", file=sys.stderr)
                 continue
             if isinstance(r, dict) and r.get("id"):
-                out.append({k: str(r.get(k) or "") for k in FIELDS} | {"file": NAME})
+                out.append({k: str(r.get(k) or "") for k in FIELDS} | {"file": filename})
     return out
 
 
 def load(folder):
-    """All postings in the folder, old .md files first, then postings.jsonl, in file order.
-    The same id can appear twice (a copied file, a rerun); callers keep the first one."""
+    """All postings in the folder (or a direct .jsonl file), old .md files first, then postings.jsonl."""
+    if os.path.isfile(folder):
+        return _jsonl_records(os.path.dirname(folder), os.path.basename(folder))
     return [parse_md(p) for p in _legacy_files(folder)] + _jsonl_records(folder)
 
 

@@ -6,7 +6,7 @@ import helpers as h
 postings_io = h.load("postings_io")
 
 FIX = h.FIXTURES
-POSTINGS = os.path.join(FIX, "sample-postings")
+POSTINGS = os.path.join(FIX, "sample-postings.jsonl")
 CONFIG = os.path.join(FIX, "config.md")
 MASTER = os.path.join(FIX, "master.md")
 
