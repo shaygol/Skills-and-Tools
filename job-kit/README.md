@@ -1,6 +1,6 @@
 # job-kit
 
-A Claude skill for job applications. One package, five options:
+An agent skill for job applications (works with Antigravity, Claude Code, and other `SKILL.md`-compatible agents). One package, five options:
 
 - **Triage:** give it a job-search link (LinkedIn), search parameters, saved searches from your config, or a few postings and it reads them, ranks each against your master resume, level and location, and writes an apply / maybe / skip shortlist. It then offers to run Build on the ones you pick. Browsing is read-only.
 - **Build:** a resume tailored to a job posting, from your master resume, in your own design, fitted to your page limit.
@@ -36,7 +36,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 
 ## Setup
 
-1. Install the skill: copy this folder into your skills directory (for Claude Code, `~/.claude/skills/job-kit/`), or upload it as a skill in Claude.
+1. Install the skill: copy or link this folder into your agent's skills directory (for example `~/.gemini/antigravity/skills/job-kit/` or `~/.claude/skills/job-kit/`).
 2. In your jobs folder, create `job-kit.config.md` from `config.example.md`.
 3. Write a master resume: every fact you might use, in Markdown. Optional private notes go below the marker line set in the config.
 4. Copy `profiles/` into your jobs folder and fill in "Lead with" and "Known gaps" for the fields you apply to.
