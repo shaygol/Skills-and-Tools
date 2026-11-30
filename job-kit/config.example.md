@@ -14,10 +14,16 @@ master: Resume - Master.md     # source of truth, relative to jobs_folder
 private_marker: "Private Working Notes"   # content below this line is private
 general_resume: Resume - Name.pdf
 template: templates/resume-template.html  # your copy of the design
-profiles: profiles/            # your domain profiles
 market: israel                 # israel | default
 page_limit: 1
 documents_language: English
+
+domains:                       # optional per-domain tailoring hints (headline, lead_with, gaps, cut_first)
+  systems-cpp:
+    headline: "Senior C++ Engineer | Systems & Concurrency | Linux"
+    lead_with: "<top matching master items>"
+    gaps: "<honest gaps & framing>"
+    cut_first: "<least relevant bullets>"
 
 # Triage (job-search shortlisting)
 max_commute: 60 min            # or an area, e.g. "Haifa area"

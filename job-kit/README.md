@@ -31,7 +31,6 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master (with Delta Triage and optional `company_policies.json` cache) |
 | `scripts/render_and_check.py` | Renders a resume/cover letter HTML to PDF via headless Edge/Chrome and checks page limit, placeholders and banned phrases |
 | `templates/resume-template.html` | One-page resume design with placeholder content |
-| `profiles/` | Generic domain profiles (networking, embedded, systems C/C++, AI infrastructure) |
 | `tests/` | Leak checks, data sanity checks and script tests (`python tests/run_tests.py`) |
 
 ## Setup
@@ -39,8 +38,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 1. Install the skill: copy or link this folder into your agent's skills directory (for example `~/.gemini/antigravity/skills/job-kit/` or `~/.claude/skills/job-kit/`).
 2. In your jobs folder, create `job-kit.config.md` from `config.example.md`.
 3. Write a master resume: every fact you might use, in Markdown. Optional private notes go below the marker line set in the config.
-4. Copy `profiles/` into your jobs folder and fill in "Lead with" and "Known gaps" for the fields you apply to.
-5. Optional: copy `templates/resume-template.html` and adjust the design once.
+4. Optional: fill `domains:` in `job-kit.config.md` (`headline`, `lead_with`, `gaps`, `cut_first`) and copy `templates/resume-template.html` to adjust the design once.
 
 Then ask, for example: "Build a resume for this posting", "Review my resume", or "Prepare the application for Company X", paste a LinkedIn search link and ask "which of these should I apply to?", or say "find senior C++ jobs in Israel from the last week" / "run my searches".
 

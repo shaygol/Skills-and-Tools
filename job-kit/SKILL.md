@@ -33,7 +33,7 @@ Triage also reads these optional fields: `max_commute` (for example "60 min" or 
 
 - **Master resume** (config `master`): the source of truth for every claim. If it has a private-notes section (config `private_marker`), content below the marker is private: never copy customer or program names, ticket IDs, internal repository names or personal records from it into any output, and use it only for fact-checking.
 - **Resume template** (config `template`, default `templates/resume-template.html` from this skill): layout and CSS. Never change the CSS or graphics to fit; replace only the content.
-- **Domain profiles** (config `profiles`, default `profiles/` from this skill): see section 2.
+- **Domain hints** (config `domains:`): optional compact per-domain tailoring hints (see section 2).
 - **Company folder:** `<jobs folder>/<Company>/`. Save the posting there as `<Company> - Job Posting.md`.
 
 ### Inputs
@@ -51,29 +51,11 @@ A job posting (URL, text or file): optional for Review, preferred for Build, req
 7. **Language:** talk to the user in the language they write in. Documents in the posting's language unless asked otherwise. A version in another language is written fresh from the master facts, not translated line by line.
 8. **Verify before saying it's done** (section 6). Never report a file as ready without having looked at the rendered final copy.
 
-## 2. Domain profiles
+## 2. Domain hints (`domains:` in config)
 
-A profile adapts all three options to a field: what to lead with, which keywords matter, who the domain reviewer is, what they probe, and where the user's honest gaps are.
+Instead of separate profile files, the config's optional `domains:` block holds compact per-field tailoring hints (`headline`, `lead_with`, `gaps`, `cut_first`) for Build, Review, and Recruit.
 
-**Pick the profile** from the posting. If two fit, use the closer and note the other. If none fits, write one from the posting and the master, save it to the profiles folder, and tell the user. Update a profile when a posting teaches something new about the field.
-
-**Format** (`profiles/<domain>.md`):
-
-```
-# <Domain>
-Typical titles: ...
-Headline: <target title> | <core area> | <2-3 keywords>
-Lead with (master items, in order): ...
-Core keywords: ...
-Secondary keywords: ...
-Metrics that matter here: ...
-Domain reviewer persona: <one paragraph>
-Probe questions they ask: ...
-Known gaps and honest handling: ...
-Cut first when space is short: ...
-```
-
-The profiles shipped with this skill are generic starting points. Copy them into the user's profiles folder and fill "Lead with" and "Known gaps" from the master.
+**Pick the matching domain** from the posting (or derive hints directly from the posting + master if none matches). During Review, derive the Domain Engineer persona and probe questions directly from the posting's stack and the matched domain.
 
 ## 3. Option: Build
 
