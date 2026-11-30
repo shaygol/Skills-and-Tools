@@ -19,6 +19,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `config.example.md` | Template for your personal config |
 | `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search, from a link, parameters or saved searches in the config (logged-out public pages, paced, resumable) |
 | `scripts/build_results_page.py` | Builds the shortlist.html result page (and the Applications tab) |
+| `scripts/build_index.py` | Builds a unified `index.html` hub in your jobs folder across Triage runs |
 | `scripts/track.py` | Application tracker: add and update applications, follow-ups due, a copy of each resume sent |
 | `scripts/office_distance.py` | Office location and walking distance to the nearest train station, with OpenStreetMap |
 | `scripts/rail_stations.py` | Maintenance: adds station coordinates to `data/israel-rail.md` (generic, committed) |
@@ -26,7 +27,8 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `data/israel-rail.md` | Generic Israel Railways stations and lines (no personal data) |
 | `scripts/fetch_careers.py` | Fetches open positions from company careers pages (Greenhouse, Lever, Ashby, SmartRecruiters, Comeet, Workday, Oracle Recruiting Cloud) in the same posting format |
 | `scripts/postings_io.py` | Saves and reads postings: one JSON line per job in `postings.jsonl` (older one-Markdown-file-per-job folders are still read); also a command for adding a posting read in the browser or pasted |
-| `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master |
+| `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master (with Delta Triage and optional `company_policies.json` cache) |
+| `scripts/render_and_check.py` | Renders a resume/cover letter HTML to PDF via headless Edge/Chrome and checks page limit, placeholders and banned phrases |
 | `templates/resume-template.html` | One-page resume design with placeholder content |
 | `profiles/` | Generic domain profiles (networking, embedded, systems C/C++, AI infrastructure) |
 | `tests/` | Leak checks, data sanity checks and script tests (`python tests/run_tests.py`) |

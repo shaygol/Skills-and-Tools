@@ -68,14 +68,15 @@ const DATA=__DATA__;
  let t=null;try{t=localStorage.getItem("shortlist-theme")}catch(e){}
  const apply=()=>{const cur=t||sys();root.dataset.theme=cur;btn.textContent=cur==="dark"?"\u2600 Light":"\u263E Dark";btn.title="Switch to "+(cur==="dark"?"light":"dark")+" mode"};
  btn.onclick=()=>{t=(t||sys())==="dark"?"light":"dark";try{localStorage.setItem("shortlist-theme",t)}catch(e){}apply()};apply()})();
-const cols=[["Verdict","v"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Level","level"],["Required matched","m"],["Why","why"],["Link",null]];
-let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set();
-const order={Apply:0,Maybe:1,Skip:3,"To rank":2,Unread:4,"In progress":5};
+const cols=[["Pick",null],["Verdict","v"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Level","level"],["Required matched","m"],["Why","why"],["Link",null]];
+let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
+const order={Apply:0,Maybe:1,Skip:3,"To rank":2,Unread:4,"In progress":5,"Seen (Skip)":6};
 DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000+i;r.m=r.required?r.matched/r.required:0;});
 const cnt=v=>DATA.rows.filter(r=>r.v===v).length;
 document.getElementById("sub").textContent=DATA.summary;
 const bar=document.getElementById("bar");
-["All","Apply","Maybe","To rank","Skip","Unread","In progress"].forEach(f=>{
+["All","Apply","Maybe","To rank","Skip","Unread","In progress","Seen (Skip)"].forEach(f=>{
+ if(f==="Seen (Skip)"&&!cnt(f))return;
  const b=document.createElement("button");b.textContent=f+(f==="All"?" ("+DATA.rows.length+")":" ("+cnt(f)+")");
  b.onclick=()=>{filter=f;render()};b.dataset.f=f;bar.appendChild(b)});
 const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM[r.commute]||"Far");
@@ -83,6 +84,13 @@ const sep=document.createElement("span");sep.textContent="Commute:";sep.style.ma
 ["All","Near","Train","Far"].forEach(f=>{const b=document.createElement("button");b.dataset.c=f;
  b.textContent=f+(f==="All"?"":" ("+DATA.rows.filter(r=>r.commute===f).length+")");b.onclick=()=>{cf=f;render()};bar.appendChild(b)});
 const s=document.createElement("input");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};bar.appendChild(s);
+const pickBtn=document.createElement("button");pickBtn.id="pickBtn";pickBtn.style.marginLeft="auto";pickBtn.hidden=true;
+pickBtn.onclick=()=>{const items=DATA.rows.filter(r=>picked.has(r.id)).map(r=>r.title+" @ "+r.company+" ("+r.id+")");
+ const txt="Build resumes for: "+items.join("; ");
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>{pickBtn.textContent="Copied "+items.length+"!";setTimeout(()=>updPick(),1500)}).catch(()=>prompt("Copy for Build:",txt))}
+ else prompt("Copy for Build:",txt)};
+bar.appendChild(pickBtn);
+function updPick(){pickBtn.hidden=picked.size===0;pickBtn.textContent="Copy picked for Build ("+picked.size+")"}
 const head=document.getElementById("head");
 cols.forEach(([n,k])=>{const th=document.createElement("th");th.textContent=n;if(k)th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};head.appendChild(th)});
 function cell(tr,text,cls){const td=document.createElement("td");td.textContent=text;if(cls)td.className=cls;tr.appendChild(td);return td}
@@ -112,14 +120,15 @@ function render(){
  const body=document.getElementById("body");body.textContent="";
  rows.forEach(r=>{const tr=document.createElement("tr");tr.className="row";
   cell(tr,open.has(r.id)?"\u25BE":"\u25B8","tw");
-  tr.onclick=e=>{if(e.target.closest("a"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
+  tr.onclick=e=>{if(e.target.closest("a,input"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
+  const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);
+  cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};pc.appendChild(cb);
   const t=cell(tr,"");const tag=document.createElement("span");tag.className="tag "+(["Apply","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag);
   if(r.app){const b=document.createElement("span");b.className="tag st "+stCls(r.app.status);b.textContent=r.app.status;b.title="Application tracked";t.appendChild(b)}
   cell(tr,r.title);cell(tr,r.company);cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.level);cell(tr,r.matched+"/"+r.required);cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
 filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
-if(filter!=="All")DATA.rows.filter(r=>r.v===filter).forEach(r=>open.add(r.id));
 render();
 // ---- Applications tab (data from track.py) ----
 function stCls(s){return ["offer","accepted"].includes(s)?"Apply":s==="ready"?"Maybe":["rejected","withdrawn","no-response"].includes(s)?"Skip":"Other"}
@@ -246,7 +255,7 @@ def main():
     def desc(jid):
         return texts.get(jid, "")[:20000]
 
-    label = {"review": "To rank", "skip-hint": "To rank", "unread": "Unread", "in-progress": "In progress"}
+    label = {"review": "To rank", "skip-hint": "To rank", "unread": "Unread", "in-progress": "In progress", "seen-skip": "Seen (Skip)"}
     rows = []
     for r in pf["rows"]:
         v = ver.get(r["id"], {})

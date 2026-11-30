@@ -274,7 +274,7 @@ Before reporting: run `list` and check the change is there as the user said it (
 
 ## 6. Render and verify
 
-**Render** with a headless Chromium-based browser, no browser header or footer:
+**Render and check** in one step with `python <skill folder>/scripts/render_and_check.py --html "<file.html>" --out "<out.pdf>" --config "<jobs folder>/job-kit.config.md"` (uses headless Edge/Chrome and verifies page count, placeholders, and banned phrases; add `--png` when `pdftoppm` is installed). Otherwise render with a headless Chromium-based browser, no browser header or footer:
 - Playwright: `page.pdf({path, format:'Letter' or 'A4' per the template, printBackground:true, margin:{top:0,right:0,bottom:0,left:0}})`.
 - Windows: `msedge.exe --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="<out.pdf>" "<file.html>"`.
 
