@@ -125,7 +125,11 @@
   },
   "ServiceNow": {
     "default_mode": "Hybrid, 2-3 days (work personas, team-dependent)",
-    "source": "web/policy"
+    "source": "web/policy",
+    "ats": {
+      "ats": "smartrecruiters",
+      "id": "ServiceNow"
+    }
   },
   "Annapurna Labs": {
     "source": "web/policy",
