@@ -310,5 +310,70 @@
   "SentinelOne": {
     "ats": {"ats": "greenhouse", "id": "sentinellabs"},
     "cities": {"Tel Aviv": {}}
+  },
+  "Tipalti": {
+    "public_api": false,
+    "ats_platform": "Greenhouse (Embedded)",
+    "cities": {"Herzliya": {}}
+  },
+  "Deel": {
+    "public_api": false,
+    "ats_platform": "Custom Careers Portal",
+    "cities": {"Tel Aviv": {}}
+  },
+  "Playtika": {
+    "public_api": false,
+    "ats_platform": "Custom Careers Portal",
+    "cities": {"Herzliya": {}}
+  },
+  "Microsoft": {
+    "public_api": false,
+    "ats_platform": "Eightfold / Microsoft Careers",
+    "cities": {"Herzliya": {}, "Tel Aviv": {}, "Haifa": {}}
+  },
+  "Apple": {
+    "public_api": false,
+    "ats_platform": "Jobs at Apple",
+    "cities": {"Herzliya": {}, "Haifa": {}}
+  },
+  "Check Point": {
+    "public_api": false,
+    "ats_platform": "Workday / Custom Careers",
+    "cities": {"Tel Aviv": {}}
+  },
+  "CyberArk": {
+    "public_api": false,
+    "ats_platform": "Workday / Custom Careers",
+    "cities": {"Petah Tikva": {}, "Be'er Sheva": {}}
+  },
+  "Mobileye": {
+    "public_api": false,
+    "ats_platform": "SAP SuccessFactors",
+    "cities": {"Jerusalem": {}}
+  },
+  "Rafael": {
+    "public_api": false,
+    "ats_platform": "Niloosoft Hunter",
+    "cities": {"Haifa": {}, "Tel Aviv": {}, "Be'er Sheva": {}}
+  },
+  "Elbit Systems": {
+    "public_api": false,
+    "ats_platform": "Niloosoft / SAP",
+    "cities": {"Haifa": {}, "Nes Ziona": {}, "Rehovot": {}}
+  },
+  "Amdocs": {
+    "public_api": false,
+    "ats_platform": "SAP SuccessFactors",
+    "cities": {"Ra'anana": {}, "Sderot": {}}
+  },
+  "SAP": {
+    "public_api": false,
+    "ats_platform": "SAP SuccessFactors",
+    "cities": {"Ra'anana": {}, "Tel Aviv": {}}
+  },
+  "IBM": {
+    "public_api": false,
+    "ats_platform": "IBM Careers / BrassRing",
+    "cities": {"Petah Tikva": {}, "Haifa": {}, "Tel Aviv": {}, "Be'er Sheva": {}}
   }
 }
