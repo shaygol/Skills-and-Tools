@@ -47,6 +47,9 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .det ul{margin:0;padding-left:18px}.det dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px;margin:0}
 .det dt{color:var(--mut)}.det dd{margin:0}.desc{white-space:pre-wrap;max-width:900px;max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:4px}
 .q{border-left:3px solid var(--maybe);padding-left:8px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.acts button{font-size:12px;padding:4px 9px;cursor:pointer}
+.acts button:hover{border-color:var(--other);color:var(--other)}
 .det div,.det li,.det dd,td.n,td.u{unicode-bidi:plaintext}
 :root{--due:#cf222e}:root[data-theme="dark"]{--due:#f85149}@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--due:#f85149}}
 .tabs{display:flex;gap:4px;padding:10px 20px 0;border-bottom:1px solid var(--line)}
@@ -99,8 +102,19 @@ function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.te
 const list=x=>x==null||x===""?[]:Array.isArray(x)?x:[x];
 function section(box,title,items,cls){items=list(items);if(!items.length)return;box.appendChild(el("h3",title));
  if(items.length===1)box.appendChild(el("div",items[0],cls));else{const ul=el("ul",null,cls);items.forEach(i=>ul.appendChild(el("li",i)));box.appendChild(ul)}}
+function copyAction(btn,txt,id,localTag){
+ if(localTag){try{const m=JSON.parse(localStorage.getItem("shortlist-pending")||"{}");m[id]=localTag;localStorage.setItem("shortlist-pending",JSON.stringify(m))}catch(e){}}
+ const done=()=>{const orig=btn.textContent;btn.textContent="Copied!";setTimeout(()=>{btn.textContent=orig;if(localTag)render()},900)};
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done).catch(()=>prompt("Paste in chat:",txt))}
+ else prompt("Paste in chat:",txt);
+}
 function shortDesc(desc){if(!desc)return "";const lines=desc.split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!/^(about the (role|job|team)|job description|overview|position summary):?$/i.test(s));const txt=lines.join(" ").replace(/\s+/g," ").trim();if(txt.length<=340)return txt;const cut=txt.slice(0,340).replace(/\s+\S*$/,"");return cut+"\u2026"}
 function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.length+1;tr.appendChild(td);
+ const ab=el("div",null,"acts");
+ const ref=r.title+" @ "+r.company+" ("+r.id+")";
+ [["Build resume","Build a resume for: "+ref,null],["Mark Applied","Track: applied to "+ref,"applied*"],["Mark Screening","Track: screening for "+ref,"screening*"],["Mark Interview","Track: interview for "+ref,"interview*"],["Mark Rejected","Track: rejected for "+ref,"rejected*"]]
+  .forEach(([lbl,cmd,tag])=>{const b=el("button",lbl);b.type="button";b.onclick=e=>{e.stopPropagation();copyAction(b,cmd,r.id,tag)};ab.appendChild(b)});
+ td.appendChild(ab);
  section(td,"Role summary",shortDesc(r.desc));
  section(td,"Assessment",r.why);section(td,"Strengths",r.strengths);section(td,"Gaps",r.gaps);
  section(td,"Question for the recruiter",r.question,"q");section(td,"Notes",r.notes);
@@ -130,7 +144,8 @@ function render(){
   cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};pc.appendChild(cb);
   if(showV){const t=cell(tr,"","vcol");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag)}
   const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";sc.style.color=r.score>=7.5?"var(--apply)":r.score>=5.5?"var(--maybe)":"var(--mut)";
-  const rc=cell(tr,r.title);if(r.app){const b=document.createElement("span");b.className="tag st "+stCls(r.app.status);b.textContent=r.app.status;b.title="Application tracked";rc.appendChild(b)}
+  const rc=cell(tr,r.title);let pend="";try{pend=(JSON.parse(localStorage.getItem("shortlist-pending")||"{}"))[r.id]||""}catch(e){}
+ const stVal=(r.app&&r.app.status)||pend;if(stVal){const b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=stVal;b.title=r.app?"Application tracked":"Marked locally (paste copied prompt in chat to save)";rc.appendChild(b)}
   cell(tr,r.company);cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
