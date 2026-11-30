@@ -140,6 +140,9 @@
     "cities": {
       "Tel Aviv": {
         "address": "Menachem Begin 121, Tel Aviv"
+      },
+      "Haifa": {
+        "address": "Matam, Haifa"
       }
     }
   },
@@ -177,6 +180,11 @@
   },
   "Dream": {
     "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "99.002",
+      "token": "99242FE9921CB6042FE396C42FE132442FE"
+    },
     "cities": {
       "Tel Aviv": {
         "address": "Menachem Begin 152, Tel Aviv"
