@@ -102,6 +102,10 @@
   "WEKA": {
     "default_mode": "Hybrid (flexible, team-dependent)",
     "source": "web/policy",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "wekatest"
+    },
     "cities": {
       "Tel Aviv": {
         "address": "HaArba'a 28, Tel Aviv",
@@ -293,6 +297,10 @@
   },
   "Transmit Security": {
     "ats": {"ats": "greenhouse", "id": "transmitsecurity"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "SentinelOne": {
+    "ats": {"ats": "greenhouse", "id": "sentinellabs"},
     "cities": {"Tel Aviv": {}}
   }
 }
