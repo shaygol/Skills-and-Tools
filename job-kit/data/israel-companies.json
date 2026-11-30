@@ -174,5 +174,85 @@
         "address": "Menachem Begin 152, Tel Aviv"
       }
     }
+  },
+  "AppsFlyer": {
+    "ats": {"ats": "greenhouse", "id": "appsflyer"},
+    "cities": {"Herzliya": {}}
+  },
+  "Fiverr": {
+    "ats": {"ats": "smartrecruiters", "id": "fiverr"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Gong": {
+    "ats": {"ats": "greenhouse", "id": "gongio"},
+    "cities": {"Ramat Gan": {}}
+  },
+  "HP Inc.": {
+    "ats": {"ats": "greenhouse", "id": "hp"},
+    "cities": {"Nes Ziona": {}, "Kiryat Gat": {}}
+  },
+  "HiBob": {
+    "ats": {"ats": "smartrecruiters", "id": "hibob"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Israel Aerospace Industries": {
+    "ats": {"ats": "greenhouse", "id": "iai"},
+    "cities": {"Lod": {}, "Yehud": {}, "Ashdod": {}, "Be'er Sheva": {}}
+  },
+  "JFrog": {
+    "ats": {"ats": "greenhouse", "id": "jfrog"},
+    "cities": {"Netanya": {}}
+  },
+  "Moon Active": {
+    "ats": {"ats": "ashby", "id": "moonactive"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "NICE": {
+    "ats": {"ats": "greenhouse", "id": "nice"},
+    "cities": {"Ra'anana": {}}
+  },
+  "Pagaya Technologies": {
+    "ats": {"ats": "greenhouse", "id": "pagaya"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Payoneer": {
+    "ats": {"ats": "greenhouse", "id": "payoneer"},
+    "cities": {"Petah Tikva": {}}
+  },
+  "Riskified": {
+    "ats": {"ats": "greenhouse", "id": "riskified"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Similarweb": {
+    "ats": {"ats": "greenhouse", "id": "similarweb"},
+    "cities": {"Givatayim": {}}
+  },
+  "Snyk": {
+    "ats": {"ats": "ashby", "id": "snyk"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Taboola": {
+    "ats": {"ats": "greenhouse", "id": "taboola"},
+    "cities": {"Ramat Gan": {}}
+  },
+  "Verint Systems": {
+    "ats": {"ats": "ashby", "id": "verint"},
+    "cities": {"Herzliya": {}}
+  },
+  "WalkMe": {
+    "ats": {"ats": "lever", "id": "walkme"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Western Digital": {
+    "ats": {"ats": "smartrecruiters", "id": "westerndigital"},
+    "cities": {"Kfar Saba": {}, "Tefen": {}}
+  },
+  "Wiz": {
+    "ats": {"ats": "greenhouse", "id": "wizinc"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Yotpo": {
+    "ats": {"ats": "greenhouse", "id": "yotpo"},
+    "cities": {"Tel Aviv": {}}
   }
 }
