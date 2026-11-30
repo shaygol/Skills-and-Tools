@@ -913,5 +913,22 @@
         "address": "Yitzhak Sadeh 6, Tel Aviv"
       }
     }
+  },
+  "Marvell": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "workday",
+      "id": "marvell.wd1",
+      "token": "MarvellCareers",
+      "facet": "Country=084562884af243748dad7c84c304d89a"
+    },
+    "cities": {
+      "Petah Tikva": {
+        "address": "HaPsagot 9 (Ofer Park), Petah Tikva"
+      },
+      "Yokneam": {
+        "address": "HaMada 6 (Mordot HaCarmel), Yokneam Illit"
+      }
+    }
   }
 }
