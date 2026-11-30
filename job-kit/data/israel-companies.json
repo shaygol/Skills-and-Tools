@@ -254,5 +254,41 @@
   "Yotpo": {
     "ats": {"ats": "greenhouse", "id": "yotpo"},
     "cities": {"Tel Aviv": {}}
+  },
+  "Armis": {
+    "ats": {"ats": "smartrecruiters", "id": "armis"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Axonius": {
+    "ats": {"ats": "greenhouse", "id": "axonius"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "BigID": {
+    "ats": {"ats": "greenhouse", "id": "bigid"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Fireblocks": {
+    "ats": {"ats": "greenhouse", "id": "fireblocks"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Forter": {
+    "ats": {"ats": "greenhouse", "id": "forter"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Orca Security": {
+    "ats": {"ats": "greenhouse", "id": "orcasecurity"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Redis": {
+    "ats": {"ats": "ashby", "id": "redis"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Salt Security": {
+    "ats": {"ats": "greenhouse", "id": "saltsecurity"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Transmit Security": {
+    "ats": {"ats": "greenhouse", "id": "transmitsecurity"},
+    "cities": {"Tel Aviv": {}}
   }
 }
