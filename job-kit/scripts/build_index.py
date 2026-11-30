@@ -67,10 +67,18 @@ def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
     seen_keys: dict[tuple[str, str, str], str] = {}
     merged_ver: dict[str, dict] = {}
     total_read = 0
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import postings_io
+    merged_posts: dict[str, dict] = {}
     for run in runs:  # runs is already sorted newest-first
         sub = triage_dir / run["name"]
         pf_path = sub / "prefilter.json"
         ver_path = sub / "verdicts.json"
+        pdir = sub / "postings"
+        if pdir.is_dir():
+            for p in postings_io.load(str(pdir)):
+                if p.get("id") and p["id"] not in merged_posts:
+                    merged_posts[p["id"]] = p
         if not pf_path.exists():
             continue
         try:
@@ -104,11 +112,15 @@ def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
     pf_out = combined_dir / "prefilter.json"
     ver_out = combined_dir / "verdicts.json"
     sl_out = combined_dir / "shortlist.html"
+    p_out_dir = combined_dir / "postings"
+    p_out_dir.mkdir(parents=True, exist_ok=True)
+    with (p_out_dir / "postings.jsonl").open("w", encoding="utf-8", newline="\n") as pf_jl:
+        for p in merged_posts.values():
+            pf_jl.write(json.dumps(p, ensure_ascii=False) + "\n")
     pf_out.write_text(json.dumps({"read": total_read, "reposts_merged": 0, "rows": list(merged_rows.values())}, indent=2), encoding="utf-8")
     ver_out.write_text(json.dumps(merged_ver, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # Build combined shortlist.html using build_results_page.py from the same skill scripts/
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
     import build_results_page
     argv_bak = sys.argv
     sys.argv = [
