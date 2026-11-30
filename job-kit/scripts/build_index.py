@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Scan a user's jobs folder and generate a unified index.html hub.
+"""Scan a user's jobs folder and generate a unified, single-tab index.html hub.
+
+Supports switching between Triage Shortlists, Applications, Markdown Reports,
+Resumes (PDF/Markdown), LinkedIn Audit, and Config inside the same tab.
 
 Usage:
     python build_index.py --jobs-folder DIR [--config job-kit.config.md] [--out DIR/index.html]
@@ -13,8 +16,6 @@ import os
 import re
 import sys
 from pathlib import Path
-
-SKIP_FILES = {"index.html", "desktop.ini", ".DS_Store", "Thumbs.db"}
 
 
 def refuse_inside_skill(path: Path) -> None:
@@ -38,6 +39,13 @@ def parse_config_paths(config_path: Path | None) -> dict[str, str]:
     return out
 
 
+def read_text_safe(path: Path, limit: int = 120000) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")[:limit]
+    except OSError:
+        return ""
+
+
 def gather_triage_runs(root: Path) -> list[dict]:
     triage_dir = root / "Triage"
     if not triage_dir.exists():
@@ -57,7 +65,7 @@ def gather_triage_runs(root: Path) -> list[dict]:
                 if cands:
                     report = cands[0]
 
-        counts = {"Apply": 0, "Maybe": 0, "Skip": 0, "seen_skip": 0}
+        counts = {"Apply": 0, "Apply-Pending": 0, "Maybe": 0, "Skip": 0, "seen_skip": 0}
         pf_path = sub / "prefilter.json"
         ver_path = sub / "verdicts.json"
         pf_rows = []
@@ -74,7 +82,7 @@ def gather_triage_runs(root: Path) -> list[dict]:
                 ver = {}
         for r in pf_rows:
             v = (ver.get(r.get("id", "")) or {}).get("verdict")
-            if v in ("Apply", "Maybe", "Skip"):
+            if v in counts:
                 counts[v] += 1
             elif r.get("status") == "seen-skip":
                 counts["seen_skip"] += 1
@@ -82,29 +90,57 @@ def gather_triage_runs(root: Path) -> list[dict]:
         runs.append({
             "name": sub.name,
             "shortlist": shortlist.relative_to(root).as_posix(),
-            "report": report.relative_to(root).as_posix() if report.exists() else "",
+            "report_rel": report.relative_to(root).as_posix() if report.exists() else "",
+            "report_md": read_text_safe(report) if report.exists() else "",
             "counts": counts,
         })
     return runs
 
 
-def gather_workspace(root: Path, config_path: Path | None) -> dict:
-    cfg = parse_config_paths(config_path)
-    quick_links = []
-    candidates = [
-        ("General Resume (PDF)", cfg.get("general_resume", "")),
-        ("Master Resume", cfg.get("master", "")),
-        ("Config", "job-kit.config.md"),
-        ("Applications", "Applications/applications.html"),
-    ]
-    for label, rel in candidates:
-        if rel and (root / rel).is_file():
-            quick_links.append({"label": label, "rel": Path(rel).as_posix()})
+def gather_applications(root: Path) -> dict | None:
+    app_html = root / "Applications" / "applications.html"
+    app_json = root / "Applications" / "applications.json"
+    if not app_html.exists() and not app_json.exists():
+        return None
+    apps = []
+    if app_json.exists():
+        try:
+            apps = json.loads(app_json.read_text(encoding="utf-8")).get("applications", [])
+        except (OSError, ValueError):
+            apps = []
+    closed = {"accepted", "rejected", "withdrawn", "no-response"}
+    active = sum(1 for a in apps if a.get("status") not in closed)
+    return {
+        "html": app_html.relative_to(root).as_posix() if app_html.exists() else "",
+        "active": active,
+        "total": len(apps),
+    }
 
+
+def gather_docs(root: Path, config_path: Path | None) -> list[dict]:
+    cfg = parse_config_paths(config_path)
+    docs = []
+    if cfg.get("general_resume") and (root / cfg["general_resume"]).is_file():
+        p = root / cfg["general_resume"]
+        docs.append({"id": "resume-pdf", "label": "General Resume (PDF)", "kind": "pdf", "rel": p.relative_to(root).as_posix()})
+    if cfg.get("master") and (root / cfg["master"]).is_file():
+        p = root / cfg["master"]
+        docs.append({"id": "master-md", "label": "Master Resume", "kind": "md", "rel": p.relative_to(root).as_posix(), "text": read_text_safe(p)})
+    audits = sorted((root / "resume").glob("LinkedIn Audit*.md"), reverse=True) if (root / "resume").is_dir() else []
+    if audits:
+        p = audits[0]
+        docs.append({"id": "linkedin-audit", "label": "LinkedIn Audit", "kind": "md", "rel": p.relative_to(root).as_posix(), "text": read_text_safe(p)})
+    if config_path and config_path.is_file():
+        docs.append({"id": "config-md", "label": "Config", "kind": "code", "rel": config_path.relative_to(root).as_posix(), "text": read_text_safe(config_path)})
+    return docs
+
+
+def gather_workspace(root: Path, config_path: Path | None) -> dict:
     return {
         "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "quick": quick_links,
         "triage_runs": gather_triage_runs(root),
+        "applications": gather_applications(root),
+        "docs": gather_docs(root, config_path),
     }
 
 
@@ -118,102 +154,280 @@ HTML_TEMPLATE = r"""<!doctype html>
 :root{
   --bg:#f6f8fa;--card:#ffffff;--fg:#1f2328;--mut:#59636e;--line:#d0d7de;
   --acc:#0969da;--acc-bg:#ddf4ff;--tag-bg:#eff1f3;
+  --apply:#1a7f37;--maybe:#9a6700;
 }
 @media(prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#8b949e;--line:#30363d;
     --acc:#58a6ff;--acc-bg:#1f6feb26;--tag-bg:#21262d;
+    --apply:#3fb950;--maybe:#d29922;
   }
 }
 :root[data-theme="dark"]{
   --bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#8b949e;--line:#30363d;
   --acc:#58a6ff;--acc-bg:#1f6feb26;--tag-bg:#21262d;
+  --apply:#3fb950;--maybe:#d29922;
 }
 *{box-sizing:border-box}
-html,body{height:100%;margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+html,body{height:100%;margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
 body{display:flex;flex-direction:column}
-header{background:var(--card);border-bottom:1px solid var(--line);padding:10px 20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
-.left,.right,.runbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-h1{margin:0;font-size:17px;font-weight:650}
-button,a.btn,select{padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:inherit;font-size:13px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
-button:hover,a.btn:hover{border-color:var(--acc);color:var(--acc)}
-#shortlistPane{flex:1;display:flex;flex-direction:column;min-height:0}
-.runbar .meta{color:var(--mut);font-size:13px}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.left,.right,.seg{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h1{margin:0 4px 0 0;font-size:16px;font-weight:700;letter-spacing:-.01em}
+.seg{background:var(--bg);padding:3px;border-radius:8px;border:1px solid var(--line);gap:2px}
+.seg button{border:none;background:transparent;padding:4px 10px;border-radius:6px;font-size:13px;color:var(--mut);cursor:pointer;font-weight:500}
+.seg button:hover{color:var(--fg)}
+.seg button.active{background:var(--card);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.cnt{font-size:11px;background:var(--tag-bg);color:var(--mut);padding:0 6px;border-radius:9px;margin-left:4px}
+button.ctl,a.ctl,select.ctl{padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:inherit;font-size:12.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
+button.ctl:hover,a.ctl:hover{border-color:var(--acc);color:var(--acc)}
+.subbar{background:var(--bg);border-bottom:1px solid var(--line);padding:6px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
+.pills{display:flex;gap:6px;align-items:center;color:var(--mut)}
+.pill{padding:1px 7px;border-radius:10px;border:1px solid var(--line);font-size:11.5px;font-weight:600}
+.pill.apply{color:var(--apply);border-color:var(--apply)}
+.pill.maybe{color:var(--maybe);border-color:var(--maybe)}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
 iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
+#docPane{flex:1;overflow:auto;padding:22px 28px 48px}
+.docCard{max-width:960px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:24px 28px}
+.docCard h1,.docCard h2,.docCard h3{margin:16px 0 8px;line-height:1.3}
+.docCard h1{font-size:20px;margin-top:0;border-bottom:1px solid var(--line);padding-bottom:8px}
+.docCard h2{font-size:16px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.docCard h3{font-size:14px}
+.docCard p{margin:8px 0}
+.docCard ul{margin:6px 0 10px;padding-left:20px}
+.docCard li{margin:3px 0}
+.docCard blockquote{margin:10px 0;padding:6px 12px;border-left:3px solid var(--acc);background:var(--bg);color:var(--mut)}
+.docCard code{background:var(--tag-bg);padding:1px 5px;border-radius:4px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+.docCard pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px;overflow:auto;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.45}
+.docCard table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13px;display:block;overflow-x:auto}
+.docCard th,.docCard td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.docCard th{background:var(--bg);font-weight:600}
+.docCard a{color:var(--acc)}
 </style>
 </head>
 <body>
 <header>
   <div class="left">
     <h1>Jobs Hub</h1>
-    <div class="runbar" id="runbar"></div>
+    <nav class="seg" id="nav"></nav>
   </div>
-  <div class="right" id="quick">
-    <span id="gen" style="font-size:12px;color:var(--mut)"></span>
-    <button id="themeBtn" type="button">Theme</button>
+  <div class="right">
+    <select class="ctl" id="docSel" title="Open document in this tab"></select>
+    <a class="ctl" id="popOut" href="#" target="_blank" rel="noopener" title="Open current view in a new tab">&#8599;</a>
+    <span id="gen" style="font-size:11.5px;color:var(--mut)"></span>
+    <button class="ctl" id="themeBtn" type="button"></button>
   </div>
 </header>
 
-<section id="shortlistPane">
-  <iframe id="frame" title="Triage Shortlist"></iframe>
-</section>
+<div class="subbar" id="subbar" hidden></div>
+
+<main>
+  <iframe id="frame" title="Workspace View"></iframe>
+  <div id="docPane" hidden><div class="docCard" id="docCard"></div></div>
+</main>
 
 <script>
 const DATA = __DATA__;
 
-const root = document.documentElement;
-const savedTheme = localStorage.getItem("jobs_hub_theme");
-if (savedTheme) root.setAttribute("data-theme", savedTheme);
-document.getElementById("themeBtn").onclick = () => {
-  const cur = root.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  const next = cur === "dark" ? "light" : "dark";
-  root.setAttribute("data-theme", next);
-  localStorage.setItem("jobs_hub_theme", next);
+// Theme
+const root = document.documentElement, themeBtn = document.getElementById("themeBtn");
+let savedTheme = null;
+try { savedTheme = localStorage.getItem("jobs_hub_theme"); } catch(e) {}
+function applyTheme() {
+  const cur = savedTheme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  root.setAttribute("data-theme", cur);
+  themeBtn.textContent = cur === "dark" ? "\u2600 Light" : "\u263E Dark";
+}
+themeBtn.onclick = () => {
+  const cur = root.getAttribute("data-theme") || "light";
+  savedTheme = cur === "dark" ? "light" : "dark";
+  try { localStorage.setItem("jobs_hub_theme", savedTheme); } catch(e) {}
+  applyTheme();
 };
-document.getElementById("gen").textContent = "Updated " + DATA.generated_at;
+applyTheme();
+document.getElementById("gen").textContent = DATA.generated_at;
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 }
 
-const qEl = document.getElementById("quick");
-DATA.quick.forEach(q => {
-  const a = document.createElement("a");
-  a.className = "btn";
-  a.href = encodeURI(q.rel);
-  a.target = "_blank";
-  a.textContent = q.label;
-  qEl.insertBefore(a, document.getElementById("gen"));
-});
-
-let activeRun = DATA.triage_runs[0] || null;
-function renderRunbar() {
-  const bar = document.getElementById("runbar");
-  const frame = document.getElementById("frame");
-  if (!DATA.triage_runs.length) {
-    bar.innerHTML = '<span class="meta">No triage runs found yet.</span>';
-    frame.hidden = true;
-    return;
-  }
-  const opts = DATA.triage_runs.map((r, i) =>
-    `<option value="${i}" ${r === activeRun ? "selected" : ""}>${esc(r.name)}</option>`
-  ).join("");
-  const c = activeRun.counts;
-  const summary = `${c.Apply} Apply · ${c.Maybe} Maybe · ${c.Skip} Skip` + (c.seen_skip ? ` · ${c.seen_skip} seen-skip` : "");
-  bar.innerHTML = `
-    <select id="runSel">${opts}</select>
-    <span class="meta">${esc(summary)}</span>
-    ${activeRun.report ? `<a class="btn" href="${encodeURI(activeRun.report)}" target="_blank">Report (.md)</a>` : ""}
-    <a class="btn" href="${encodeURI(activeRun.shortlist)}" target="_blank">Standalone</a>
-  `;
-  document.getElementById("runSel").onchange = e => {
-    activeRun = DATA.triage_runs[Number(e.target.value)];
-    renderRunbar();
-  };
-  frame.src = encodeURI(activeRun.shortlist);
+function inlineMd(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  return out;
 }
 
-renderRunbar();
+function renderMd(md) {
+  const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+  let html = "", inUl = false, inCode = false, inTbl = false, tblHead = false;
+  const closeUl = () => { if (inUl) { html += "</ul>"; inUl = false; } };
+  const closeTbl = () => { if (inTbl) { html += "</tbody></table>"; inTbl = false; tblHead = false; } };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("```")) {
+      closeUl(); closeTbl();
+      if (!inCode) { html += "<pre><code>"; inCode = true; }
+      else { html += "</code></pre>"; inCode = false; }
+      continue;
+    }
+    if (inCode) { html += esc(line) + "\n"; continue; }
+    if (!line.trim()) { closeUl(); closeTbl(); continue; }
+    if (line.trim().startsWith("|") && line.includes("|", 1)) {
+      closeUl();
+      const cells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+      if (cells.every(c => /^:?-{2,}:?$/.test(c))) { tblHead = true; continue; }
+      if (!inTbl) {
+        html += "<table><thead><tr>" + cells.map(c => `<th>${inlineMd(c)}</th>`).join("") + "</tr></thead><tbody>";
+        inTbl = true;
+      } else {
+        html += "<tr>" + cells.map(c => `<td>${inlineMd(c)}</td>`).join("") + "</tr>";
+      }
+      continue;
+    }
+    closeTbl();
+    const hm = line.match(/^(#{1,3})\s+(.*)$/);
+    if (hm) { closeUl(); html += `<h${hm[1].length}>${inlineMd(hm[2])}</h${hm[1].length}>`; continue; }
+    if (line.startsWith("> ")) { closeUl(); html += `<blockquote>${inlineMd(line.slice(2))}</blockquote>`; continue; }
+    const lm = line.match(/^\s*[-*]\s+(.*)$/);
+    if (lm) {
+      if (!inUl) { html += "<ul>"; inUl = true; }
+      html += `<li>${inlineMd(lm[1])}</li>`;
+      continue;
+    }
+    closeUl();
+    html += `<p>${inlineMd(line)}</p>`;
+  }
+  closeUl(); closeTbl();
+  if (inCode) html += "</code></pre>";
+  return html;
+}
+
+// State
+let state = { view: "shortlist", runIdx: 0, docId: "" };
+try {
+  const saved = JSON.parse(localStorage.getItem("jobs_hub_state") || "null");
+  if (saved && typeof saved === "object") state = { ...state, ...saved };
+} catch(e) {}
+if (state.runIdx >= DATA.triage_runs.length) state.runIdx = 0;
+
+function saveState() {
+  try { localStorage.setItem("jobs_hub_state", JSON.stringify(state)); } catch(e) {}
+}
+
+const nav = document.getElementById("nav");
+const subbar = document.getElementById("subbar");
+const frame = document.getElementById("frame");
+const docPane = document.getElementById("docPane");
+const docCard = document.getElementById("docCard");
+const docSel = document.getElementById("docSel");
+const popOut = document.getElementById("popOut");
+
+// Populate docs dropdown
+docSel.innerHTML = '<option value="">Documents...</option>' +
+  DATA.docs.map(d => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join("");
+docSel.onchange = () => {
+  if (!docSel.value) return;
+  state.view = "doc";
+  state.docId = docSel.value;
+  render();
+};
+
+function renderNav() {
+  const items = [
+    { id: "shortlist", label: "Shortlist" },
+    ...(DATA.triage_runs[state.runIdx]?.report_md ? [{ id: "report", label: "Report" }] : []),
+    ...(DATA.applications ? [{ id: "apps", label: "Applications", count: DATA.applications.active }] : [])
+  ];
+  nav.innerHTML = items.map(it =>
+    `<button type="button" class="${state.view === it.id ? "active" : ""}" data-v="${it.id}">${esc(it.label)}${it.count != null ? `<span class="cnt">${it.count}</span>` : ""}</button>`
+  ).join("");
+  nav.querySelectorAll("button").forEach(b => {
+    b.onclick = () => { state.view = b.dataset.v; render(); };
+  });
+}
+
+function renderSubbar() {
+  if (state.view !== "shortlist" && state.view !== "report") {
+    subbar.hidden = true;
+    return;
+  }
+  if (!DATA.triage_runs.length) {
+    subbar.hidden = false;
+    subbar.innerHTML = "<span>No triage runs found yet.</span>";
+    return;
+  }
+  subbar.hidden = false;
+  const run = DATA.triage_runs[state.runIdx];
+  const c = run.counts;
+  const runPills = DATA.triage_runs.map((r, i) =>
+    `<button type="button" class="ctl" style="${i === state.runIdx ? "border-color:var(--acc);color:var(--acc);font-weight:600" : ""}" data-r="${i}">${esc(r.name)}</button>`
+  ).join("");
+  const countsHtml = [
+    c.Apply ? `<span class="pill apply">${c.Apply} Apply</span>` : "",
+    c["Apply-Pending"] ? `<span class="pill apply" style="border-style:dashed">${c["Apply-Pending"]} Apply-Pending</span>` : "",
+    c.Maybe ? `<span class="pill maybe">${c.Maybe} Maybe</span>` : "",
+    `<span class="pill">${c.Skip} Skip</span>`,
+    c.seen_skip ? `<span class="pill">${c.seen_skip} seen-skip</span>` : ""
+  ].filter(Boolean).join("");
+  subbar.innerHTML = `<span style="color:var(--mut)">Run:</span>${runPills}<div class="pills" style="margin-left:auto">${countsHtml}</div>`;
+  subbar.querySelectorAll("button[data-r]").forEach(b => {
+    b.onclick = () => { state.runIdx = Number(b.dataset.r); render(); };
+  });
+}
+
+function render() {
+  saveState();
+  renderNav();
+  renderSubbar();
+  docSel.value = state.view === "doc" ? state.docId : "";
+
+  if (state.view === "shortlist") {
+    const run = DATA.triage_runs[state.runIdx];
+    docPane.hidden = true;
+    frame.hidden = !run;
+    if (run) {
+      const target = encodeURI(run.shortlist);
+      if (!frame.getAttribute("src") || frame.getAttribute("src") !== target) frame.src = target;
+      popOut.href = target; popOut.hidden = false;
+    } else popOut.hidden = true;
+  } else if (state.view === "apps" && DATA.applications) {
+    docPane.hidden = true;
+    frame.hidden = false;
+    const target = encodeURI(DATA.applications.html);
+    if (frame.getAttribute("src") !== target) frame.src = target;
+    popOut.href = target; popOut.hidden = false;
+  } else if (state.view === "report") {
+    const run = DATA.triage_runs[state.runIdx];
+    frame.hidden = true;
+    docPane.hidden = false;
+    docCard.innerHTML = run && run.report_md ? renderMd(run.report_md) : "<p>No report available.</p>";
+    popOut.href = run && run.report_rel ? encodeURI(run.report_rel) : "#";
+    popOut.hidden = !(run && run.report_rel);
+  } else if (state.view === "doc") {
+    const doc = DATA.docs.find(d => d.id === state.docId) || DATA.docs[0];
+    if (!doc) { state.view = "shortlist"; return render(); }
+    popOut.href = encodeURI(doc.rel); popOut.hidden = false;
+    if (doc.kind === "pdf") {
+      docPane.hidden = true;
+      frame.hidden = false;
+      const target = encodeURI(doc.rel);
+      if (frame.getAttribute("src") !== target) frame.src = target;
+    } else if (doc.kind === "code") {
+      frame.hidden = true;
+      docPane.hidden = false;
+      docCard.innerHTML = `<h1>${esc(doc.label)}</h1><pre><code>${esc(doc.text || "")}</code></pre>`;
+    } else {
+      frame.hidden = true;
+      docPane.hidden = false;
+      docCard.innerHTML = renderMd(doc.text || "");
+    }
+  }
+}
+
+render();
 </script>
 </body>
 </html>
@@ -235,7 +449,7 @@ def main() -> int:
     data = gather_workspace(root, cfg_path if cfg_path.is_file() else None)
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     out.write_text(HTML_TEMPLATE.replace("__DATA__", payload), encoding="utf-8")
-    print(f"wrote {out} ({len(data['triage_runs'])} triage runs)")
+    print(f"wrote {out} ({len(data['triage_runs'])} triage runs, {len(data['docs'])} docs)")
     return 0
 
 
