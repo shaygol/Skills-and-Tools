@@ -46,12 +46,17 @@ def read_text_safe(path: Path, limit: int = 120000) -> str:
         return ""
 
 
+def _run_sort_key(p: Path) -> tuple[str, str]:
+    m = re.search(r"(\d{4}-\d{2}-\d{2})$", p.name)
+    return (m.group(1) if m else "", p.name)
+
+
 def gather_triage_runs(root: Path) -> list[dict]:
     triage_dir = root / "Triage"
     if not triage_dir.exists():
         return []
     runs = []
-    for sub in sorted(triage_dir.iterdir(), key=lambda p: p.name, reverse=True):
+    for sub in sorted(triage_dir.iterdir(), key=_run_sort_key, reverse=True):
         if not sub.is_dir():
             continue
         shortlist = sub / "shortlist.html"
