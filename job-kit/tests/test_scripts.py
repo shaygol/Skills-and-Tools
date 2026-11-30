@@ -328,7 +328,8 @@ class CrawlTest(Tmp):
             saved = {r["id"]: r for r in postings_io.load(self.tmp)}
             self.assertEqual(sorted(saved), ["2000000001", "2000000003"])
             self.assertFalse([f for f in os.listdir(self.tmp) if f.endswith(".md")], "one postings.jsonl, no per-job files")
-            state = json.load(open(os.path.join(self.tmp, "crawl-state.json")))
+            with open(os.path.join(self.tmp, "crawl-state.json"), encoding="utf-8") as cf:
+                state = json.load(cf)
             self.assertEqual((state["saved"], state["closed"]), (2, 1))
             search = [q for m, p, q, ua in s.requests if p.endswith("/search")][0]
             self.assertEqual((search["f_TPR"], search["f_WT"], search["keywords"]), ("r604800", "3", "Engineer"))
@@ -673,6 +674,88 @@ class PostingsIOTest(Tmp):
         rep = il.build_report(zp, CONFIG, MASTER, do_detect=False)
         self.assertIn("Followed companies:** 2", rep)
         self.assertIn("Rust", rep)
+
+    def test_build_index_combined_and_sort(self):
+        from pathlib import Path
+        bi = h.load("build_index")
+        self.assertGreater(bi._run_sort_key(Path("A - 2026-02-01")), bi._run_sort_key(Path("Z - 2026-01-01")))
+        jobs_dir = os.path.join(self.tmp, "jobs_hub")
+        for run, jid, company, title in [
+            ("Saved - 2026-01-01", "111", "Acme", "C++ Engineer"),
+            ("Careers - 2026-01-02", "gh-111", "Acme", "C++ Engineer"),
+            ("Careers - 2026-01-02", "gh-222", "Beta", "Network Engineer"),
+        ]:
+            rdir = os.path.join(jobs_dir, "Triage", run)
+            os.makedirs(os.path.join(rdir, "postings"), exist_ok=True)
+            postings_io.add(os.path.join(rdir, "postings"), {"id": jid, "title": title, "company": company,
+                                                              "location": "Tel Aviv", "mode": "Hybrid",
+                                                              "link": f"https://example.com/{jid}", "body": f"Body for {jid}"})
+            with open(os.path.join(rdir, "prefilter.json"), "w", encoding="utf-8") as f:
+                json.dump({"read": 1, "rows": [{"id": jid, "title": title, "company": company, "location": "Tel Aviv",
+                                                "mode": "Hybrid", "link": f"https://example.com/{jid}", "years": "5+",
+                                                "level": "ok", "matched": 3, "required": 4, "commute": "train",
+                                                "status": "review", "reasons": [], "hints": []}]}, f)
+            with open(os.path.join(rdir, "verdicts.json"), "w", encoding="utf-8") as f:
+                json.dump({jid: {"verdict": "Maybe", "reason": f"reason {jid}"}}, f)
+            with open(os.path.join(rdir, "shortlist.html"), "w", encoding="utf-8") as f:
+                f.write("<html></html>")
+        code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
+        self.assertEqual(code, 0, err)
+        self.assertTrue(os.path.isfile(os.path.join(jobs_dir, "index.html")))
+        sl = h.read(os.path.join(jobs_dir, "Triage", "_all", "shortlist.html"))
+        _, data = h.page_data(sl)
+        self.assertEqual(len(data["rows"]), 2, "cross-source duplicate should be merged")
+
+    def test_weighted_score_and_apply_pending(self):
+        brp = h.load("build_results_page")
+        s_apply = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Apply")
+        s_pend = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "train", "location_check": "train city, work mode unknown"}, {}, "Apply-Pending")
+        s_skip = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Skip")
+        self.assertEqual(s_apply, 10.0)
+        self.assertGreater(s_pend, 8.0)
+        self.assertLessEqual(s_skip, 4.9)
+
+    def test_office_distance_policies_and_cache(self):
+        od = h.load("office_distance")
+        jobs_dir = os.path.join(self.tmp, "jobs_od")
+        run_dir = os.path.join(jobs_dir, "Triage", "Run - 2026-01-01")
+        os.makedirs(run_dir, exist_ok=True)
+        with open(os.path.join(jobs_dir, "company_policies.json"), "w", encoding="utf-8") as f:
+            json.dump({"Acme": {"cities": {"Tel Aviv": {"address": "Leonardo Da Vinci 2, Tel Aviv"}}}}, f)
+        pf = os.path.join(run_dir, "prefilter.json")
+        vp = os.path.join(run_dir, "verdicts.json")
+        with open(pf, "w", encoding="utf-8") as f:
+            json.dump({"rows": [
+                {"id": "1", "company": "Acme", "location": "Tel Aviv, Israel", "commute": "train"},
+                {"id": "2", "company": "Acme", "location": "Tel Aviv, Israel", "commute": "train"},
+            ]}, f)
+        with open(vp, "w", encoding="utf-8") as f:
+            json.dump({"1": {"verdict": "Apply-Pending"}, "2": {"verdict": "Maybe"}}, f)
+        calls = []
+        orig_locate = od.locate
+        od.locate = lambda a, comp, city, addr=None: (calls.append((comp, city, addr)), {"station": "Tel Aviv-HaShalom", "walk_m": 500, "walk_min": 7, "status": "ok"})[1]
+        try:
+            code, _, err = h.run_main(od, ["--prefilter", pf, "--verdicts", vp])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(calls), 1, "same company/city/address should be cached per run")
+            self.assertEqual(calls[0][2], "Leonardo Da Vinci 2, Tel Aviv")
+        finally:
+            od.locate = orig_locate
+
+    def test_render_and_check_pdf_mock(self):
+        rc = h.load("render_and_check")
+        pdf = os.path.join(self.tmp, "dummy.pdf")
+        with open(pdf, "wb") as f:
+            f.write(b"%PDF-1.4\n/Type /Page\n/Type /Page\n")
+        orig_run = rc.run_tool
+        rc.run_tool = lambda cmd: (0, "Pages: 2\nPage size: 612 x 792 pts", "") if cmd[0] == "pdfinfo" else (0, "Engineer with [N] years", "") if cmd[0] == "pdftotext" else (None, "", "")
+        try:
+            issues, info = rc.check_pdf(pdf, page_limit=1, banned_phrases=rc.DEFAULT_BANNED)
+            self.assertEqual(info["pages"], 2)
+            self.assertTrue(any("exceeds limit 1" in i for i in issues))
+            self.assertTrue(any("[N]" in i for i in issues))
+        finally:
+            rc.run_tool = orig_run
 
 
 if __name__ == "__main__":

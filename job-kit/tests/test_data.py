@@ -9,8 +9,8 @@ import helpers as h
 
 RAIL = os.path.join(h.DATA, "israel-rail.md")
 ISRAEL = (29.4, 33.4, 34.2, 35.95)  # lat min, lat max, lon min, lon max
-STATUSES = {"review", "skip-hint", "unread", "in-progress"}
-VERDICTS = {"Apply", "Maybe", "Skip"}
+STATUSES = {"review", "skip-hint", "unread", "in-progress", "seen-skip"}
+VERDICTS = {"Apply", "Apply-Pending", "Maybe", "Skip"}
 ROW_FIELDS = {"id", "title", "company", "location", "mode", "link", "status", "level",
               "required", "matched", "gaps", "reasons", "hints", "file"}
 NEWER_FIELDS = {"commute", "location_check", "source"}  # missing only in results made by an older version

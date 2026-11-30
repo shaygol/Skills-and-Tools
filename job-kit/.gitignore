@@ -2,6 +2,8 @@
 # or in a private/ folder here (ignored).
 private/
 job-kit.config.md
+company_policies.json
+index.html
 Triage/
 postings/
 postings.jsonl

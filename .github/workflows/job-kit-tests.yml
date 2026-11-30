@@ -1,0 +1,23 @@
+name: job-kit tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "job-kit/**"
+      - ".github/workflows/job-kit-tests.yml"
+  pull_request:
+    paths:
+      - "job-kit/**"
+      - ".github/workflows/job-kit-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run job-kit tests (no personal data)
+        run: python job-kit/tests/run_tests.py --no-personal -v
