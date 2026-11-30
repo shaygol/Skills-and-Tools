@@ -21,6 +21,7 @@ import argparse, json, os, re, sys, urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
+from _common import refuse_inside_skill
 
 PAGE = r"""<!doctype html><html lang="en"><meta charset="utf-8"><title>__TITLE__</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -214,13 +215,6 @@ if(DATA.apps){const ab=document.getElementById("apbar");
  else show(hasA&&!hasS?"a":"s")})();
 </script></html>
 """
-
-
-def refuse_inside_skill(path):
-    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    p = os.path.realpath(path)
-    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
-        sys.exit(f"refusing to write inside the skill folder ({p})")
 
 
 def load_apps(path, jobs, out):

@@ -2,9 +2,13 @@
 # or in a private/ folder here (ignored).
 private/
 job-kit.config.md
+companies.json
+company_policies.json
+index.html
 Triage/
 postings/
 postings.jsonl
+!tests/fixtures/sample-postings.jsonl
 crawl-state*.json
 prefilter.json
 prefilter.md

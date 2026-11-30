@@ -11,7 +11,16 @@ jobs_folder:
 master: master.md
 private_marker: "Private Working Notes"
 market: israel
+page_limit: 1
 years_experience: 7
+banned_phrases:
+  - "from design to production"
+domains:
+  systems-cpp:
+    headline: "Senior C++ Engineer | Systems | Linux"
+    lead_with: "DPDK packet path"
+    gaps: "Kubernetes not used"
+    cut_first: "older tools"
 nearby_cities: [Kiryat Motzkin]
 max_office_days: 3
 train_cities: [Tel Aviv]

@@ -33,7 +33,7 @@ Triage also reads these optional fields: `max_commute` (for example "60 min" or 
 
 - **Master resume** (config `master`): the source of truth for every claim. If it has a private-notes section (config `private_marker`), content below the marker is private: never copy customer or program names, ticket IDs, internal repository names or personal records from it into any output, and use it only for fact-checking.
 - **Resume template** (config `template`, default `templates/resume-template.html` from this skill): layout and CSS. Never change the CSS or graphics to fit; replace only the content.
-- **Domain profiles** (config `profiles`, default `profiles/` from this skill): see section 2.
+- **Domain hints** (config `domains:`): optional compact per-domain tailoring hints (see section 2).
 - **Company folder:** `<jobs folder>/<Company>/`. Save the posting there as `<Company> - Job Posting.md`.
 
 ### Inputs
@@ -51,29 +51,11 @@ A job posting (URL, text or file): optional for Review, preferred for Build, req
 7. **Language:** talk to the user in the language they write in. Documents in the posting's language unless asked otherwise. A version in another language is written fresh from the master facts, not translated line by line.
 8. **Verify before saying it's done** (section 6). Never report a file as ready without having looked at the rendered final copy.
 
-## 2. Domain profiles
+## 2. Domain hints (`domains:` in config)
 
-A profile adapts all three options to a field: what to lead with, which keywords matter, who the domain reviewer is, what they probe, and where the user's honest gaps are.
+Instead of separate profile files, the config's optional `domains:` block holds compact per-field tailoring hints (`headline`, `lead_with`, `gaps`, `cut_first`) for Build, Review, and Recruit.
 
-**Pick the profile** from the posting. If two fit, use the closer and note the other. If none fits, write one from the posting and the master, save it to the profiles folder, and tell the user. Update a profile when a posting teaches something new about the field.
-
-**Format** (`profiles/<domain>.md`):
-
-```
-# <Domain>
-Typical titles: ...
-Headline: <target title> | <core area> | <2-3 keywords>
-Lead with (master items, in order): ...
-Core keywords: ...
-Secondary keywords: ...
-Metrics that matter here: ...
-Domain reviewer persona: <one paragraph>
-Probe questions they ask: ...
-Known gaps and honest handling: ...
-Cut first when space is short: ...
-```
-
-The profiles shipped with this skill are generic starting points. Copy them into the user's profiles folder and fill "Lead with" and "Known gaps" from the master.
+**Pick the matching domain** from the posting (or derive hints directly from the posting + master if none matches). During Review, derive the Domain Engineer persona and probe questions directly from the posting's stack and the matched domain.
 
 ## 3. Option: Build
 
@@ -166,7 +148,7 @@ Decide which listings deserve an application before spending an hour on a resume
 Sources, in the order the user gave them:
 
 - **A LinkedIn job-search URL:** run `python <skill folder>/scripts/crawl_postings.py --url "<the URL>" --out "<postings folder>"`. It reads the filters from the URL (keywords, location, `geoId`, `f_TPR`, work type, distance), pages through logged-out public job pages until the results end, fetches each posting's full description, skips closed listings, saves each posting as it reads it (format below), and can be rerun to resume. It never signs in and sends no cookies. Automated access is against LinkedIn's terms, so say so once to the user when first using it, keep the default pacing (3 s plus jitter), and if it reports that it stopped (bot check, rate limit, sign-in wall), do not retry in a loop: run the next stages on what was saved and tell the user where it stopped. It cannot see "Easy Apply", work mode or salary unless the URL filtered on work type; those stay "unknown".
-- **Search parameters, or no link at all:** the same script builds the search itself. Parameters the user gives in the request (keywords, location, how recent, work type, distance) go in as flags: `--keywords "<...>" --location "<...>" --jobage <days> --worktype onsite|remote|hybrid --distance <miles>`; it needs a location or a `--geoid`. With no link and no parameters ("run my searches", "find me jobs"), run the config's saved searches: `--config "<jobs folder>/job-kit.config.md" --search all` (or `--search <name>[,<name>]`; `--list-searches` prints them). Several searches write to one postings folder and duplicates are skipped; if the site pushes back the rest are not run, and it says which. Use the search name (or the keywords) as the search label. If the config has no `searches` block and the user gave no parameters, ask once for keywords, location and how recent, offer to save them, and on yes add them to the config as below. When the user gives new parameters, offer once at the end to save them as a named search. Fill missing keywords from `target_titles` and a missing location from `city`/`market` only when the user asked to "just search", and say what you used.
+- **Search parameters, or no link at all:** the same script builds the search itself. Parameters the user gives in the request (keywords, location, how recent, work type, distance) go in as flags: `--keywords "<...>" --location "<...>" --jobage <days> --worktype onsite|remote|hybrid --distance <miles>`; it needs a location or a `--geoid`. With no link and no parameters ("run my searches", "find me jobs"), run the config's saved searches: `--config "<jobs folder>/job-kit.config.md" --search all` (or `--search <name>[,<name>]`; `--list-searches` prints them; `--from-targets` builds one search per `target_titles` entry). Add `--catalog-only` to keep only companies in `data/israel-companies.json`, or `--no-api-only` to keep only catalog companies without a public ATS API (pairing cleanly with `fetch_careers.py --from-catalog` without duplicate detail requests). Several searches write to one postings folder and duplicates are skipped; if the site pushes back the rest are not run, and it says which. Use the search name (or the keywords) as the search label. If the config has no `searches` block and the user gave no parameters, ask once for keywords, location and how recent, offer to save them, and on yes add them to the config as below. When the user gives new parameters, offer once at the end to save them as a named search. Fill missing keywords from `target_titles` and a missing location from `city`/`market` only when the user asked to "just search", and say what you used.
 
   ```
   searches:

@@ -16,6 +16,9 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import parse_config, refuse_inside_skill
+
 DEFAULT_BANNED = [
     "passionate",
     "results-driven",
@@ -44,31 +47,13 @@ BROWSER_CANDIDATES = [
 ]
 
 
-def refuse_inside_skill(path):
-    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    p = os.path.realpath(path)
-    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
-        sys.exit(f"refusing to write inside the skill folder ({p}); use your jobs folder or a 'private/' folder")
-
-
 def parse_banned_from_config(config_path):
     if not config_path or not os.path.isfile(config_path):
         return [], None
-    text = open(config_path, encoding="utf-8", errors="replace").read()
-    banned, page_limit, in_banned = [], None, False
-    for raw in text.splitlines():
-        line = raw.split("  #")[0].rstrip()
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        m = re.match(r"^([A-Za-z_]+):\s*(.*)$", line)
-        if m and not line.startswith(" "):
-            key, val = m.group(1), m.group(2).strip().strip("\"'")
-            in_banned = key == "banned_phrases"
-            if key == "page_limit" and val.isdigit():
-                page_limit = int(val)
-        elif in_banned and line.lstrip().startswith("- "):
-            banned.append(line.lstrip()[2:].strip().strip("\"'"))
-    return banned, page_limit
+    cfg = parse_config(open(config_path, encoding="utf-8", errors="replace").read())
+    banned = [str(x) for x in (cfg.get("banned_phrases") or [])]
+    lim = cfg.get("page_limit")
+    return banned, (int(lim) if str(lim).isdigit() else None)
 
 
 def find_browser(explicit=None):

@@ -17,6 +17,9 @@ an identifying User-Agent, results cached. Nothing about the user is sent, only 
 """
 import argparse, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import load_policies, policy_address_for
+
 UA = "job-kit-triage/1.0 (personal job search; office-to-station distance)"
 NOMINATIM = "https://nominatim.openstreetmap.org"
 OVERPASS = "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter"
@@ -122,34 +125,6 @@ def locate(a, company, city, address=None):
         return {"query": q, "status": f"map lookup failed: {e}"}
 
 
-def _place(s):
-    return re.sub(r"[^a-z\u0590-\u05ff]+", "", (s or "").lower())
-
-
-def load_policies(path):
-    if not path or not os.path.isfile(path):
-        return {}
-    try:
-        data = json.load(open(path, encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return {k.lower(): v for k, v in data.items() if isinstance(v, dict)}
-
-
-def policy_address_for(policies, company, city):
-    entry = policies.get((company or "").lower())
-    if not entry:
-        return None
-    cities = entry.get("cities") or {}
-    cn = _place(city)
-    for cname, cinfo in cities.items():
-        if isinstance(cinfo, dict) and cinfo.get("address"):
-            pn = _place(cname)
-            if pn == cn or (cn and (cn.startswith(pn) or pn.startswith(cn))):
-                return cinfo["address"]
-    return entry.get("address")
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--company")
@@ -172,7 +147,7 @@ def main():
     rows = json.load(open(a.prefilter, encoding="utf-8"))["rows"]
     ver = json.load(open(a.verdicts, encoding="utf-8"))
     addr = json.load(open(a.addresses, encoding="utf-8")) if a.addresses and os.path.exists(a.addresses) else {}
-    pol_path = a.policies or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(a.prefilter)))), "company_policies.json")
+    pol_path = a.policies or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(a.prefilter))))
     policies = load_policies(pol_path)
     tiers = {t.strip() for t in a.tiers.split(",")}
     done, cache = 0, {}

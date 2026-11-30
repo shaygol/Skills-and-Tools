@@ -9,8 +9,8 @@ import helpers as h
 
 RAIL = os.path.join(h.DATA, "israel-rail.md")
 ISRAEL = (29.4, 33.4, 34.2, 35.95)  # lat min, lat max, lon min, lon max
-STATUSES = {"review", "skip-hint", "unread", "in-progress"}
-VERDICTS = {"Apply", "Maybe", "Skip"}
+STATUSES = {"review", "skip-hint", "unread", "in-progress", "seen-skip"}
+VERDICTS = {"Apply", "Apply-Pending", "Maybe", "Skip"}
 ROW_FIELDS = {"id", "title", "company", "location", "mode", "link", "status", "level",
               "required", "matched", "gaps", "reasons", "hints", "file"}
 NEWER_FIELDS = {"commute", "location_check", "source"}  # missing only in results made by an older version
@@ -107,6 +107,25 @@ class RailDataTest(unittest.TestCase):
         mine = [(s.split("@")[0].strip(), coords(s)) for sts in self.stations.values() for s in sts if coords(s)]
         self.assertEqual(sorted((s["name"], (s["lat"], s["lon"])) for s in ods), sorted(mine))
         self.assertEqual(h.load("rail_reach").load(RAIL), self.lines)
+
+
+class CompanyDataTest(unittest.TestCase):
+    def test_israel_companies_json_valid(self):
+        p = os.path.join(h.DATA, "israel-companies.json")
+        self.assertTrue(os.path.isfile(p))
+        with open(p, encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertIsInstance(data, dict)
+        fc = h.load("fetch_careers")
+        entries = {k: v for k, v in data.items() if not k.startswith("_")}
+        self.assertGreaterEqual(len(entries), 10)
+        for name, info in entries.items():
+            with self.subTest(company=name):
+                self.assertIsInstance(info, dict)
+                self.assertTrue(info.get("cities") or info.get("default_mode") or info.get("ats"), "empty company entry")
+                if isinstance(info.get("ats"), dict):
+                    self.assertIn((info["ats"].get("ats") or "").lower(), fc.PREFIX)
+                    self.assertTrue(info["ats"].get("id"))
 
 
 def keys_read_by_scripts():
@@ -242,7 +261,7 @@ class DocsTest(unittest.TestCase):
 
     def test_every_script_is_in_the_readme(self):
         readme = h.read(os.path.join(h.SKILL, "README.md"))
-        missing = [f for f in os.listdir(h.SCRIPTS) if f.endswith(".py") and f"scripts/{f}" not in readme]
+        missing = [f for f in os.listdir(h.SCRIPTS) if f.endswith(".py") and not f.startswith("_") and f"scripts/{f}" not in readme]
         self.assertEqual(missing, [], "add these scripts to the README table")
 
     def test_skill_md_frontmatter(self):

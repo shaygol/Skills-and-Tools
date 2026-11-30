@@ -45,6 +45,10 @@ def parse_date(s):
         sys.exit(f"bad date '{s}': use YYYY-MM-DD")
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import maybe_rebuild_index, refuse_inside_skill
+
+
 def read_config(path):
     cfg = {}
     if path and os.path.isfile(path):
@@ -53,14 +57,6 @@ def read_config(path):
             if m:
                 cfg[m.group(1)] = m.group(2).strip("\"'")
     return cfg
-
-
-def refuse_inside_skill(path):
-    """Personal data must live in the user's jobs folder, never in this (public) skill folder."""
-    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    p = os.path.realpath(path)
-    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
-        sys.exit(f"refusing to write inside the skill folder ({p}); use your jobs folder or a 'private/' folder")
 
 
 class Store:
@@ -179,6 +175,32 @@ def apply_common(store, app, a, when):
         app["events"].append({"date": when, "type": "file", "note": "cover letter: " + app["cover_letter"]["sent_copy"]})
 
 
+def find_triage_match(jobs_folder, company, role):
+    """Best-effort lookup in Triage/*/prefilter.json (newest first) when --triage was not given."""
+    tdir = os.path.join(jobs_folder, "Triage")
+    if not os.path.isdir(tdir) or not company or not role:
+        return None, None, None
+    c_low, r_low = company.lower().strip(), role.lower().strip()
+    for name in sorted(os.listdir(tdir), reverse=True):
+        if name.startswith("_"):
+            continue
+        sub = os.path.join(tdir, name)
+        pf = os.path.join(sub, "prefilter.json")
+        if not os.path.isfile(pf):
+            continue
+        try:
+            rows = json.load(open(pf, encoding="utf-8")).get("rows", [])
+        except (OSError, ValueError):
+            continue
+        for r in rows:
+            rc, rt = (r.get("company") or "").lower(), (r.get("title") or "").lower()
+            if (c_low in rc or rc in c_low) and (r_low == rt or (len(r_low) >= 6 and r_low in rt)):
+                vp = os.path.join(sub, "verdicts.json")
+                v = json.load(open(vp, encoding="utf-8")).get(r["id"], {}) if os.path.isfile(vp) else {}
+                return sub, r, v
+    return None, None, None
+
+
 def cmd_add(store, a):
     when = (parse_date(a.date) or dt.date.today()).isoformat()
     tri = {}
@@ -191,6 +213,13 @@ def cmd_add(store, a):
         a.link = a.link or r.get("link")
         tri = {"folder": store.rel(a.triage), "verdict": v.get("verdict", ""), "reason": v.get("reason", ""),
                "page": store.rel(os.path.join(a.triage, "shortlist.html"))}
+    elif a.company and a.role and not a.job_id:
+        tfolder, r, v = find_triage_match(store.jobs, a.company, a.role)
+        if r:
+            a.job_id = r["id"]
+            a.link = a.link or r.get("link")
+            tri = {"folder": store.rel(tfolder), "verdict": v.get("verdict", ""), "reason": v.get("reason", ""),
+                   "page": store.rel(os.path.join(tfolder, "shortlist.html"))}
     if not a.company or not a.role:
         sys.exit("add needs --company and --role (or --triage and --job-id)")
     if a.job_id and any(x.get("job_id") == a.job_id for x in store.apps):
@@ -303,6 +332,7 @@ def cmd_page(store, a):
     sys.argv = ["build_results_page", "--applications", store.path, "--jobs-folder", store.jobs,
                 "--out", out, "--title", "Applications"]
     build_results_page.main()
+    maybe_rebuild_index(store.jobs)
 
 
 def main():

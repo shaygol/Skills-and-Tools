@@ -6,7 +6,7 @@ import helpers as h
 postings_io = h.load("postings_io")
 
 FIX = h.FIXTURES
-POSTINGS = os.path.join(FIX, "sample-postings")
+POSTINGS = os.path.join(FIX, "sample-postings.jsonl")
 CONFIG = os.path.join(FIX, "config.md")
 MASTER = os.path.join(FIX, "master.md")
 
@@ -328,7 +328,8 @@ class CrawlTest(Tmp):
             saved = {r["id"]: r for r in postings_io.load(self.tmp)}
             self.assertEqual(sorted(saved), ["2000000001", "2000000003"])
             self.assertFalse([f for f in os.listdir(self.tmp) if f.endswith(".md")], "one postings.jsonl, no per-job files")
-            state = json.load(open(os.path.join(self.tmp, "crawl-state.json")))
+            with open(os.path.join(self.tmp, "crawl-state.json"), encoding="utf-8") as cf:
+                state = json.load(cf)
             self.assertEqual((state["saved"], state["closed"]), (2, 1))
             search = [q for m, p, q, ua in s.requests if p.endswith("/search")][0]
             self.assertEqual((search["f_TPR"], search["f_WT"], search["keywords"]), ("r604800", "3", "Engineer"))
@@ -376,6 +377,29 @@ class CrawlTest(Tmp):
         a = types.SimpleNamespace(url="https://www.linkedin.com/jobs/search/?keywords=C%2B%2B&geoId=101620260&f_TPR=r86400&distance=25.0",
                                   keywords=None, location=None, geoid=None, jobage=None, worktype=None, distance=None)
         self.assertEqual(cp.filters(a), {"keywords": "C++", "geoId": "101620260", "distance": "25", "f_TPR": "r86400"})
+
+    def test_no_api_only_and_from_targets(self):
+        def srv(method, path, q, body):
+            if path.endswith("/seeMoreJobPostings/search"):
+                return 200, "text/html", (
+                    card("101", "Senior C++", "Check Point Software", "Tel Aviv")
+                    + card("102", "Senior C++", "NVIDIA", "Yokneam")
+                ) if q.get("start", "0") == "0" else ""
+            if path.endswith("/jobPosting/101"):
+                return 200, "text/html", detail("Linux and networking C++ role at Check Point.")
+            if path.endswith("/jobPosting/102"):
+                return 200, "text/html", detail("Should not be fetched.")
+            return 404, "text/html", ""
+
+        cfg = os.path.join(self.tmp, "cfg.txt")
+        open(cfg, "w", encoding="utf-8").write("target_titles: [Senior C++ Engineer]\n")
+        with h.MockServer(srv) as s:
+            code, out, err = self.crawl(s, "--config", cfg, "--from-targets", "--no-api-only", "--max-pages", "1")
+            self.assertEqual(code, 0, err)
+            recs = postings_io.load(self.tmp)
+            self.assertEqual([r["id"] for r in recs], ["101"])
+            detail_paths = [p for _, p, _, _ in s.requests if "/jobPosting/" in p]
+            self.assertEqual(detail_paths, ["/jobPosting/101"])
 
 
 # ---------------------------------------------------------------- fetch_careers (patched API calls)
@@ -593,8 +617,12 @@ class PostingsIOTest(Tmp):
             self.assertEqual(len(f.read().splitlines()), 1, "one job, one line")
 
     def test_convert_old_md_folder(self):
-        for f in os.listdir(POSTINGS):
-            shutil.copy(os.path.join(POSTINGS, f), self.tmp)
+        for fn, body in [
+            ("Acme - 101.md", "# Senior C++\nCompany: Acme\nLocation: Haifa\nWork mode: Hybrid\nPosted: 2026-01-01\nLink: https://example.com/101\nJob ID: 101\n\nC++ role\n"),
+            ("Beta - 102.md", "# Linux Engineer\nCompany: Beta\nLocation: Tel Aviv\nWork mode: Remote\nPosted: 2026-01-02\nLink: https://example.com/102\nJob ID: 102\n\nLinux role\n"),
+        ]:
+            with open(os.path.join(self.tmp, fn), "w", encoding="utf-8") as f:
+                f.write(body)
         old = postings_io.load(self.tmp)
         r = self.cli("convert", "--folder", self.tmp)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -673,6 +701,114 @@ class PostingsIOTest(Tmp):
         rep = il.build_report(zp, CONFIG, MASTER, do_detect=False)
         self.assertIn("Followed companies:** 2", rep)
         self.assertIn("Rust", rep)
+
+    def test_build_index_combined_and_sort(self):
+        from pathlib import Path
+        bi = h.load("build_index")
+        self.assertGreater(bi._run_sort_key(Path("A - 2026-02-01")), bi._run_sort_key(Path("Z - 2026-01-01")))
+        jobs_dir = os.path.join(self.tmp, "jobs_hub")
+        for run, jid, company, title in [
+            ("Saved - 2026-01-01", "111", "Acme", "C++ Engineer"),
+            ("Careers - 2026-01-02", "gh-111", "Acme", "C++ Engineer"),
+            ("Careers - 2026-01-02", "gh-222", "Beta", "Network Engineer"),
+        ]:
+            rdir = os.path.join(jobs_dir, "Triage", run)
+            os.makedirs(os.path.join(rdir, "postings"), exist_ok=True)
+            postings_io.add(os.path.join(rdir, "postings"), {"id": jid, "title": title, "company": company,
+                                                              "location": "Tel Aviv", "mode": "Hybrid",
+                                                              "link": f"https://example.com/{jid}", "body": f"Body for {jid}"})
+            with open(os.path.join(rdir, "prefilter.json"), "w", encoding="utf-8") as f:
+                json.dump({"read": 1, "rows": [{"id": jid, "title": title, "company": company, "location": "Tel Aviv",
+                                                "mode": "Hybrid", "link": f"https://example.com/{jid}", "years": "5+",
+                                                "level": "ok", "matched": 3, "required": 4, "commute": "train",
+                                                "status": "review", "reasons": [], "hints": []}]}, f)
+            with open(os.path.join(rdir, "verdicts.json"), "w", encoding="utf-8") as f:
+                json.dump({jid: {"verdict": "Maybe", "reason": f"reason {jid}"}}, f)
+            with open(os.path.join(rdir, "shortlist.html"), "w", encoding="utf-8") as f:
+                f.write("<html></html>")
+        code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
+        self.assertEqual(code, 0, err)
+        self.assertTrue(os.path.isfile(os.path.join(jobs_dir, "index.html")))
+        sl = h.read(os.path.join(jobs_dir, "Triage", "_all", "shortlist.html"))
+        _, data = h.page_data(sl)
+        self.assertEqual(len(data["rows"]), 2, "cross-source duplicate should be merged")
+
+    def test_weighted_score_and_apply_pending(self):
+        brp = h.load("build_results_page")
+        s_apply = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Apply")
+        s_pend = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "train", "location_check": "train city, work mode unknown"}, {}, "Apply-Pending")
+        s_skip = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Skip")
+        self.assertEqual(s_apply, 10.0)
+        self.assertGreater(s_pend, 8.0)
+        self.assertLessEqual(s_skip, 4.9)
+
+    def test_office_distance_policies_and_cache(self):
+        od = h.load("office_distance")
+        jobs_dir = os.path.join(self.tmp, "jobs_od")
+        run_dir = os.path.join(jobs_dir, "Triage", "Run - 2026-01-01")
+        os.makedirs(run_dir, exist_ok=True)
+        with open(os.path.join(jobs_dir, "company_policies.json"), "w", encoding="utf-8") as f:
+            json.dump({"Acme": {"cities": {"Tel Aviv": {"address": "Leonardo Da Vinci 2, Tel Aviv"}}}}, f)
+        pf = os.path.join(run_dir, "prefilter.json")
+        vp = os.path.join(run_dir, "verdicts.json")
+        with open(pf, "w", encoding="utf-8") as f:
+            json.dump({"rows": [
+                {"id": "1", "company": "Acme", "location": "Tel Aviv, Israel", "commute": "train"},
+                {"id": "2", "company": "Acme", "location": "Tel Aviv, Israel", "commute": "train"},
+            ]}, f)
+        with open(vp, "w", encoding="utf-8") as f:
+            json.dump({"1": {"verdict": "Apply-Pending"}, "2": {"verdict": "Maybe"}}, f)
+        calls = []
+        orig_locate = od.locate
+        od.locate = lambda a, comp, city, addr=None: (calls.append((comp, city, addr)), {"station": "Tel Aviv-HaShalom", "walk_m": 500, "walk_min": 7, "status": "ok"})[1]
+        try:
+            code, _, err = h.run_main(od, ["--prefilter", pf, "--verdicts", vp])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(calls), 1, "same company/city/address should be cached per run")
+            self.assertEqual(calls[0][2], "Leonardo Da Vinci 2, Tel Aviv")
+        finally:
+            od.locate = orig_locate
+
+    def test_render_and_check_pdf_mock(self):
+        rc = h.load("render_and_check")
+        pdf = os.path.join(self.tmp, "dummy.pdf")
+        with open(pdf, "wb") as f:
+            f.write(b"%PDF-1.4\n/Type /Page\n/Type /Page\n")
+        orig_run = rc.run_tool
+        rc.run_tool = lambda cmd: (0, "Pages: 2\nPage size: 612 x 792 pts", "") if cmd[0] == "pdfinfo" else (0, "Engineer with [N] years", "") if cmd[0] == "pdftotext" else (None, "", "")
+        try:
+            issues, info = rc.check_pdf(pdf, page_limit=1, banned_phrases=rc.DEFAULT_BANNED)
+            self.assertEqual(info["pages"], 2)
+            self.assertTrue(any("exceeds limit 1" in i for i in issues))
+            self.assertTrue(any("[N]" in i for i in issues))
+        finally:
+            rc.run_tool = orig_run
+
+    def test_fetch_careers_catalog_lookup(self):
+        fc = h.load("fetch_careers")
+        cfg = os.path.join(self.tmp, "cfg.txt")
+        with open(cfg, "w", encoding="utf-8") as f:
+            f.write("companies:\n  - name: Cato Networks\n")
+        comps = fc.load_companies(cfg)
+        self.assertEqual(comps[0]["ats"], "greenhouse")
+        self.assertEqual(comps[0]["id"], "catonetworks")
+        self.assertTrue(any(c["name"] == "cato networks" for c in fc.catalog_companies()))
+
+    def test_track_add_auto_links_triage(self):
+        tk = h.load("track")
+        jobs_dir = os.path.join(self.tmp, "jobs_tk")
+        tdir = os.path.join(jobs_dir, "Triage", "Run - 2026-01-01")
+        os.makedirs(tdir, exist_ok=True)
+        with open(os.path.join(tdir, "prefilter.json"), "w", encoding="utf-8") as f:
+            json.dump({"rows": [{"id": "gh-99", "company": "Acme", "title": "Senior C++ Engineer", "link": "https://example.com/99"}]}, f)
+        with open(os.path.join(tdir, "verdicts.json"), "w", encoding="utf-8") as f:
+            json.dump({"gh-99": {"verdict": "Apply", "reason": "strong fit"}}, f)
+        code, _, err = h.run_main(tk, ["--jobs-folder", jobs_dir, "add", "--company", "Acme", "--role", "Senior C++ Engineer"])
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(jobs_dir, "Applications", "applications.json"), encoding="utf-8") as f:
+            app = json.load(f)["applications"][0]
+        self.assertEqual(app["job_id"], "gh-99")
+        self.assertEqual(app["triage"]["verdict"], "Apply")
 
 
 if __name__ == "__main__":

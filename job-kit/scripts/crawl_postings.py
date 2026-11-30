@@ -21,6 +21,7 @@ import urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
+from _common import load_policies, parse_config, refuse_inside_skill
 
 BASE = "https://www.linkedin.com/jobs-guest/jobs/api"
 UA = "Mozilla/5.0 (compatible; job-kit-triage/1.0; personal job search)"
@@ -110,12 +111,40 @@ def save(out, job, mode):
                           "source": "LinkedIn", "body": body})
 
 
-def refuse_inside_skill(path):
-    """Personal data and results must live in the user's jobs folder, never in this (public) skill folder."""
-    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    p = os.path.realpath(path)
-    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
-        sys.exit(f"refusing to write inside the skill folder ({p}); use your jobs folder or a 'private/' folder")
+def company_matcher(jobs_folder=None, no_api_only=False):
+    """Return a predicate(company_name) matching companies in israel-companies.json (or only public_api: false)."""
+    catalog = load_policies(jobs_folder)
+    pats = []
+    for key, entry in catalog.items():
+        if key.startswith("_") or not isinstance(entry, dict):
+            continue
+        if no_api_only and entry.get("public_api") is not False and isinstance(entry.get("ats"), dict):
+            continue
+        norm = re.sub(r"\s+(?:inc|ltd|corp|llc)\.?$", "", key.strip()).strip()
+        if norm:
+            pats.append(re.compile(rf"(?<!\w){re.escape(norm)}(?!\w)", re.I))
+    return lambda name: bool(name and any(p.search(name) for p in pats))
+
+
+def target_searches(config_path, location=None, jobage=None, worktype=None):
+    """Build search specs from target_titles in job-kit.config.md."""
+    cfg = parse_config(open(config_path, encoding="utf-8", errors="replace").read())
+    titles = cfg.get("target_titles") or []
+    if isinstance(titles, str):
+        titles = [titles]
+    loc = location or "Israel"
+    age = jobage or "7"
+    out = []
+    for t in titles:
+        t = str(t).strip()
+        if not t:
+            continue
+        s = {"name": re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-") or "target",
+             "keywords": t, "location": loc, "jobage": str(age)}
+        if worktype:
+            s["worktype"] = worktype
+        out.append(s)
+    return out
 
 
 SEARCH_KEYS = {"keywords", "location", "geoid", "jobage", "worktype", "distance", "url"}
@@ -191,6 +220,9 @@ def main():
     ap.add_argument("--distance")
     ap.add_argument("--config", help="job-kit.config.md with a `searches:` block")
     ap.add_argument("--search", help="saved search name(s) from the config, comma-separated, or 'all'")
+    ap.add_argument("--from-targets", action="store_true", help="build searches from target_titles in --config")
+    ap.add_argument("--catalog-only", action="store_true", help="keep only companies present in israel-companies.json")
+    ap.add_argument("--no-api-only", action="store_true", help="keep only catalog companies without a public ATS API")
     ap.add_argument("--list-searches", action="store_true", help="print the saved searches and exit")
     ap.add_argument("--out")
     ap.add_argument("--delay", type=float, default=3.0, help="seconds between requests (plus up to 50%% jitter)")
@@ -206,16 +238,25 @@ def main():
     if not a.out:
         sys.exit("--out is required")
     refuse_inside_skill(a.out)
-    if a.search:
+    if a.from_targets:
+        if not a.config:
+            sys.exit("--from-targets needs --config")
+        ts = target_searches(a.config, location=a.location, jobage=a.jobage, worktype=a.worktype)
+        if not ts:
+            sys.exit("no target_titles found in --config")
+        runs = [(s_["name"], filters(a, s_)) for s_ in ts]
+    elif a.search:
         if not a.config:
             sys.exit("--search needs --config")
         runs = [(s_["name"], filters(a, s_)) for s_ in pick_searches(saved, a.search)]
     else:
         runs = [("", filters(a))]
+    jf = os.path.dirname(os.path.abspath(a.config)) if a.config else None
+    keep_co = company_matcher(jf, no_api_only=a.no_api_only) if (a.catalog_only or a.no_api_only) else None
     os.makedirs(a.out, exist_ok=True)
     total = 0
     for name, params in runs:
-        saved_n, msg, blocked = crawl(a, params, name)
+        saved_n, msg, blocked = crawl(a, params, name, keep_co)
         total += saved_n
         print(f"[{name or 'search'}] {msg}")
         if blocked:
@@ -228,7 +269,7 @@ def main():
     return 0
 
 
-def crawl(a, params, name):
+def crawl(a, params, name, keep_company=None):
     mode = WT.get((params.get("f_WT") or "").split(",")[0], "")
     key = re.sub(r"[^\w-]", "_", name)[:40] if name else ""
     sp = os.path.join(a.out, f"crawl-state{'-' + key if key else ''}.json")
@@ -250,6 +291,8 @@ def crawl(a, params, name):
                 break
             for c in cards:
                 if c["id"] in known:
+                    continue
+                if keep_company and not keep_company(c["company"]):
                     continue
                 pause()
                 det = parse_detail(fetch(f"{a.base}/jobPosting/{c['id']}"))

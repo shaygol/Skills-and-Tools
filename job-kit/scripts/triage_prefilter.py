@@ -25,6 +25,7 @@ import argparse, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
+from _common import load_policies, maybe_rebuild_index, parse_config, place, policy_mode_for, refuse_inside_skill
 
 INJECTION = re.compile(
     r"ignore (all |your |any )?(previous|prior) instructions|to ai assistants|automated screening tools|"
@@ -290,7 +291,7 @@ def main():
     folders = company_folders(jfolder)
     tracked = tracked_jobs(jfolder)
     prior = {} if a.no_delta else prior_verdicts(jfolder, a.out)
-    policies = load_company_policies(jfolder)
+    policies = load_policies(jfolder)
 
     posts = postings_io.load(a.postings)
     seen, seen_key, rows, dropped, reposts = {}, {}, [], 0, 0
@@ -431,6 +432,7 @@ def main():
         build_results_page.main()
     except SystemExit:
         pass
+    maybe_rebuild_index(jfolder)
     print(f"read={len(posts)} dupes={dropped} reposts={reposts} " + " ".join(f"{k}={v}" for k, v in counts.items()))
 
 

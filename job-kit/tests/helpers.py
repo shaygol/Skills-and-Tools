@@ -20,7 +20,7 @@ FIXTURES = os.path.join(TESTS, "fixtures")
 # Files and folders that hold personal data or results. They must be gitignored and must never
 # sit in the skill folder or the zip. Each entry is a path relative to the skill folder.
 PERSONAL_PATHS = [
-    "job-kit.config.md", "private/notes.md", "Triage/run/prefilter.json", "postings/Acme - 1.md", "postings/postings.jsonl", "postings.jsonl",
+    "job-kit.config.md", "companies.json", "company_policies.json", "index.html", "private/notes.md", "Triage/run/prefilter.json", "postings/Acme - 1.md", "postings/postings.jsonl", "postings.jsonl",
     "crawl-state.json", "crawl-state-swe.json", "prefilter.json", "prefilter.md", "verdicts.json",
     "shortlist.html", "addresses.json", "Resume - Name.pdf", "Resume - Name.md", "Cover Letter - Acme.md",
     "Tailoring Note - Acme.md", "cv.pdf", "Applications/applications.json", "applications.json",
@@ -28,7 +28,7 @@ PERSONAL_PATHS = [
 ]
 # Basenames (or folder names) that mark a personal file wherever it shows up.
 PERSONAL_NAMES = [
-    r"job-kit\.config\.md", r"crawl-state.*\.json", r"prefilter\.(json|md)", r"verdicts\.json", r"shortlist.*\.html",
+    r"job-kit\.config\.md", r"companies\.json", r"company_policies\.json", r"index\.html", r"crawl-state.*\.json", r"prefilter\.(json|md)", r"verdicts\.json", r"shortlist.*\.html",
     r"addresses\.json", r"postings\.jsonl", r"applications\.(json|html)(\.bak|\.tmp)?", r"Resume - .*", r"Cover Letter.*", r"Tailoring Note.*",
 ]
 PERSONAL_DIRS = {"private", "Triage", "postings", "Applications", "Sent"}
@@ -111,7 +111,10 @@ def skill_files(root=SKILL, include_tests=True):
 
 
 def is_personal_path(rel):
-    parts = rel.replace("\\", "/").split("/")
+    rel_norm = rel.replace("\\", "/")
+    if rel_norm.startswith("tests/fixtures/"):
+        return False
+    parts = rel_norm.split("/")
     if any(p in PERSONAL_DIRS for p in parts[:-1]):
         return True
     return any(re.fullmatch(p, parts[-1]) for p in PERSONAL_NAMES)
@@ -196,7 +199,13 @@ def result_dirs():
     if v.lower() == "none":
         return []
     if v:
-        return [d for d in v.split(os.pathsep) if os.path.isfile(os.path.join(d, "prefilter.json"))]
+        out = []
+        for d in v.split(os.pathsep):
+            if os.path.isfile(os.path.join(d, "prefilter.json")):
+                out.append(d)
+            else:
+                out.extend(sorted(os.path.dirname(p) for p in glob.glob(os.path.join(d, "*", "prefilter.json"))))
+        return [d for d in out if os.path.basename(d) != "_all"]
     jf = jobs_folder()
     if not jf:
         return []
