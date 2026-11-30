@@ -68,10 +68,10 @@ const DATA=__DATA__;
  let t=null;try{t=localStorage.getItem("shortlist-theme")}catch(e){}
  const apply=()=>{const cur=t||sys();root.dataset.theme=cur;btn.textContent=cur==="dark"?"\u2600 Light":"\u263E Dark";btn.title="Switch to "+(cur==="dark"?"light":"dark")+" mode"};
  btn.onclick=()=>{t=(t||sys())==="dark"?"light":"dark";try{localStorage.setItem("shortlist-theme",t)}catch(e){}apply()};apply()})();
-const cols=[["Pick",null],["Verdict","v"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Why","why"],["Link",null]];
+const cols=[["Pick",null],["Verdict","v"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Why","why"],["Link",null]];
 let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
 const order={Apply:0,"Apply-Pending":1,Maybe:2,Skip:4,"To rank":3,Unread:5,"In progress":6,"Seen (Skip)":7};
-DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000+i;r.m=r.required?r.matched/r.required:0;});
+DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000-(r.score??0)*10+i*0.001;r.m=r.required?r.matched/r.required:0;});
 const cnt=v=>DATA.rows.filter(r=>r.v===v).length;
 document.getElementById("sub").textContent=DATA.summary;
 const bar=document.getElementById("bar");
@@ -125,6 +125,7 @@ function render(){
   cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};pc.appendChild(cb);
   const t=cell(tr,"");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag);
   if(r.app){const b=document.createElement("span");b.className="tag st "+stCls(r.app.status);b.textContent=r.app.status;b.title="Application tracked";t.appendChild(b)}
+  const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";sc.style.color=r.score>=7.5?"var(--apply)":r.score>=5.5?"var(--maybe)":"var(--mut)";
   cell(tr,r.title);cell(tr,r.company);cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
@@ -229,6 +230,35 @@ def load_apps(path, jobs, out):
     return apps
 
 
+def weighted_score(r, v, verdict):
+    """Compute a 0.0-10.0 composite score from skills, level, commute/mode, and verdict."""
+    if isinstance(v.get("score"), (int, float)):
+        return round(max(0.0, min(10.0, float(v["score"]))), 1)
+    req, matched = r.get("required") or 0, r.get("matched") or 0
+    skill_pts = (matched / req) * 4.0 if req else 2.0
+    skill_pts = max(0.0, skill_pts - 1.5 * len(r.get("gaps") or []))
+
+    lvl = r.get("level", "ok")
+    lvl_pts = 2.5 if lvl == "ok" else 1.4 if lvl == "above" else 0.5
+
+    lc = r.get("location_check", "")
+    cm = r.get("commute", "far")
+    if lc == "fail":
+        loc_pts = 0.0
+    elif lc in ("ok", "ok-train"):
+        loc_pts = 2.0 if cm == "near" else 1.8
+    elif cm in ("near", "train"):
+        loc_pts = 1.2
+    else:
+        loc_pts = 0.5
+
+    v_pts = {"Apply": 1.5, "Apply-Pending": 1.2, "Maybe": 0.8}.get(verdict, 0.0)
+    total = skill_pts + lvl_pts + loc_pts + v_pts
+    if verdict in ("Skip", "Seen (Skip)"):
+        total = min(total, 4.9)
+    return round(max(0.0, min(10.0, total)), 1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefilter", help="prefilter.json of a triage run (optional with --applications)")
@@ -261,7 +291,7 @@ def main():
         v = ver.get(r["id"], {})
         verdict = v.get("verdict") or label.get(r["status"], "To rank")
         why = v.get("reason") or "; ".join(r["reasons"] + r["hints"])
-        rows.append({"v": verdict, "title": r["title"], "company": r["company"],
+        rows.append({"v": verdict, "score": weighted_score(r, v, verdict), "title": r["title"], "company": r["company"],
                      "loc": f"{r['location']} / {r['mode'] or 'mode unknown'}", "years": r["years"],
                      "level": r["level"], "matched": r["matched"], "required": r["required"],
                      "why": why, "link": r["link"], "id": r["id"], "posted": r.get("posted", ""),
