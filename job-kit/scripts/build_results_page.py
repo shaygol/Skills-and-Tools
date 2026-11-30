@@ -193,7 +193,7 @@ if(DATA.apps){const ab=document.getElementById("apbar");
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===w));try{localStorage.setItem("shortlist-tab",w)}catch(e){}};
  if(hasS&&hasA){const tabs=document.getElementById("tabs");tabs.hidden=false;
   [["s","Shortlist ("+DATA.rows.length+")"],["a","Applications ("+APPS.length+")"]].forEach(([k,n])=>{const b=el("button",n);b.dataset.t=k;b.onclick=()=>show(k);tabs.appendChild(b)});
-  let w=null;try{w=localStorage.getItem("shortlist-tab")}catch(e){}show(w==="a"?"a":"s")}
+  let w=null;try{w=localStorage.getItem("shortlist-tab")}catch(e){}show(location.search.includes("embed=1")?"s":(w==="a"?"a":"s"))}
  else show(hasA&&!hasS?"a":"s")})();
 </script></html>
 """
