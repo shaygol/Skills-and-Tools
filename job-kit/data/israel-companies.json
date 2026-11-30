@@ -397,7 +397,7 @@
   },
   "Melio": {
     "ats": {"ats": "ashby", "id": "Melio-payments"},
-    "cities": {"Tel Aviv": {}}
+    "cities": {"Tel Aviv": {"address": "HaArba'a 28, Tel Aviv"}}
   },
   "Cyera": {
     "ats": {"ats": "comeet", "id": "17.008", "token": "7182A90154871823783FD838C031A802378"},
@@ -427,5 +427,10 @@
     "public_api": false,
     "ats_platform": "Greenhouse EU",
     "cities": {"Netanya": {}}
+  },
+  "monday.com": {
+    "public_api": false,
+    "ats_platform": "Custom Careers Portal",
+    "cities": {"Tel Aviv": {}}
   }
 }
