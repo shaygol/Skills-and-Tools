@@ -109,6 +109,25 @@ class RailDataTest(unittest.TestCase):
         self.assertEqual(h.load("rail_reach").load(RAIL), self.lines)
 
 
+class CompanyDataTest(unittest.TestCase):
+    def test_israel_companies_json_valid(self):
+        p = os.path.join(h.DATA, "israel-companies.json")
+        self.assertTrue(os.path.isfile(p))
+        with open(p, encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertIsInstance(data, dict)
+        fc = h.load("fetch_careers")
+        entries = {k: v for k, v in data.items() if not k.startswith("_")}
+        self.assertGreaterEqual(len(entries), 10)
+        for name, info in entries.items():
+            with self.subTest(company=name):
+                self.assertIsInstance(info, dict)
+                self.assertTrue(info.get("cities") or info.get("default_mode") or info.get("ats"), "empty company entry")
+                if isinstance(info.get("ats"), dict):
+                    self.assertIn((info["ats"].get("ats") or "").lower(), fc.PREFIX)
+                    self.assertTrue(info["ats"].get("id"))
+
+
 def keys_read_by_scripts():
     keys = set()
     for f in os.listdir(h.SCRIPTS):

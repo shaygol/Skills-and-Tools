@@ -47,6 +47,7 @@ import argparse, html, json, os, re, sys, time, urllib.error, urllib.parse, urll
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
+from _common import load_policies, refuse_inside_skill
 
 UA = "job-kit-triage/1.0 (personal job search)"
 PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or"}
@@ -281,6 +282,24 @@ def load_companies(path):
             out.append(cur)
         if cur is not None:
             cur[m.group(2).lower()] = m.group(3).strip().strip("\"'")
+    # Fill missing ATS details from data/israel-companies.json (or user companies.json)
+    catalog = load_policies(os.path.dirname(os.path.abspath(path)))
+    for c in out:
+        if not c.get("ats") and c.get("name"):
+            entry = catalog.get(c["name"].lower()) or {}
+            if isinstance(entry.get("ats"), dict):
+                for k, v in entry["ats"].items():
+                    c.setdefault(k, str(v))
+    return out
+
+
+def catalog_companies(jobs_folder=None):
+    catalog = load_policies(jobs_folder)
+    out = []
+    for k, entry in catalog.items():
+        if not k.startswith("_") and isinstance(entry.get("ats"), dict):
+            c = {"name": k, **{ak: str(av) for ak, av in entry["ats"].items()}}
+            out.append(c)
     return out
 
 
@@ -358,34 +377,34 @@ def detect(url):
         print(f"  - name: <company>\n    ats: {system}\n    id: {cid}" + (f"\n    token: {token.group(1)}" if system == "comeet" and token else ""))
 
 
-def refuse_inside_skill(path):
-    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    p = os.path.realpath(path)
-    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
-        sys.exit(f"refusing to write inside the skill folder ({p})")
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config")
     ap.add_argument("--company", help="name(s) from the companies block, comma-separated; default all")
+    ap.add_argument("--from-catalog", action="store_true", help="fetch all companies with ATS entries in data/israel-companies.json")
     ap.add_argument("--out")
     ap.add_argument("--detect", help="a careers page URL: print the config entry for it")
     a = ap.parse_args()
     if a.detect:
         return detect(a.detect)
-    if not (a.config and a.out):
-        sys.exit("give --config and --out (or --detect URL)")
+    if not a.out or (not a.config and not a.from_catalog):
+        sys.exit("give --config (or --from-catalog) and --out (or --detect URL)")
     refuse_inside_skill(a.out)
     os.makedirs(a.out, exist_ok=True)
-    comps = load_companies(a.config)
+    comps = load_companies(a.config) if a.config else []
+    if a.from_catalog:
+        seen = {c.get("name", "").lower() for c in comps}
+        jf = os.path.dirname(os.path.abspath(a.config)) if a.config else None
+        for c in catalog_companies(jf):
+            if c["name"].lower() not in seen:
+                comps.append(c)
     if a.company:
         want = {x.strip().lower() for x in a.company.split(",")}
         comps = [c for c in comps if c.get("name", "").lower() in want]
     if not comps:
         sys.exit("no companies to fetch: add a `companies:` block to the config (see this script's header)")
-    places = ["israel", "ישראל"] + [p.lower() for k in ("city", "nearby_cities", "train_cities") for p in config_value(a.config, k)]
-    gkw = [k.lower() for k in config_value(a.config, "careers_keywords")]
+    places = ["israel", "ישראל"] + ([p.lower() for k in ("city", "nearby_cities", "train_cities") for p in config_value(a.config, k)] if a.config else [])
+    gkw = [k.lower() for k in config_value(a.config, "careers_keywords")] if a.config else []
     total = 0
     known = postings_io.known_ids(a.out)
     for c in comps:

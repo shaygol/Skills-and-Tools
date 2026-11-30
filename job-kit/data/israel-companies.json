@@ -1,8 +1,14 @@
 {
-  "_note": "Generic office addresses and public hybrid-policy notes for companies in Israel. Read-only base; user overrides live in <jobs_folder>/companies.json.",
+  "_note": "Generic office addresses, public hybrid-policy notes, and public ATS endpoints for companies in Israel. Read-only base; user overrides live in <jobs_folder>/companies.json.",
   "NVIDIA": {
     "default_mode": "Hybrid, 2-3 days (team-driven)",
     "source": "web/policy",
+    "ats": {
+      "ats": "workday",
+      "id": "nvidia.wd5",
+      "token": "NVIDIAExternalCareerSite",
+      "facet": "locationHierarchy1=2fcb99c455831013ea52bbe14cf9326c"
+    },
     "cities": {
       "Tel Aviv": {
         "address": "Yitzhak Sadeh 4, Tel Aviv",
@@ -12,6 +18,16 @@
         "address": "Ha-Energya 77, Be'er Sheva",
         "mode": "Hybrid, 2-3 days (team-driven)"
       }
+    }
+  },
+  "Intel": {
+    "default_mode": "Hybrid",
+    "source": "web/policy",
+    "ats": {
+      "ats": "workday",
+      "id": "intel.wd1",
+      "token": "External",
+      "facet": "locations=1e4a4eb3adf1013563ba9174bf817fcd|1e4a4eb3adf101f41cd29774bf8184cd|1e4a4eb3adf101cb242c9e74bf8189cd|1e4a4eb3adf101aaeda8a474bf818ecd"
     }
   },
   "Google": {
@@ -27,11 +43,60 @@
   "Palo Alto Networks": {
     "default_mode": "Hybrid, 3 days (FLEXWORK; team-dependent)",
     "source": "web/policy",
+    "ats": {
+      "ats": "workday",
+      "id": "paloaltonetworks.wd5",
+      "token": "panwexternalcareers",
+      "facet": "locations=45eb6188f3f71001f08639efd22e0000|45eb6188f3f71001f086499c91d00000|462d9b819ff31060221ce2cad22df7c3|e62cc4173be310016a98d270a39f0000"
+    },
     "cities": {
       "Tel Aviv": {
         "address": "Yigal Alon 94, Tel Aviv",
         "mode": "Hybrid, 3 days (FLEXWORK; team-dependent)"
       }
+    }
+  },
+  "Dell": {
+    "default_mode": "Hybrid",
+    "source": "web/policy",
+    "ats": {
+      "ats": "oracle",
+      "id": "enterpriseplatform.dell.com",
+      "token": "CX_1001",
+      "facet": "300000000471047"
+    }
+  },
+  "Cato Networks": {
+    "default_mode": "Hybrid, 3 days (web/policy; verify if 2 days possible)",
+    "source": "web/policy",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "catonetworks"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Leonardo Da Vinci 2, Tel Aviv",
+        "mode": "Hybrid, 3 days (web/policy; verify if 2 days possible)"
+      }
+    }
+  },
+  "Island": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "island"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "HaMered 25, Tel Aviv"
+      }
+    }
+  },
+  "VAST Data": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "vast"
     }
   },
   "WEKA": {
@@ -62,16 +127,6 @@
     "default_mode": "Hybrid, 2-3 days (work personas, team-dependent)",
     "source": "web/policy"
   },
-  "Cato Networks": {
-    "default_mode": "Hybrid, 3 days (web/policy; verify if 2 days possible)",
-    "source": "web/policy",
-    "cities": {
-      "Tel Aviv": {
-        "address": "Leonardo Da Vinci 2, Tel Aviv",
-        "mode": "Hybrid, 3 days (web/policy; verify if 2 days possible)"
-      }
-    }
-  },
   "Annapurna Labs": {
     "source": "web/policy",
     "cities": {
@@ -93,14 +148,6 @@
     "cities": {
       "Tel Aviv": {
         "address": "Leonardo Da Vinci 2, Tel Aviv"
-      }
-    }
-  },
-  "Island": {
-    "source": "web/policy",
-    "cities": {
-      "Tel Aviv": {
-        "address": "HaMered 25, Tel Aviv"
       }
     }
   },

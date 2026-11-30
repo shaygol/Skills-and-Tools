@@ -761,6 +761,32 @@ class PostingsIOTest(Tmp):
         finally:
             rc.run_tool = orig_run
 
+    def test_fetch_careers_catalog_lookup(self):
+        fc = h.load("fetch_careers")
+        cfg = os.path.join(self.tmp, "cfg.md")
+        with open(cfg, "w", encoding="utf-8") as f:
+            f.write("companies:\n  - name: Cato Networks\n")
+        comps = fc.load_companies(cfg)
+        self.assertEqual(comps[0]["ats"], "greenhouse")
+        self.assertEqual(comps[0]["id"], "catonetworks")
+        self.assertTrue(any(c["name"] == "cato networks" for c in fc.catalog_companies()))
+
+    def test_track_add_auto_links_triage(self):
+        tk = h.load("track")
+        jobs_dir = os.path.join(self.tmp, "jobs_tk")
+        tdir = os.path.join(jobs_dir, "Triage", "Run - 2026-01-01")
+        os.makedirs(tdir, exist_ok=True)
+        with open(os.path.join(tdir, "prefilter.json"), "w", encoding="utf-8") as f:
+            json.dump({"rows": [{"id": "gh-99", "company": "Acme", "title": "Senior C++ Engineer", "link": "https://example.com/99"}]}, f)
+        with open(os.path.join(tdir, "verdicts.json"), "w", encoding="utf-8") as f:
+            json.dump({"gh-99": {"verdict": "Apply", "reason": "strong fit"}}, f)
+        code, _, err = h.run_main(tk, ["--jobs-folder", jobs_dir, "add", "--company", "Acme", "--role", "Senior C++ Engineer"])
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(jobs_dir, "Applications", "applications.json"), encoding="utf-8") as f:
+            app = json.load(f)["applications"][0]
+        self.assertEqual(app["job_id"], "gh-99")
+        self.assertEqual(app["triage"]["verdict"], "Apply")
+
 
 if __name__ == "__main__":
     unittest.main()
