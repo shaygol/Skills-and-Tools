@@ -242,7 +242,7 @@ class DocsTest(unittest.TestCase):
 
     def test_every_script_is_in_the_readme(self):
         readme = h.read(os.path.join(h.SKILL, "README.md"))
-        missing = [f for f in os.listdir(h.SCRIPTS) if f.endswith(".py") and f"scripts/{f}" not in readme]
+        missing = [f for f in os.listdir(h.SCRIPTS) if f.endswith(".py") and not f.startswith("_") and f"scripts/{f}" not in readme]
         self.assertEqual(missing, [], "add these scripts to the README table")
 
     def test_skill_md_frontmatter(self):

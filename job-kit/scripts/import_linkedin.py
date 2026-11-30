@@ -22,12 +22,8 @@ import urllib.error
 import urllib.request
 import zipfile
 
-
-def refuse_inside_skill(path):
-    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    p = os.path.realpath(path)
-    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
-        sys.exit(f"refusing to write inside the skill folder ({p}); use your jobs folder or a 'private/' folder")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import refuse_inside_skill
 
 
 def read_csv_rows(export_path, filename):

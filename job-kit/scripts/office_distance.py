@@ -17,6 +17,9 @@ an identifying User-Agent, results cached. Nothing about the user is sent, only 
 """
 import argparse, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import load_policies, policy_address_for
+
 UA = "job-kit-triage/1.0 (personal job search; office-to-station distance)"
 NOMINATIM = "https://nominatim.openstreetmap.org"
 OVERPASS = "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter"
@@ -120,34 +123,6 @@ def locate(a, company, city, address=None):
         return info
     except (OSError, ValueError, KeyError) as e:
         return {"query": q, "status": f"map lookup failed: {e}"}
-
-
-def _place(s):
-    return re.sub(r"[^a-z\u0590-\u05ff]+", "", (s or "").lower())
-
-
-def load_policies(path):
-    if not path or not os.path.isfile(path):
-        return {}
-    try:
-        data = json.load(open(path, encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return {k.lower(): v for k, v in data.items() if isinstance(v, dict)}
-
-
-def policy_address_for(policies, company, city):
-    entry = policies.get((company or "").lower())
-    if not entry:
-        return None
-    cities = entry.get("cities") or {}
-    cn = _place(city)
-    for cname, cinfo in cities.items():
-        if isinstance(cinfo, dict) and cinfo.get("address"):
-            pn = _place(cname)
-            if pn == cn or (cn and (cn.startswith(pn) or pn.startswith(cn))):
-                return cinfo["address"]
-    return entry.get("address")
 
 
 def main():

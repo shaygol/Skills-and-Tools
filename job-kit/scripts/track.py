@@ -45,6 +45,10 @@ def parse_date(s):
         sys.exit(f"bad date '{s}': use YYYY-MM-DD")
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import maybe_rebuild_index, refuse_inside_skill
+
+
 def read_config(path):
     cfg = {}
     if path and os.path.isfile(path):
@@ -53,14 +57,6 @@ def read_config(path):
             if m:
                 cfg[m.group(1)] = m.group(2).strip("\"'")
     return cfg
-
-
-def refuse_inside_skill(path):
-    """Personal data must live in the user's jobs folder, never in this (public) skill folder."""
-    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    p = os.path.realpath(path)
-    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
-        sys.exit(f"refusing to write inside the skill folder ({p}); use your jobs folder or a 'private/' folder")
 
 
 class Store:
@@ -303,6 +299,7 @@ def cmd_page(store, a):
     sys.argv = ["build_results_page", "--applications", store.path, "--jobs-folder", store.jobs,
                 "--out", out, "--title", "Applications"]
     build_results_page.main()
+    maybe_rebuild_index(store.jobs)
 
 
 def main():

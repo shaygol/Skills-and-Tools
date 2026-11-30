@@ -17,26 +17,15 @@ import re
 import sys
 from pathlib import Path
 
-
-def refuse_inside_skill(path: Path) -> None:
-    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    p = os.path.realpath(str(path))
-    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
-        sys.exit(f"refusing to write inside the skill folder ({p}); use your jobs folder or a 'private/' folder")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import parse_config, refuse_inside_skill
 
 
 def parse_config_paths(config_path: Path | None) -> dict[str, str]:
     if not config_path or not config_path.is_file():
         return {}
-    out: dict[str, str] = {}
-    for raw in config_path.read_text(encoding="utf-8", errors="replace").splitlines():
-        line = raw.split("  #")[0].rstrip()
-        if not line.strip() or line.lstrip().startswith("#") or line.startswith(" "):
-            continue
-        m = re.match(r"^(master|general_resume):\s*(.+)$", line)
-        if m:
-            out[m.group(1)] = m.group(2).strip().strip("\"'")
-    return out
+    cfg = parse_config(config_path.read_text(encoding="utf-8", errors="replace"))
+    return {k: str(cfg[k]) for k in ("master", "general_resume") if cfg.get(k)}
 
 
 def read_text_safe(path: Path, limit: int = 120000) -> str:
