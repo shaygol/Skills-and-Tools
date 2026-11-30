@@ -20,8 +20,9 @@
 
 ```
  0 --> 1 --> [postings/] --> 2 --> 3 --> (you pick) --> 4 --> 5
-                              ^                               |
-                              +---- "in progress" / "seen" ---+
+                              ^  |                            |
+                              |  +-> [company_policies.json]  |
+                              +----- "in progress" / "seen" --+
 ```
 
 ---
@@ -116,6 +117,7 @@
  OUT: verdicts.json
       { "<id>": { verdict: Apply|Apply-Pending|Maybe|Skip, reason,
                   strengths[], gaps[], question } }
+      company_policies.json (updated with newly discovered address / mode)
 
 2.3 office distance                office_distance.py   (Apply/Apply-Pending/Maybe in train cities)
  IN : prefilter.json, verdicts.json, addresses.json, company_policies.json,
