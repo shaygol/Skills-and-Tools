@@ -116,6 +116,11 @@
   "DriveNets": {
     "default_mode": "Hybrid, 2-3 days (team-dependent)",
     "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "72.006",
+      "token": "2769D81626762C4E762762C4EC4E1626"
+    },
     "cities": {
       "Tel Aviv": {
         "address": "Tozeret HaAretz 2, Tel Aviv",
@@ -156,6 +161,11 @@
   },
   "Silverfort": {
     "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "54.007",
+      "token": "45715B315B38AE22B8D051A0A457D051E61"
+    },
     "cities": {
       "Tel Aviv": {
         "address": "Leonardo Da Vinci 2, Tel Aviv"
@@ -164,6 +174,11 @@
   },
   "Orca AI": {
     "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "86.003",
+      "token": "68327126833A9B13891389138934182D95683"
+    },
     "cities": {
       "Tel Aviv": {
         "address": "HaRakevet 68, Tel Aviv"
@@ -375,5 +390,42 @@
     "public_api": false,
     "ats_platform": "IBM Careers / BrassRing",
     "cities": {"Petah Tikva": {}, "Haifa": {}, "Tel Aviv": {}, "Be'er Sheva": {}}
+  },
+  "Wix": {
+    "ats": {"ats": "smartrecruiters", "id": "Wix2"},
+    "cities": {"Tel Aviv": {}, "Be'er Sheva": {}}
+  },
+  "Melio": {
+    "ats": {"ats": "ashby", "id": "Melio-payments"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Cyera": {
+    "ats": {"ats": "comeet", "id": "17.008", "token": "7182A90154871823783FD838C031A802378"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Claroty": {
+    "ats": {"ats": "comeet", "id": "F2.004", "token": "2F4EC42F42F45E814AC1A945E814AC5E8"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Aqua Security": {
+    "ats": {"ats": "comeet", "id": "91.001", "token": "191644966966644E194B3191644644"},
+    "cities": {"Ramat Gan": {}}
+  },
+  "Pentera": {
+    "ats": {"ats": "comeet", "id": "C5.00D", "token": "5CD1D013435289B343501D012E682E68289B"},
+    "cities": {"Petah Tikva": {}}
+  },
+  "Coralogix": {
+    "ats": {"ats": "comeet", "id": "06.004", "token": "604241801E141E1460430200604604"},
+    "cities": {"Tel Aviv": {}}
+  },
+  "Global-e": {
+    "ats": {"ats": "comeet", "id": "62.002", "token": "262988131015727264C41572E4C10AE10AE"},
+    "cities": {"Petah Tikva": {}}
+  },
+  "Outbrain": {
+    "public_api": false,
+    "ats_platform": "Greenhouse EU",
+    "cities": {"Netanya": {}}
   }
 }
