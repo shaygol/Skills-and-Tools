@@ -122,6 +122,34 @@ def locate(a, company, city, address=None):
         return {"query": q, "status": f"map lookup failed: {e}"}
 
 
+def _place(s):
+    return re.sub(r"[^a-z\u0590-\u05ff]+", "", (s or "").lower())
+
+
+def load_policies(path):
+    if not path or not os.path.isfile(path):
+        return {}
+    try:
+        data = json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k.lower(): v for k, v in data.items() if isinstance(v, dict)}
+
+
+def policy_address_for(policies, company, city):
+    entry = policies.get((company or "").lower())
+    if not entry:
+        return None
+    cities = entry.get("cities") or {}
+    cn = _place(city)
+    for cname, cinfo in cities.items():
+        if isinstance(cinfo, dict) and cinfo.get("address"):
+            pn = _place(cname)
+            if pn == cn or (cn and (cn.startswith(pn) or pn.startswith(cn))):
+                return cinfo["address"]
+    return entry.get("address")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--company")
@@ -130,6 +158,7 @@ def main():
     ap.add_argument("--prefilter")
     ap.add_argument("--verdicts")
     ap.add_argument("--addresses", help="JSON: job ID -> office address")
+    ap.add_argument("--policies", help="optional company_policies.json (default: <jobs_folder>/company_policies.json)")
     ap.add_argument("--tiers", default="train", help="commute tiers to check, comma-separated")
     ap.add_argument("--nominatim", default=NOMINATIM, help=argparse.SUPPRESS)
     ap.add_argument("--overpass", default=OVERPASS, help=argparse.SUPPRESS)
@@ -143,14 +172,20 @@ def main():
     rows = json.load(open(a.prefilter, encoding="utf-8"))["rows"]
     ver = json.load(open(a.verdicts, encoding="utf-8"))
     addr = json.load(open(a.addresses, encoding="utf-8")) if a.addresses and os.path.exists(a.addresses) else {}
+    pol_path = a.policies or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(a.prefilter)))), "company_policies.json")
+    policies = load_policies(pol_path)
     tiers = {t.strip() for t in a.tiers.split(",")}
-    done = 0
+    done, cache = 0, {}
     for r in rows:
         v = ver.get(r["id"], {})
-        if v.get("verdict") not in ("Apply", "Maybe") or r.get("commute") not in tiers:
+        if v.get("verdict") not in ("Apply", "Apply-Pending", "Maybe") or r.get("commute") not in tiers:
             continue
         city = re.sub(r"\s+District$", "", r["location"].split(",")[0].strip())  # "Tel Aviv District" -> "Tel Aviv"
-        v["office"] = locate(a, r["company"], city, addr.get(r["id"]))
+        explicit_addr = addr.get(r["id"]) or policy_address_for(policies, r["company"], city)
+        ck = (r["company"].lower(), city.lower(), explicit_addr or "")
+        if ck not in cache:
+            cache[ck] = locate(a, r["company"], city, explicit_addr)
+        v["office"] = cache[ck]
         ver[r["id"]] = v
         done += 1
         o = v["office"]

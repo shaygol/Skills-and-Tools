@@ -93,13 +93,34 @@ def requirements(body):
     return out
 
 
+YEARS_RE = re.compile(r"(\d+)\s*\+?\s*(?:-|to)?\s*(\d+)?\s*\+?\s*years", re.I)
+BOILERPLATE_YEARS = re.compile(
+    r"(?:for\s+(?:over|more\s+than)\s+\d+\+?\s*years|\d+\+?\s*years?\s+(?:of\s+)?(?:innovation|history|in\s+business|serving|pioneering|transforming|leading\s+the))",
+    re.I,
+)
+
+
 def years_asked(body):
-    m = re.search(r"(\d+)\s*\+?\s*(?:-|to)?\s*(\d+)?\s*\+?\s*years", body, re.I)
-    if not m:
-        return None, None
-    lo = int(m.group(1))
-    hi = int(m.group(2)) if m.group(2) else lo
-    return lo, hi
+    # 1. Prefer requirement bullets so company boilerplate ("25+ years of innovation") does not win.
+    for req in requirements(body):
+        m = YEARS_RE.search(req)
+        if m and not BOILERPLATE_YEARS.search(req):
+            lo = int(m.group(1))
+            hi = int(m.group(2)) if m.group(2) else lo
+            if lo < 25 or re.search(r"experience|background", req, re.I):
+                return lo, hi
+    # 2. Fall back to the full body, skipping company-history boilerplate.
+    for line in body.splitlines():
+        if BOILERPLATE_YEARS.search(line):
+            continue
+        m = YEARS_RE.search(line)
+        if m:
+            lo = int(m.group(1))
+            hi = int(m.group(2)) if m.group(2) else lo
+            if lo >= 20 and not re.search(r"experience|background", line, re.I):
+                continue
+            return lo, hi
+    return None, None
 
 
 def office_days(mode):
@@ -161,6 +182,56 @@ def tracked_jobs(jobs_folder):
     return {x["job_id"]: x.get("status", "") for x in apps if x.get("job_id")}
 
 
+def prior_verdicts(jobs_folder, out_dir):
+    """Load verdicts.json from earlier Triage runs so previously skipped jobs are not re-ranked."""
+    triage_dir = os.path.join(jobs_folder or "", "Triage")
+    if not os.path.isdir(triage_dir):
+        return {}
+    out_real = os.path.realpath(out_dir or "")
+    out = {}
+    for name in sorted(os.listdir(triage_dir)):
+        sub = os.path.join(triage_dir, name)
+        if name.startswith("_") or not os.path.isdir(sub) or os.path.realpath(sub) == out_real:
+            continue
+        vp = os.path.join(sub, "verdicts.json")
+        if not os.path.isfile(vp):
+            continue
+        try:
+            data = json.load(open(vp, encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            for jid, info in data.items():
+                if isinstance(info, dict) and info.get("verdict"):
+                    out[str(jid)] = {"verdict": info["verdict"], "reason": info.get("reason", ""), "run": name}
+    return out
+
+
+def load_company_policies(jobs_folder):
+    """Optional <jobs_folder>/company_policies.json: company -> {default_mode, cities: {city: {mode, address}}}."""
+    p = os.path.join(jobs_folder or "", "company_policies.json")
+    if not os.path.isfile(p):
+        return {}
+    try:
+        data = json.load(open(p, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k.lower(): v for k, v in data.items() if isinstance(v, dict)}
+
+
+def policy_mode_for(policies, company, loc_city):
+    entry = policies.get((company or "").lower())
+    if not entry:
+        return ""
+    cities = entry.get("cities") or {}
+    c_norm = place(loc_city)
+    for cname, cinfo in cities.items():
+        if place(cname) == c_norm or (c_norm and c_norm.startswith(place(cname))):
+            if isinstance(cinfo, dict) and cinfo.get("mode"):
+                return cinfo["mode"]
+    return entry.get("default_mode", "")
+
+
 def folder_mentions(folder, job):
     """True when a text file in the company folder names this job's ID or exact title."""
     needle_title = re.sub(r"\s+", " ", job["title"].lower()).strip()
@@ -199,6 +270,7 @@ def main():
     ap.add_argument("--master", required=True)
     ap.add_argument("--jobs-folder")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--no-delta", action="store_true", help="do not mark jobs already ranked Skip in prior Triage runs")
     a = ap.parse_args()
     refuse_inside_skill(a.out)
 
@@ -214,8 +286,11 @@ def main():
     train = [place(c) for c in (cfg.get("train_cities") or [])]
     max_days = int(cfg["max_office_days"]) if str(cfg.get("max_office_days", "")).isdigit() else 3
     train_days = int(cfg["max_office_days_train"]) if str(cfg.get("max_office_days_train", "")).isdigit() else 2
-    folders = company_folders(a.jobs_folder or cfg.get("jobs_folder"))
-    tracked = tracked_jobs(a.jobs_folder or cfg.get("jobs_folder"))
+    jfolder = a.jobs_folder or cfg.get("jobs_folder")
+    folders = company_folders(jfolder)
+    tracked = tracked_jobs(jfolder)
+    prior = {} if a.no_delta else prior_verdicts(jfolder, a.out)
+    policies = load_company_policies(jfolder)
 
     posts = postings_io.load(a.postings)
     seen, seen_key, rows, dropped, reposts = {}, {}, [], 0, 0
@@ -268,14 +343,21 @@ def main():
             hints.append("management requirement: check against master (squad lead is not people management)")
 
         # location
-        days = office_days(d["mode"])
         loc_city = d["location"].split(",")[0].strip()
+        effective_mode = d["mode"]
+        if not effective_mode:
+            cached = policy_mode_for(policies, d["company"], loc_city)
+            if cached:
+                effective_mode = cached
+                d["mode"] = f"{cached} (cached)"
+                hints.append(f"work mode from company policy cache ({d['company']}): {cached}")
+        days = office_days(effective_mode)
         in_area = in_list(loc_city, nearby)
         by_train = not in_area and in_list(loc_city, train)
         commute = "near" if in_area else "train" if by_train else "far"
         if re.search(r"\bdistrict\b", loc_city, re.I):
             hints.append(f"only a district is given ({loc_city}): the city, and so the commute, is unknown")
-        if d["mode"].lower().startswith("remote") and "israel" in d["location"].lower():
+        if effective_mode.lower().startswith("remote") and "israel" in d["location"].lower():
             loc = "ok"
         elif by_train:
             if days is None:
@@ -306,23 +388,31 @@ def main():
         skip_hint = loc == "fail" or level in ("inflated", "below") or bool(gaps) or level == "above"
         if status == "review" and skip_hint:
             status = "skip-hint"
+        if d["id"] in prior and status in ("review", "skip-hint"):
+            pv = prior[d["id"]]
+            if pv["verdict"] == "Skip":
+                status = "seen-skip"
+                reasons.append(f"previously Skip in {pv['run']}: {pv['reason']}")
+            else:
+                hints.append(f"previously {pv['verdict']} in {pv['run']}: {pv['reason']}")
         rows.append({"id": d["id"], "title": d["title"], "company": d["company"], "location": d["location"],
                      "mode": d["mode"], "posted": d["posted"], "link": d["link"], "source": d["source"] or ("LinkedIn" if "linkedin.com" in d["link"] else ""), "years": ("" if not lo else f"{lo}+" if lo == hi else f"{lo}-{hi}"),
                      "level": level, "location_check": loc, "commute": commute, "required": len(reqs), "matched": matched,
                      "gaps": gaps, "status": status, "reasons": reasons, "hints": hints, "file": d["file"]})
         seen_key[key] = rows[-1]
 
-    order = {"review": 0, "skip-hint": 1, "unread": 2, "in-progress": 3}
+    order = {"review": 0, "skip-hint": 1, "unread": 2, "in-progress": 3, "seen-skip": 4}
     rows.sort(key=lambda r: (order[r["status"]], -(r["matched"] / r["required"] if r["required"] else 0), r["company"]))
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "prefilter.json"), "w", encoding="utf-8") as f:
         json.dump({"read": len(posts), "duplicates_dropped": dropped, "reposts_merged": reposts,
                    "candidate_years": my_years, "rows": rows}, f, indent=2)
     counts = {s: sum(1 for r in rows if r["status"] == s) for s in order}
+    seen_note = f", seen-skip {counts['seen-skip']}" if counts["seen-skip"] else ""
     with open(os.path.join(a.out, "prefilter.md"), "w", encoding="utf-8") as f:
         f.write(f"# Pre-filter\n\nRead {len(posts)} files, dropped {dropped} duplicates by job ID and merged {reposts} reposts (same title, company, place). "
                 f"Review {counts['review']}, skip hints {counts['skip-hint']}, unread {counts['unread']}, "
-                f"in progress {counts['in-progress']}. Candidate years: {my_years}.\n\n"
+                f"in progress {counts['in-progress']}{seen_note}. Candidate years: {my_years}.\n\n"
                 "Hints are facts and suggestions; the verdict is for the model to give.\n\n"
                 "| Status | Role, company | Location / mode | Years asked | Required matched | Notes | Link |\n|---|---|---|---|---|---|---|\n")
         for r in rows:

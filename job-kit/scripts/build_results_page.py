@@ -39,7 +39,7 @@ button.on{border-color:var(--fg);font-weight:600}input{min-width:220px}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{position:sticky;top:0;background:var(--bg);cursor:pointer;white-space:nowrap;font-size:12px;color:var(--mut)}
 .tag{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid currentColor;font-size:12px;font-weight:600;white-space:nowrap}
-.Apply{color:var(--apply)}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
+.Apply{color:var(--apply)}.Apply-Pending{color:var(--apply);border-style:dashed}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
 td.n{max-width:520px;color:var(--mut)}a{color:var(--other)}.wrap{overflow-x:auto}
 tr.row{cursor:pointer}tr.row:hover td{background:color-mix(in srgb,var(--line) 35%,transparent)}
 td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18px 34px;background:color-mix(in srgb,var(--line) 18%,transparent)}
@@ -47,6 +47,9 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .det ul{margin:0;padding-left:18px}.det dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px;margin:0}
 .det dt{color:var(--mut)}.det dd{margin:0}.desc{white-space:pre-wrap;max-width:900px;max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:4px}
 .q{border-left:3px solid var(--maybe);padding-left:8px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.acts button{font-size:12px;padding:4px 9px;cursor:pointer}
+.acts button:hover{border-color:var(--other);color:var(--other)}
 .det div,.det li,.det dd,td.n,td.u{unicode-bidi:plaintext}
 :root{--due:#cf222e}:root[data-theme="dark"]{--due:#f85149}@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--due:#f85149}}
 .tabs{display:flex;gap:4px;padding:10px 20px 0;border-bottom:1px solid var(--line)}
@@ -63,19 +66,21 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 <div class="wrap"><table><thead><tr id="aphead"><th></th></tr></thead><tbody id="apbody"></tbody></table></div></section>
 <script>
 const DATA=__DATA__;
+if(location.search.includes("embed=1")){const h=document.querySelector("header");if(h)h.hidden=true;const tb=document.getElementById("tabs");if(tb)tb.style.display="none"}
 (()=>{const root=document.documentElement,btn=document.getElementById("theme");
  const sys=()=>matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";
  let t=null;try{t=localStorage.getItem("shortlist-theme")}catch(e){}
  const apply=()=>{const cur=t||sys();root.dataset.theme=cur;btn.textContent=cur==="dark"?"\u2600 Light":"\u263E Dark";btn.title="Switch to "+(cur==="dark"?"light":"dark")+" mode"};
  btn.onclick=()=>{t=(t||sys())==="dark"?"light":"dark";try{localStorage.setItem("shortlist-theme",t)}catch(e){}apply()};apply()})();
-const cols=[["Verdict","v"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Level","level"],["Required matched","m"],["Why","why"],["Link",null]];
-let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set();
-const order={Apply:0,Maybe:1,Skip:3,"To rank":2,Unread:4,"In progress":5};
-DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000+i;r.m=r.required?r.matched/r.required:0;});
+const cols=[["Pick",null],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Why","why"],["Link",null]];
+let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
+const order={Apply:0,"Apply-Pending":1,Maybe:2,Skip:4,"To rank":3,Unread:5,"In progress":6,"Seen (Skip)":7};
+DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000-(r.score??0)*10+i*0.001;r.m=r.required?r.matched/r.required:0;});
 const cnt=v=>DATA.rows.filter(r=>r.v===v).length;
 document.getElementById("sub").textContent=DATA.summary;
 const bar=document.getElementById("bar");
-["All","Apply","Maybe","To rank","Skip","Unread","In progress"].forEach(f=>{
+["All","Apply","Apply-Pending","Maybe","To rank","Skip","Unread","In progress","Seen (Skip)"].forEach(f=>{
+ if((f==="Seen (Skip)"||f==="Apply-Pending")&&!cnt(f))return;
  const b=document.createElement("button");b.textContent=f+(f==="All"?" ("+DATA.rows.length+")":" ("+cnt(f)+")");
  b.onclick=()=>{filter=f;render()};b.dataset.f=f;bar.appendChild(b)});
 const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM[r.commute]||"Far");
@@ -83,14 +88,34 @@ const sep=document.createElement("span");sep.textContent="Commute:";sep.style.ma
 ["All","Near","Train","Far"].forEach(f=>{const b=document.createElement("button");b.dataset.c=f;
  b.textContent=f+(f==="All"?"":" ("+DATA.rows.filter(r=>r.commute===f).length+")");b.onclick=()=>{cf=f;render()};bar.appendChild(b)});
 const s=document.createElement("input");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};bar.appendChild(s);
+const pickBtn=document.createElement("button");pickBtn.id="pickBtn";pickBtn.style.marginLeft="auto";pickBtn.hidden=true;
+pickBtn.onclick=()=>{const items=DATA.rows.filter(r=>picked.has(r.id)).map(r=>r.title+" @ "+r.company+" ("+r.id+")");
+ const txt="Build resumes for: "+items.join("; ");
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>{pickBtn.textContent="Copied "+items.length+"!";setTimeout(()=>updPick(),1500)}).catch(()=>prompt("Copy for Build:",txt))}
+ else prompt("Copy for Build:",txt)};
+bar.appendChild(pickBtn);
+function updPick(){pickBtn.hidden=picked.size===0;pickBtn.textContent="Copy picked for Build ("+picked.size+")"}
 const head=document.getElementById("head");
-cols.forEach(([n,k])=>{const th=document.createElement("th");th.textContent=n;if(k)th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};head.appendChild(th)});
+cols.forEach(([n,k,cls])=>{const th=document.createElement("th");th.textContent=n;if(cls)th.className=cls;if(k)th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};head.appendChild(th)});
 function cell(tr,text,cls){const td=document.createElement("td");td.textContent=text;if(cls)td.className=cls;tr.appendChild(td);return td}
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 const list=x=>x==null||x===""?[]:Array.isArray(x)?x:[x];
 function section(box,title,items,cls){items=list(items);if(!items.length)return;box.appendChild(el("h3",title));
  if(items.length===1)box.appendChild(el("div",items[0],cls));else{const ul=el("ul",null,cls);items.forEach(i=>ul.appendChild(el("li",i)));box.appendChild(ul)}}
+function copyAction(btn,txt,id,localTag){
+ if(localTag){try{const m=JSON.parse(localStorage.getItem("shortlist-pending")||"{}");m[id]=localTag;localStorage.setItem("shortlist-pending",JSON.stringify(m))}catch(e){}}
+ const done=()=>{const orig=btn.textContent;btn.textContent="Copied!";setTimeout(()=>{btn.textContent=orig;if(localTag)render()},900)};
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done).catch(()=>prompt("Paste in chat:",txt))}
+ else prompt("Paste in chat:",txt);
+}
+function shortDesc(desc){if(!desc)return "";const lines=desc.split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!/^(about the (role|job|team)|job description|overview|position summary):?$/i.test(s));const txt=lines.join(" ").replace(/\s+/g," ").trim();if(txt.length<=340)return txt;const cut=txt.slice(0,340).replace(/\s+\S*$/,"");return cut+"\u2026"}
 function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.length+1;tr.appendChild(td);
+ const ab=el("div",null,"acts");
+ const ref=r.title+" @ "+r.company+" ("+r.id+")";
+ [["Build resume","Build a resume for: "+ref,null],["Mark Applied","Track: applied to "+ref,"applied*"],["Mark Screening","Track: screening for "+ref,"screening*"],["Mark Interview","Track: interview for "+ref,"interview*"],["Mark Rejected","Track: rejected for "+ref,"rejected*"]]
+  .forEach(([lbl,cmd,tag])=>{const b=el("button",lbl);b.type="button";b.onclick=e=>{e.stopPropagation();copyAction(b,cmd,r.id,tag)};ab.appendChild(b)});
+ td.appendChild(ab);
+ section(td,"Role summary",shortDesc(r.desc));
  section(td,"Assessment",r.why);section(td,"Strengths",r.strengths);section(td,"Gaps",r.gaps);
  section(td,"Question for the recruiter",r.question,"q");section(td,"Notes",r.notes);
  td.appendChild(el("h3","Listing"));const dl=el("dl");
@@ -105,6 +130,8 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.leng
  section(td,"Pre-filter hints",r.hints);
  td.appendChild(el("h3","Posting text"));td.appendChild(el("div",r.desc||"Posting text not available.","desc"));return tr}
 function render(){
+ const showV=filter==="All";
+ document.querySelectorAll("#head .vcol").forEach(th=>th.hidden=!showV);
  document.querySelectorAll("#bar button[data-f]").forEach(b=>b.classList.toggle("on",b.dataset.f===filter));
  document.querySelectorAll("#bar button[data-c]").forEach(b=>b.classList.toggle("on",b.dataset.c===cf));
  const rows=DATA.rows.filter(r=>(filter==="All"||r.v===filter)&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q)));
@@ -112,14 +139,17 @@ function render(){
  const body=document.getElementById("body");body.textContent="";
  rows.forEach(r=>{const tr=document.createElement("tr");tr.className="row";
   cell(tr,open.has(r.id)?"\u25BE":"\u25B8","tw");
-  tr.onclick=e=>{if(e.target.closest("a"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
-  const t=cell(tr,"");const tag=document.createElement("span");tag.className="tag "+(["Apply","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag);
-  if(r.app){const b=document.createElement("span");b.className="tag st "+stCls(r.app.status);b.textContent=r.app.status;b.title="Application tracked";t.appendChild(b)}
-  cell(tr,r.title);cell(tr,r.company);cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.level);cell(tr,r.matched+"/"+r.required);cell(tr,r.why,"n");
+  tr.onclick=e=>{if(e.target.closest("a,input"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
+  const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);
+  cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};pc.appendChild(cb);
+  if(showV){const t=cell(tr,"","vcol");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag)}
+  const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";sc.style.color=r.score>=7.5?"var(--apply)":r.score>=5.5?"var(--maybe)":"var(--mut)";
+  const rc=cell(tr,r.title);let pend="";try{pend=(JSON.parse(localStorage.getItem("shortlist-pending")||"{}"))[r.id]||""}catch(e){}
+ const stVal=(r.app&&r.app.status)||pend;if(stVal){const b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=stVal;b.title=r.app?"Application tracked":"Marked locally (paste copied prompt in chat to save)";rc.appendChild(b)}
+  cell(tr,r.company);cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
 filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
-if(filter!=="All")DATA.rows.filter(r=>r.v===filter).forEach(r=>open.add(r.id));
 render();
 // ---- Applications tab (data from track.py) ----
 function stCls(s){return ["offer","accepted"].includes(s)?"Apply":s==="ready"?"Maybe":["rejected","withdrawn","no-response"].includes(s)?"Skip":"Other"}
@@ -180,7 +210,7 @@ if(DATA.apps){const ab=document.getElementById("apbar");
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===w));try{localStorage.setItem("shortlist-tab",w)}catch(e){}};
  if(hasS&&hasA){const tabs=document.getElementById("tabs");tabs.hidden=false;
   [["s","Shortlist ("+DATA.rows.length+")"],["a","Applications ("+APPS.length+")"]].forEach(([k,n])=>{const b=el("button",n);b.dataset.t=k;b.onclick=()=>show(k);tabs.appendChild(b)});
-  let w=null;try{w=localStorage.getItem("shortlist-tab")}catch(e){}show(w==="a"?"a":"s")}
+  let w=null;try{w=localStorage.getItem("shortlist-tab")}catch(e){}show(location.search.includes("embed=1")?"s":(w==="a"?"a":"s"))}
  else show(hasA&&!hasS?"a":"s")})();
 </script></html>
 """
@@ -220,6 +250,35 @@ def load_apps(path, jobs, out):
     return apps
 
 
+def weighted_score(r, v, verdict):
+    """Compute a 0.0-10.0 composite score from skills, level, commute/mode, and verdict."""
+    if isinstance(v.get("score"), (int, float)):
+        return round(max(0.0, min(10.0, float(v["score"]))), 1)
+    req, matched = r.get("required") or 0, r.get("matched") or 0
+    skill_pts = (matched / req) * 4.0 if req else 2.0
+    skill_pts = max(0.0, skill_pts - 1.5 * len(r.get("gaps") or []))
+
+    lvl = r.get("level", "ok")
+    lvl_pts = 2.5 if lvl == "ok" else 1.4 if lvl == "above" else 0.5
+
+    lc = r.get("location_check", "")
+    cm = r.get("commute", "far")
+    if lc == "fail":
+        loc_pts = 0.0
+    elif lc in ("ok", "ok-train"):
+        loc_pts = 2.0 if cm == "near" else 1.8
+    elif cm in ("near", "train"):
+        loc_pts = 1.2
+    else:
+        loc_pts = 0.5
+
+    v_pts = {"Apply": 1.5, "Apply-Pending": 1.2, "Maybe": 0.8}.get(verdict, 0.0)
+    total = skill_pts + lvl_pts + loc_pts + v_pts
+    if verdict in ("Skip", "Seen (Skip)"):
+        total = min(total, 4.9)
+    return round(max(0.0, min(10.0, total)), 1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefilter", help="prefilter.json of a triage run (optional with --applications)")
@@ -246,13 +305,13 @@ def main():
     def desc(jid):
         return texts.get(jid, "")[:20000]
 
-    label = {"review": "To rank", "skip-hint": "To rank", "unread": "Unread", "in-progress": "In progress"}
+    label = {"review": "To rank", "skip-hint": "To rank", "unread": "Unread", "in-progress": "In progress", "seen-skip": "Seen (Skip)"}
     rows = []
     for r in pf["rows"]:
         v = ver.get(r["id"], {})
         verdict = v.get("verdict") or label.get(r["status"], "To rank")
         why = v.get("reason") or "; ".join(r["reasons"] + r["hints"])
-        rows.append({"v": verdict, "title": r["title"], "company": r["company"],
+        rows.append({"v": verdict, "score": weighted_score(r, v, verdict), "title": r["title"], "company": r["company"],
                      "loc": f"{r['location']} / {r['mode'] or 'mode unknown'}", "years": r["years"],
                      "level": r["level"], "matched": r["matched"], "required": r["required"],
                      "why": why, "link": r["link"], "id": r["id"], "posted": r.get("posted", ""),
@@ -263,7 +322,8 @@ def main():
             x = by_job[r["id"]]
             rows[-1]["app"] = {"status": x.get("status", ""), "applied": x.get("applied", ""), "next": x.get("next")}
     n = lambda x: sum(1 for r in rows if r["v"] == x)
-    summary = (f"{len(rows)} postings. Apply {n('Apply')}, Maybe {n('Maybe')}, Skip {n('Skip')}, "
+    ap_note = f"Apply-Pending {n('Apply-Pending')}, " if n("Apply-Pending") else ""
+    summary = (f"{len(rows)} postings. Apply {n('Apply')}, {ap_note}Maybe {n('Maybe')}, Skip {n('Skip')}, "
                f"to rank {n('To rank')}, unread {n('Unread')}, in progress {n('In progress')}. "
                f"Read {pf['read']} files, {pf.get('reposts_merged', 0)} reposts merged.")
     payload = {"rows": rows, "summary": summary if a.prefilter else ""}

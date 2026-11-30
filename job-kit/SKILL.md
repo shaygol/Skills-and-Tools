@@ -211,8 +211,9 @@ Read the master and the config first (section 1). Rank every saved posting on th
 
 Then a verdict for each:
 
-- **Apply:** most required skills Strong, no gap that would sink the first interview, level matches, and location and work mode confirmed workable by the posting. An "unknown" on any of the three fails this test, however strong the skills: a role you can't yet say you'd accept isn't ready to build a resume for.
-- **Maybe:** one fixable gap, an unknown that a short question to the recruiter would settle, or a level that is a modest stretch. Say what would move it to Apply or Skip.
+- **Apply:** most required skills Strong, no gap that would sink the first interview, level matches, and location and work mode confirmed workable by the posting (or via `company_policies.json` in the jobs folder).
+- **Apply-Pending:** same strong skill and level match and workable city/commute tier, where **only** the work mode / office days are unknown (not stated in the posting and not yet in `company_policies.json`). During Triage, the agent may also research and auto-populate `company_policies.json` (marking `"source": "web/policy"` vs `"confirmed"`) so future runs promote or filter those roles automatically.
+- **Maybe:** one fixable gap, a non-mode unknown that a short question to the recruiter would settle, or a level that is a modest stretch. Say what would move it to Apply or Skip.
 - **Skip:** a dealbreaker from the config, a gap in a core required skill, a level far off in either direction, a location outside the commute, or an unread listing.
 
 Be calibrated: a typical search yields a few Apply, several Maybe and mostly Skip. If everything is Apply the ranking is not discriminating.
@@ -274,7 +275,7 @@ Before reporting: run `list` and check the change is there as the user said it (
 
 ## 6. Render and verify
 
-**Render** with a headless Chromium-based browser, no browser header or footer:
+**Render and check** in one step with `python <skill folder>/scripts/render_and_check.py --html "<file.html>" --out "<out.pdf>" --config "<jobs folder>/job-kit.config.md"` (uses headless Edge/Chrome and verifies page count, placeholders, and banned phrases; add `--png` when `pdftoppm` is installed). Otherwise render with a headless Chromium-based browser, no browser header or footer:
 - Playwright: `page.pdf({path, format:'Letter' or 'A4' per the template, printBackground:true, margin:{top:0,right:0,bottom:0,left:0}})`.
 - Windows: `msedge.exe --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="<out.pdf>" "<file.html>"`.
 

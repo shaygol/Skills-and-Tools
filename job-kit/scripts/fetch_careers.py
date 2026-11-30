@@ -70,8 +70,8 @@ def _send(req, timeout):
             time.sleep(wait)
 
 
-def get(url, timeout=30):
-    return _send(urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"}), timeout)
+def get(url, timeout=30, accept="application/json"):
+    return _send(urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept}), timeout)
 
 
 def post_json(url, body, timeout=30):
@@ -339,7 +339,10 @@ def detect_workday(url):
 def detect(url):
     if detect_workday(url):
         return
-    page = get(url)
+    try:
+        page = get(url, accept="text/html,application/xhtml+xml,*/*")
+    except TypeError:  # mocked get(url) in tests
+        page = get(url)
     found = []
     for system, pat in (("greenhouse", r"boards(?:-api)?\.greenhouse\.io/(?:v1/boards/|embed/job_board\?for=)?([\w-]+)"),
                         ("lever", r"jobs\.lever\.co/([\w.-]+)"), ("ashby", r"jobs\.ashbyhq\.com/([\w.-]+)"),

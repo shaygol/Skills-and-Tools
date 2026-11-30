@@ -622,6 +622,58 @@ class PostingsIOTest(Tmp):
         pf = json.load(open(os.path.join(out, "prefilter.json"), encoding="utf-8"))
         self.assertEqual(sorted(r["id"] for r in pf["rows"]), ["cm-1", "cm-2"])
 
+    def test_years_boilerplate_ignored(self):
+        tp = h.load("triage_prefilter")
+        body = (
+            "About Us\nFor over 25+ years of innovation we built systems.\n\n"
+            "Requirements\n- 5+ years of C++ experience on Linux\n"
+        )
+        self.assertEqual(tp.years_asked(body), (5, 5))
+
+    def test_delta_triage_and_company_policies(self):
+        jobs_dir = os.path.join(self.tmp, "jobs")
+        old_run = os.path.join(jobs_dir, "Triage", "prev - 2026-01-01")
+        os.makedirs(old_run, exist_ok=True)
+        with open(os.path.join(old_run, "verdicts.json"), "w", encoding="utf-8") as f:
+            json.dump({"cm-1": {"verdict": "Skip", "reason": "wrong domain"}}, f)
+        with open(os.path.join(jobs_dir, "company_policies.json"), "w", encoding="utf-8") as f:
+            json.dump({"Acme cm-2": {"default_mode": "Hybrid, 2 days"}}, f)
+        postings_io.add(self.tmp, {"id": "cm-1", "title": "Senior Software Engineer", "company": "Acme cm-1",
+                                   "location": "Haifa, Israel", "mode": "Hybrid 2 days", "link": "https://example.com/1",
+                                   "body": "Requirements\n- 5+ years of C++ on Linux networking and embedded systems development"})
+        postings_io.add(self.tmp, {"id": "cm-2", "title": "Senior Software Engineer", "company": "Acme cm-2",
+                                   "location": "Haifa, Israel", "mode": "", "link": "https://example.com/2",
+                                   "body": "Requirements\n- 5+ years of C++ on Linux networking and embedded systems development"})
+        out = os.path.join(jobs_dir, "Triage", "new - 2026-01-02")
+        code, _, err = h.run_main(h.load("triage_prefilter"), [
+            "--postings", self.tmp, "--config", CONFIG, "--master", MASTER, "--jobs-folder", jobs_dir, "--out", out
+        ])
+        self.assertEqual(code, 0, err)
+        rows = {r["id"]: r for r in json.load(open(os.path.join(out, "prefilter.json"), encoding="utf-8"))["rows"]}
+        self.assertEqual(rows["cm-1"]["status"], "seen-skip")
+        self.assertIn("(cached)", rows["cm-2"]["mode"])
+
+    def test_render_and_check_helpers(self):
+        rc = h.load("render_and_check")
+        issues = rc.check_text_content("Engineer with [N] years, passionate about Linux.", rc.DEFAULT_BANNED)
+        self.assertTrue(any("[N]" in i for i in issues))
+        self.assertTrue(any("passionate" in i for i in issues))
+        banned, limit = rc.parse_banned_from_config(CONFIG)
+        self.assertIsInstance(banned, list)
+        self.assertIn(limit, (None, 1))
+
+    def test_import_linkedin_zip(self):
+        import zipfile
+        il = h.load("import_linkedin")
+        zp = os.path.join(self.tmp, "export.zip")
+        with zipfile.ZipFile(zp, "w") as z:
+            z.writestr("Company Follows.csv", "Organization\nAcme Corp\nBeta Labs\n")
+            z.writestr("Profile.csv", "Headline,Summary\nSenior Engineer,C++ and Linux\n")
+            z.writestr("Skills.csv", "Name\nC++\nRust\n")
+        rep = il.build_report(zp, CONFIG, MASTER, do_detect=False)
+        self.assertIn("Followed companies:** 2", rep)
+        self.assertIn("Rust", rep)
+
 
 if __name__ == "__main__":
     unittest.main()
