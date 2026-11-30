@@ -5,17 +5,17 @@
 ```
 0. SETUP (once)                1. INTAKE                      2. TRIAGE
  0.1 config                     1.1 LinkedIn crawler            2.1 pre-filter (+ Delta & cache)
- 0.2 train cities               1.2 careers-page fetcher        2.2 ranking (Claude)
- 0.3 station coordinates        1.3 browser intake              2.3 office distance
-                                1.4 pasted text / file          2.4 report
+ 0.2 train cities               1.2 careers-page fetcher        2.2 ranking (Claude + Apply-Pending)
+ 0.3 station coordinates        1.3 browser intake              2.3 office distance (+ policy cache)
+ 0.4 LinkedIn export import     1.4 pasted text / file          2.4 report
 
 3. RESULTS                     4. APPLY                       5. TRACK
  3.1 results page               4.1 Build (resume)              5.1 add / update
-     (+ Pick for Build)         4.2 Render & verify             5.2 due / list / scan
-                                4.3 Review (score + panel)      5.3 applications page
-                                4.4 Recruit (letter + prep)
+     (+ Score, Pick, ?embed=1)  4.2 Render & verify             5.2 due / list / scan
+ 3.2 unified hub (index.html)   4.3 Review (score + panel)      5.3 applications page
+     (+ All Runs combined)      4.4 Recruit (letter + prep)
 
- All blocks read: job-kit.config.md, Master resume, profiles/, market rules
+ All blocks read: job-kit.config.md, Master resume, company_policies.json, profiles/, market rules
 ```
 
 ```
@@ -46,6 +46,12 @@
  IN : data/israel-rail.md
  DO : OpenStreetMap lookup, 1 req/s
  OUT: "Station @lat,lon" lines in data/israel-rail.md
+
+0.4 LinkedIn export import         import_linkedin.py
+ IN : LinkedIn export (.zip or folder), config, master
+ DO : probe public ATS boards for Company Follows.csv (--detect-ats),
+      audit Profile/Positions/Skills/Education vs master
+ OUT: LinkedIn Audit.md + suggested companies: YAML entries
 ```
 
 ### 1. INTAKE  (all four write the same posting record)
@@ -105,15 +111,16 @@
 
 2.2 ranking                        (Claude)
  IN : prefilter.json (review + skip-hint rows), posting texts, master, config
- DO : fit (Strong / Weak / Gap per requirement), seniority, location + mode
+ DO : fit (Strong / Weak / Gap per requirement), seniority, location + mode,
+      auto-populate company_policies.json via web search when mode/address unknown
  OUT: verdicts.json
-      { "<id>": { verdict: Apply|Maybe|Skip, reason,
+      { "<id>": { verdict: Apply|Apply-Pending|Maybe|Skip, reason,
                   strengths[], gaps[], question } }
 
-2.3 office distance                office_distance.py   (Apply/Maybe in train cities)
- IN : prefilter.json, verdicts.json, addresses.json (optional: id -> address),
+2.3 office distance                office_distance.py   (Apply/Apply-Pending/Maybe in train cities)
+ IN : prefilter.json, verdicts.json, addresses.json, company_policies.json,
       station coordinates from data/israel-rail.md
- DO : geocode office (OSM), nearest heavy-rail station, walking route
+ DO : geocode office (OSM, cached per company/city), nearest heavy-rail station, walking route
  OUT: "office" entry added to each row in verdicts.json
       (address, station, distance, minutes)
 
@@ -130,9 +137,15 @@
 3.1 results page                   build_results_page.py
  IN : prefilter.json, verdicts.json, postings/ (full text),
       Applications/applications.json (optional)
- DO : one self-contained HTML, filter / sort, Pick checkboxes -> copy Build prompt,
-      click row -> assessment + posting text
+ DO : one self-contained HTML, 0-10 weighted Score, filter / sort, Pick checkboxes,
+      ?embed=1 mode for hub embedding, click row -> assessment + posting text
  OUT: shortlist.html  (+ Applications tab, status on tracked rows)
+
+3.2 unified hub                    build_index.py
+ IN : Triage/*/, Applications/, config, master, LinkedIn Audit
+ DO : merge all runs into Triage/_all/shortlist.html (deduped),
+      single-tab SPA with Run switcher, inline Report (.md) & Docs viewer
+ OUT: <jobs folder>/index.html
 ```
 
 ### 4. APPLY  (only for jobs you pick)
