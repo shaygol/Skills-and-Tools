@@ -42,21 +42,42 @@ def place(s):
     return re.sub(r"[^a-z\u0590-\u05ff]+", "", (s or "").lower())
 
 
-def load_policies(path_or_jobs_folder):
-    """Load company_policies.json from a file path or jobs folder."""
-    if not path_or_jobs_folder:
-        return {}
-    p = str(path_or_jobs_folder)
-    if os.path.isdir(p):
-        p = os.path.join(p, "company_policies.json")
-    if not os.path.isfile(p):
+def _read_json_dict(path):
+    if not path or not os.path.isfile(path):
         return {}
     try:
-        with open(p, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
         return {}
     return {k.lower(): v for k, v in data.items() if isinstance(v, dict)}
+
+
+def _merge_company_entry(base, over):
+    merged = {**base, **over}
+    if isinstance(base.get("cities"), dict) or isinstance(over.get("cities"), dict):
+        cities = {**(base.get("cities") or {})}
+        for cname, cinfo in (over.get("cities") or {}).items():
+            if isinstance(cinfo, dict) and isinstance(cities.get(cname), dict):
+                cities[cname] = {**cities[cname], **cinfo}
+            else:
+                cities[cname] = cinfo
+        merged["cities"] = cities
+    return merged
+
+
+def load_policies(path_or_jobs_folder):
+    """Load merged company info: skill data/israel-companies.json + user companies.json (or company_policies.json)."""
+    skill_data = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "israel-companies.json")
+    out = _read_json_dict(skill_data)
+    if not path_or_jobs_folder:
+        return out
+    p = str(path_or_jobs_folder)
+    candidates = [os.path.join(p, "company_policies.json"), os.path.join(p, "companies.json")] if os.path.isdir(p) else [p]
+    for cp in candidates:
+        for k, v in _read_json_dict(cp).items():
+            out[k] = _merge_company_entry(out[k], v) if k in out else v
+    return out
 
 
 def _city_entry(policies, company, city):

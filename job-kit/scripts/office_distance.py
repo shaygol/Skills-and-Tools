@@ -147,7 +147,7 @@ def main():
     rows = json.load(open(a.prefilter, encoding="utf-8"))["rows"]
     ver = json.load(open(a.verdicts, encoding="utf-8"))
     addr = json.load(open(a.addresses, encoding="utf-8")) if a.addresses and os.path.exists(a.addresses) else {}
-    pol_path = a.policies or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(a.prefilter)))), "company_policies.json")
+    pol_path = a.policies or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(a.prefilter))))
     policies = load_policies(pol_path)
     tiers = {t.strip() for t in a.tiers.split(",")}
     done, cache = 0, {}

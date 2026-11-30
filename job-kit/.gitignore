@@ -2,6 +2,7 @@
 # or in a private/ folder here (ignored).
 private/
 job-kit.config.md
+companies.json
 company_policies.json
 index.html
 Triage/

@@ -1,0 +1,131 @@
+{
+  "_note": "Generic office addresses and public hybrid-policy notes for companies in Israel. Read-only base; user overrides live in <jobs_folder>/companies.json.",
+  "NVIDIA": {
+    "default_mode": "Hybrid, 2-3 days (team-driven)",
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Yitzhak Sadeh 4, Tel Aviv",
+        "mode": "Hybrid, 2-3 days (team-driven)"
+      },
+      "Be'er Sheva": {
+        "address": "Ha-Energya 77, Be'er Sheva",
+        "mode": "Hybrid, 2-3 days (team-driven)"
+      }
+    }
+  },
+  "Google": {
+    "default_mode": "Hybrid, 3 days (team-dependent)",
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Yigal Alon 98, Tel Aviv",
+        "mode": "Hybrid, 3 days (team-dependent)"
+      }
+    }
+  },
+  "Palo Alto Networks": {
+    "default_mode": "Hybrid, 3 days (FLEXWORK; team-dependent)",
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Yigal Alon 94, Tel Aviv",
+        "mode": "Hybrid, 3 days (FLEXWORK; team-dependent)"
+      }
+    }
+  },
+  "WEKA": {
+    "default_mode": "Hybrid (flexible, team-dependent)",
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "HaArba'a 28, Tel Aviv",
+        "mode": "Hybrid (flexible, team-dependent)"
+      }
+    }
+  },
+  "DriveNets": {
+    "default_mode": "Hybrid, 2-3 days (team-dependent)",
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Tozeret HaAretz 2, Tel Aviv",
+        "mode": "Hybrid, 2-3 days (team-dependent)"
+      },
+      "Ra'anana": {
+        "address": "Zarhin 1, Ra'anana",
+        "mode": "Hybrid, 2-3 days (team-dependent)"
+      }
+    }
+  },
+  "ServiceNow": {
+    "default_mode": "Hybrid, 2-3 days (work personas, team-dependent)",
+    "source": "web/policy"
+  },
+  "Cato Networks": {
+    "default_mode": "Hybrid, 3 days (web/policy; verify if 2 days possible)",
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Leonardo Da Vinci 2, Tel Aviv",
+        "mode": "Hybrid, 3 days (web/policy; verify if 2 days possible)"
+      }
+    }
+  },
+  "Annapurna Labs": {
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Menachem Begin 121, Tel Aviv"
+      }
+    }
+  },
+  "Meta": {
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Leonardo Da Vinci 2, Tel Aviv"
+      }
+    }
+  },
+  "Silverfort": {
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Leonardo Da Vinci 2, Tel Aviv"
+      }
+    }
+  },
+  "Island": {
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "HaMered 25, Tel Aviv"
+      }
+    }
+  },
+  "Orca AI": {
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "HaRakevet 68, Tel Aviv"
+      }
+    }
+  },
+  "Thales": {
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Menachem Begin 125, Tel Aviv"
+      }
+    }
+  },
+  "Dream": {
+    "source": "web/policy",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Menachem Begin 152, Tel Aviv"
+      }
+    }
+  }
+}
