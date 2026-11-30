@@ -930,5 +930,264 @@
         "address": "HaMada 6 (Mordot HaCarmel), Yokneam Illit"
       }
     }
+  },
+  "Astera Labs": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "asteralabs"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Zeev Jabotinsky 2 (Amot Atrium Tower), Ramat Gan"
+      },
+      "Ramat Gan": {
+        "address": "Zeev Jabotinsky 2 (Amot Atrium Tower), Ramat Gan"
+      },
+      "Haifa": {
+        "address": "Nahum Het 5, Tirat Carmel"
+      }
+    }
+  },
+  "Qualcomm": {
+    "public_api": false,
+    "ats_platform": "Eightfold AI",
+    "cities": {
+      "Haifa": {},
+      "Hod HaSharon": {}
+    }
+  },
+  "Arista Networks": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "smartrecruiters",
+      "id": "AristaNetworks"
+    },
+    "cities": {
+      "Petah Tikva": {
+        "address": "Yegi'a Kapayim 25 (Mindspace), Petah Tikva"
+      }
+    }
+  },
+  "NextSilicon": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "18.007",
+      "token": "817308A2873102E1845308A308A40B8308A205C"
+    },
+    "cities": {
+      "Givatayim": {
+        "address": "Itzhak Rabin 33 (Beit HaVered), Givatayim"
+      },
+      "Haifa": {}
+    }
+  },
+  "Morphisec": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "65.00C",
+      "token": "56C1B1C2B600208825F42B601B1C0AD8"
+    },
+    "cities": {
+      "Be'er Sheva": {}
+    }
+  },
+  "Broadcom": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "workday",
+      "id": "broadcom.wd1",
+      "token": "External_Career"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "George Weiss 17 (TAU Campus), Tel Aviv"
+      },
+      "Lod": {},
+      "Yakum": {
+        "address": "Yakum Business Park, Yakum"
+      },
+      "Yokneam": {},
+      "Nazareth": {}
+    }
+  },
+  "Cadence": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "workday",
+      "id": "cadence.wd1",
+      "token": "External_Careers"
+    },
+    "cities": {
+      "Petah Tikva": {
+        "address": "Aharon Bart 18, Kiryat Arieh, Petah Tikva"
+      },
+      "Haifa": {
+        "address": "Matam, Haifa"
+      }
+    }
+  },
+  "Ceragon": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "D3.003",
+      "token": "3D3131FF4C01AC57A61AC51E98131FF4C"
+    },
+    "cities": {
+      "Rosh HaAyin": {
+        "address": "Uri Ariav 3, Rosh HaAyin"
+      }
+    }
+  },
+  "Gilat": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "39.005",
+      "token": "935373E52DD52DD126A373E49A8935373E935"
+    },
+    "cities": {
+      "Petah Tikva": {
+        "address": "Yegia Kapayim 21, Kiryat Arye, Petah Tikva"
+      }
+    }
+  },
+  "Allot": {
+    "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "C4.009",
+      "token": "4C917ED1CB699217ED04C92B11217F2B11"
+    },
+    "cities": {
+      "Hod HaSharon": {
+        "address": "HaNagar 22, Hod HaSharon"
+      }
+    }
+  },
+  "Cisco": {
+    "public_api": false,
+    "ats_platform": "Phenom People / Cisco Careers",
+    "cities": {
+      "Netanya": {
+        "address": "Hamelacha 32, Sapir Industrial Zone, Netanya"
+      },
+      "Tel Aviv": {
+        "address": "Derech Menachem Begin 144 (Midtown), Tel Aviv"
+      }
+    }
+  },
+  "Lightbits Labs": {
+    "public_api": false,
+    "ats_platform": "Custom Careers Portal",
+    "cities": {
+      "Kfar Saba": {
+        "address": "Atir Yeda 17, Kfar Saba"
+      }
+    }
+  },
+  "Pliops": {
+    "public_api": false,
+    "ats_platform": "Comeet",
+    "cities": {
+      "Ramat Gan": {
+        "address": "Jabotinsky 2 (Amot Atrium Tower), Ramat Gan"
+      }
+    }
+  },
+  "Sandisk": {
+    "public_api": false,
+    "ats_platform": "Avature",
+    "cities": {
+      "Kfar Saba": {
+        "address": "Atir Yeda 8, Kfar Saba"
+      },
+      "Migdal Tefen": {
+        "address": "Sderot HaTa'asiya & Sderot HaGalil Junction, Migdal Tefen"
+      },
+      "Omer": {
+        "address": "Southwest Omer Industrial Park, Building 10, Omer"
+      }
+    }
+  },
+  "Synopsys": {
+    "public_api": false,
+    "ats_platform": "Avature",
+    "cities": {
+      "Ra'anana": {
+        "address": "HaPinina 6 (Infinity Park), Ra'anana"
+      },
+      "Haifa": {
+        "address": "Andrei Sakharov 9, Matam, Haifa"
+      }
+    }
+  },
+  "proteanTecs": {
+    "public_api": false,
+    "ats_platform": "Comeet",
+    "cities": {
+      "Haifa": {
+        "address": "Kdoshei Bagdad 36, Haifa"
+      },
+      "Tel Aviv": {
+        "address": "Menachem Begin 154 (Kardan Building), Tel Aviv"
+      }
+    }
+  },
+  "Hailo": {
+    "public_api": false,
+    "ats_platform": "Custom Careers Portal",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Yigal Alon 82 (Alon Towers), Tel Aviv"
+      }
+    }
+  },
+  "Valens Semiconductor": {
+    "public_api": false,
+    "ats_platform": "Custom Careers Portal",
+    "cities": {
+      "Hod HaSharon": {
+        "address": "HaNagar 8, Hod HaSharon"
+      }
+    }
+  },
+  "AudioCodes": {
+    "public_api": false,
+    "ats_platform": "Comeet",
+    "cities": {
+      "Lod": {
+        "address": "HaYarden 1, Airport City, Lod"
+      },
+      "Be'er Sheva": {}
+    }
+  },
+  "Radware": {
+    "public_api": false,
+    "ats_platform": "Oracle Taleo / Custom Careers",
+    "cities": {
+      "Tel Aviv": {
+        "address": "Raoul Wallenberg 22, Tel Aviv"
+      }
+    }
+  },
+  "Xsight Labs": {
+    "public_api": false,
+    "ats_platform": "Comeet",
+    "cities": {
+      "Tel Aviv": {},
+      "Kiryat Gat": {},
+      "Haifa": {}
+    }
+  },
+  "MaxLinear": {
+    "public_api": false,
+    "ats_platform": "Custom Careers Portal",
+    "cities": {
+      "Petah Tikva": {}
+    }
   }
 }
