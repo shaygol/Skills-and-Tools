@@ -14,8 +14,19 @@
         "address": "Yitzhak Sadeh 4, Tel Aviv",
         "mode": "Hybrid, 2-3 days (team-driven)"
       },
+      "Yokneam": {
+        "address": "HaKidma 26, Yokneam Illit",
+        "mode": "Hybrid, 2-3 days (team-driven)"
+      },
+      "Ra'anana": {
+        "address": "Zarchin 13, Ra'anana",
+        "mode": "Hybrid, 2-3 days (team-driven)"
+      },
       "Be'er Sheva": {
         "address": "Ha-Energya 77, Be'er Sheva",
+        "mode": "Hybrid, 2-3 days (team-driven)"
+      },
+      "Tel Hai": {
         "mode": "Hybrid, 2-3 days (team-driven)"
       }
     }
