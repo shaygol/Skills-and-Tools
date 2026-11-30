@@ -39,6 +39,23 @@
       "id": "intel.wd1",
       "token": "External",
       "facet": "locations=1e4a4eb3adf1013563ba9174bf817fcd|1e4a4eb3adf101f41cd29774bf8184cd|1e4a4eb3adf101cb242c9e74bf8189cd|1e4a4eb3adf101aaeda8a474bf818ecd"
+    },
+    "cities": {
+      "Haifa": {
+        "address": "Andre Sakharov St., Matam, Haifa"
+      },
+      "Petah Tikva": {
+        "address": "Em HaMoshavot 92, Petah Tikva"
+      },
+      "Kiryat Gat": {
+        "address": "Sderot Avatz 2, Kiryat Gat"
+      },
+      "Jerusalem": {
+        "address": "Ha-Marpe 10, Har Hotzvim, Jerusalem"
+      },
+      "Yakum": {
+        "address": "Yakum Business Park, Yakum"
+      }
     }
   },
   "Google": {
@@ -48,6 +65,9 @@
       "Tel Aviv": {
         "address": "Yigal Alon 98, Tel Aviv",
         "mode": "Hybrid, 3 days (team-dependent)"
+      },
+      "Haifa": {
+        "address": "Andrei Sakharov 9, Matam, Haifa"
       }
     }
   },
@@ -75,6 +95,18 @@
       "id": "enterpriseplatform.dell.com",
       "token": "CX_1001",
       "facet": "300000000471047"
+    },
+    "cities": {
+      "Herzliya": {
+        "address": "HaMada 7, Herzliya"
+      },
+      "Glil Yam": {
+        "address": "Kibbutz Glil Yam"
+      },
+      "Be'er Sheva": {
+        "address": "Ha-Energya 77, Be'er Sheva"
+      },
+      "Haifa": {}
     }
   },
   "Cato Networks": {
@@ -108,6 +140,11 @@
     "ats": {
       "ats": "greenhouse",
       "id": "vast"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Rokach Blvd 97, Tel Aviv"
+      }
     }
   },
   "WEKA": {
@@ -149,6 +186,11 @@
     "ats": {
       "ats": "smartrecruiters",
       "id": "ServiceNow"
+    },
+    "cities": {
+      "Petah Tikva": {
+        "address": "Aharon Bart 18, Petah Tikva"
+      }
     }
   },
   "Annapurna Labs": {
@@ -218,230 +260,658 @@
     }
   },
   "AppsFlyer": {
-    "ats": {"ats": "greenhouse", "id": "appsflyer"},
-    "cities": {"Herzliya": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "appsflyer"
+    },
+    "cities": {
+      "Herzliya": {
+        "address": "Maskit 14, Herzliya"
+      },
+      "Haifa": {
+        "address": "Andrei Sakharov 9 (Matam Building 25N), Haifa"
+      }
+    }
   },
   "Fiverr": {
-    "ats": {"ats": "smartrecruiters", "id": "fiverr"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "smartrecruiters",
+      "id": "fiverr"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Eliezer Kaplan 8, Tel Aviv"
+      }
+    }
   },
   "Gong": {
-    "ats": {"ats": "greenhouse", "id": "gongio"},
-    "cities": {"Ramat Gan": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "gongio"
+    },
+    "cities": {
+      "Ramat Gan": {
+        "address": "Menachem Begin 13 (Icon Tower), Ramat Gan"
+      }
+    }
   },
   "HP Inc.": {
-    "ats": {"ats": "greenhouse", "id": "hp"},
-    "cities": {"Nes Ziona": {}, "Kiryat Gat": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "hp"
+    },
+    "cities": {
+      "Nes Ziona": {
+        "address": "Ilan Ramon 4, Nes Ziona"
+      },
+      "Kiryat Gat": {},
+      "Netanya": {
+        "address": "HaTzoran 8, Netanya"
+      },
+      "Ra'anana": {
+        "address": "Dafna 9, Ra'anana"
+      }
+    }
   },
   "HiBob": {
-    "ats": {"ats": "smartrecruiters", "id": "hibob"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "smartrecruiters",
+      "id": "hibob"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Menachem Begin 148, Tel Aviv"
+      }
+    }
   },
   "Israel Aerospace Industries": {
-    "ats": {"ats": "greenhouse", "id": "iai"},
-    "cities": {"Lod": {}, "Yehud": {}, "Ashdod": {}, "Be'er Sheva": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "iai"
+    },
+    "cities": {
+      "Lod": {
+        "address": "Ben Gurion International Airport, Lod"
+      },
+      "Yehud": {
+        "address": "Industrial Zone, Yehud"
+      },
+      "Ashdod": {
+        "address": "Yitzchak Hanasi Blvd 100, Ashdod"
+      },
+      "Be'er Sheva": {
+        "address": "Advanced Technologies Park, Be'er Sheva"
+      },
+      "Haifa": {
+        "address": "Matam High-Tech Park, Haifa"
+      }
+    }
   },
   "JFrog": {
-    "ats": {"ats": "greenhouse", "id": "jfrog"},
-    "cities": {"Netanya": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "jfrog"
+    },
+    "cities": {
+      "Netanya": {
+        "address": "HaMachshev 3, Netanya"
+      }
+    }
   },
   "Moon Active": {
-    "ats": {"ats": "ashby", "id": "moonactive"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "ashby",
+      "id": "moonactive"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Mikve Israel 7, Tel Aviv"
+      }
+    }
   },
   "NICE": {
-    "ats": {"ats": "greenhouse", "id": "nice"},
-    "cities": {"Ra'anana": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "nice"
+    },
+    "cities": {
+      "Ra'anana": {
+        "address": "Zarhin 13, Ra'anana"
+      }
+    }
   },
   "Pagaya Technologies": {
-    "ats": {"ats": "greenhouse", "id": "pagaya"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "pagaya"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Menachem Begin 121 (Azrieli Sarona), Tel Aviv"
+      }
+    }
   },
   "Payoneer": {
-    "ats": {"ats": "greenhouse", "id": "payoneer"},
-    "cities": {"Petah Tikva": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "payoneer"
+    },
+    "cities": {
+      "Petah Tikva": {},
+      "Ramat HaSharon": {
+        "address": "Allied-BIG Tower, Big Glilot, Ramat HaSharon"
+      }
+    }
   },
   "Riskified": {
-    "ats": {"ats": "greenhouse", "id": "riskified"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "riskified"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Sha'ul HaMelech 37, Tel Aviv"
+      }
+    }
   },
   "Similarweb": {
-    "ats": {"ats": "greenhouse", "id": "similarweb"},
-    "cities": {"Givatayim": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "similarweb"
+    },
+    "cities": {
+      "Givatayim": {
+        "address": "Itzhak Rabin 33, Givatayim"
+      }
+    }
   },
   "Snyk": {
-    "ats": {"ats": "ashby", "id": "snyk"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "ashby",
+      "id": "snyk"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Menachem Begin 156, Tel Aviv"
+      }
+    }
   },
   "Taboola": {
-    "ats": {"ats": "greenhouse", "id": "taboola"},
-    "cities": {"Ramat Gan": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "taboola"
+    },
+    "cities": {
+      "Ramat Gan": {
+        "address": "Jabotinsky 2 (Atrium Tower), Ramat Gan"
+      }
+    }
   },
   "Verint Systems": {
-    "ats": {"ats": "ashby", "id": "verint"},
-    "cities": {"Herzliya": {}}
+    "ats": {
+      "ats": "ashby",
+      "id": "verint"
+    },
+    "cities": {
+      "Herzliya": {
+        "address": "Maskit 33, Herzliya"
+      }
+    }
   },
   "WalkMe": {
-    "ats": {"ats": "lever", "id": "walkme"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "lever",
+      "id": "walkme"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Walter Moses 1, Tel Aviv"
+      }
+    }
   },
   "Western Digital": {
-    "ats": {"ats": "smartrecruiters", "id": "westerndigital"},
-    "cities": {"Kfar Saba": {}, "Tefen": {}}
+    "ats": {
+      "ats": "smartrecruiters",
+      "id": "westerndigital"
+    },
+    "cities": {
+      "Kfar Saba": {
+        "address": "Atirei Yeda 8, Kfar Saba"
+      },
+      "Tefen": {}
+    }
   },
   "Wiz": {
-    "ats": {"ats": "greenhouse", "id": "wizinc"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "wizinc"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Eliezer Kaplan 8, Tel Aviv"
+      }
+    }
   },
   "Yotpo": {
-    "ats": {"ats": "greenhouse", "id": "yotpo"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "yotpo"
+    },
+    "cities": {
+      "Tel Aviv": {},
+      "Ramat Gan": {
+        "address": "Menachem Begin 13 (Icon Tower), Ramat Gan"
+      }
+    }
   },
   "Armis": {
-    "ats": {"ats": "smartrecruiters", "id": "armis"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "smartrecruiters",
+      "id": "armis"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Yitzhak Sadeh 8 (Acro Tower), Tel Aviv"
+      }
+    }
   },
   "Axonius": {
-    "ats": {"ats": "greenhouse", "id": "axonius"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "axonius"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Menachem Begin 132, Tel Aviv"
+      }
+    }
   },
   "BigID": {
-    "ats": {"ats": "greenhouse", "id": "bigid"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "bigid"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Mikve Israel 7, Tel Aviv"
+      }
+    }
   },
   "Fireblocks": {
-    "ats": {"ats": "greenhouse", "id": "fireblocks"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "fireblocks"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Derech HaShalom 14, Tel Aviv"
+      }
+    }
   },
   "Forter": {
-    "ats": {"ats": "greenhouse", "id": "forter"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "forter"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Menachem Begin 156, Tel Aviv"
+      }
+    }
   },
   "Orca Security": {
-    "ats": {"ats": "greenhouse", "id": "orcasecurity"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "orcasecurity"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Tushiya 3, Tel Aviv"
+      }
+    }
   },
   "Redis": {
-    "ats": {"ats": "ashby", "id": "redis"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "ashby",
+      "id": "redis"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Yigal Alon 94 (Alon 2 Tower), Tel Aviv"
+      }
+    }
   },
   "Salt Security": {
-    "ats": {"ats": "greenhouse", "id": "saltsecurity"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "saltsecurity"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Leonardo da Vinci 14, Tel Aviv"
+      }
+    }
   },
   "Transmit Security": {
-    "ats": {"ats": "greenhouse", "id": "transmitsecurity"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "transmitsecurity"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Yigal Alon 94 (Alon 1 Tower), Tel Aviv"
+      }
+    }
   },
   "SentinelOne": {
-    "ats": {"ats": "greenhouse", "id": "sentinellabs"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "greenhouse",
+      "id": "sentinellabs"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Menachem Begin 121 (Sarona Tower), Tel Aviv"
+      }
+    }
   },
   "Tipalti": {
     "public_api": false,
     "ats_platform": "Greenhouse (Embedded)",
-    "cities": {"Herzliya": {}}
+    "cities": {
+      "Herzliya": {},
+      "Tel Aviv": {
+        "address": "Pinchas Rosen 65, Tel Aviv"
+      }
+    }
   },
   "Deel": {
     "public_api": false,
     "ats_platform": "Custom Careers Portal",
-    "cities": {"Tel Aviv": {}}
+    "cities": {
+      "Tel Aviv": {
+        "address": "HaChashmonaim 103, Tel Aviv"
+      }
+    }
   },
   "Playtika": {
     "public_api": false,
     "ats_platform": "Custom Careers Portal",
-    "cities": {"Herzliya": {}}
+    "cities": {
+      "Herzliya": {
+        "address": "Hachoshlim 8, Herzliya"
+      }
+    }
   },
   "Microsoft": {
     "public_api": false,
     "ats_platform": "Eightfold / Microsoft Careers",
-    "cities": {"Herzliya": {}, "Tel Aviv": {}, "Haifa": {}}
+    "cities": {
+      "Herzliya": {
+        "address": "Alan Turing 3, Herzliya"
+      },
+      "Tel Aviv": {
+        "address": "Derech Menachem Begin 144 (Midtown), Tel Aviv"
+      },
+      "Haifa": {
+        "address": "Matam Tech Park Building 25, Haifa"
+      },
+      "Nazareth": {
+        "address": "Paulus 6th 104, Nazareth"
+      },
+      "Be'er Sheva": {
+        "address": "Torat HaYahasut 11, Be'er Sheva"
+      }
+    }
   },
   "Apple": {
     "public_api": false,
     "ats_platform": "Jobs at Apple",
-    "cities": {"Herzliya": {}, "Haifa": {}}
+    "cities": {
+      "Herzliya": {
+        "address": "Maskit 12, Herzliya"
+      },
+      "Haifa": {},
+      "Jerusalem": {}
+    }
   },
   "Check Point": {
     "public_api": false,
     "ats_platform": "Workday / Custom Careers",
-    "cities": {"Tel Aviv": {}}
+    "cities": {
+      "Tel Aviv": {
+        "address": "Shlomo Kaplan 5, Tel Aviv"
+      }
+    }
   },
   "CyberArk": {
     "public_api": false,
     "ats_platform": "Workday / Custom Careers",
-    "cities": {"Petah Tikva": {}, "Be'er Sheva": {}}
+    "cities": {
+      "Petah Tikva": {
+        "address": "Hapsagot 9 (Park Ofer 2), Petah Tikva"
+      },
+      "Be'er Sheva": {}
+    }
   },
   "Mobileye": {
     "public_api": false,
     "ats_platform": "SAP SuccessFactors",
-    "cities": {"Jerusalem": {}}
+    "cities": {
+      "Jerusalem": {
+        "address": "Shlomo Halevi 1, Har Hotzvim, Jerusalem"
+      },
+      "Tel Aviv": {
+        "address": "Mordechai Anilevich 52, Tel Aviv"
+      },
+      "Ramat Gan": {
+        "address": "Abba Hillel Silver 19 (One Tower), Ramat Gan"
+      },
+      "Haifa": {
+        "address": "Andrei Sakharov 9, Matam, Haifa"
+      }
+    }
   },
   "Rafael": {
     "public_api": false,
     "ats_platform": "Niloosoft Hunter",
-    "cities": {"Haifa": {}, "Tel Aviv": {}, "Be'er Sheva": {}}
+    "cities": {
+      "Haifa": {
+        "address": "P.O. Box 2250 (Machon David), Haifa"
+      },
+      "Tel Aviv": {},
+      "Be'er Sheva": {},
+      "Jerusalem": {
+        "address": "Shlomo Halevi 2, Har Hotzvim, Jerusalem"
+      },
+      "Shlomi": {
+        "address": "Shlomi Industrial Zone, Shlomi"
+      }
+    }
   },
   "Elbit Systems": {
     "public_api": false,
     "ats_platform": "Niloosoft / SAP",
-    "cities": {"Haifa": {}, "Nes Ziona": {}, "Rehovot": {}}
+    "cities": {
+      "Haifa": {
+        "address": "Advanced Technology Center, Matam, Haifa"
+      },
+      "Nes Ziona": {
+        "address": "Tamar Industrial Park, Nes Ziona"
+      },
+      "Rehovot": {
+        "address": "Kiryat Weizman, Rehovot"
+      },
+      "Karmiel": {
+        "address": "Lev Karmiel Industrial Zone, Karmiel"
+      },
+      "Holon": {
+        "address": "HaMerkava 29, Holon"
+      },
+      "Netanya": {
+        "address": "HaGavish 5, Poleg, Netanya"
+      },
+      "Be'er Sheva": {
+        "address": "Helkikei Haor 16, Be'er Sheva"
+      },
+      "Sderot": {
+        "address": "Sderot Industrial Complex, Sderot"
+      }
+    }
   },
   "Amdocs": {
     "public_api": false,
     "ats_platform": "SAP SuccessFactors",
-    "cities": {"Ra'anana": {}, "Sderot": {}}
+    "cities": {
+      "Ra'anana": {
+        "address": "HaPnina 8, Ra'anana"
+      },
+      "Sderot": {}
+    }
   },
   "SAP": {
     "public_api": false,
     "ats_platform": "SAP SuccessFactors",
-    "cities": {"Ra'anana": {}, "Tel Aviv": {}}
+    "cities": {
+      "Ra'anana": {
+        "address": "Eli Horowitz 14, Ra'anana"
+      },
+      "Tel Aviv": {
+        "address": "Menachem Begin 132 (Azrieli Triangular), Tel Aviv"
+      }
+    }
   },
   "IBM": {
     "public_api": false,
     "ats_platform": "IBM Careers / BrassRing",
-    "cities": {"Petah Tikva": {}, "Haifa": {}, "Tel Aviv": {}, "Be'er Sheva": {}}
+    "cities": {
+      "Petah Tikva": {
+        "address": "Em HaMoshavot 94, Petah Tikva"
+      },
+      "Haifa": {
+        "address": "Aba Khoushy 199 (Haifa University), Haifa"
+      },
+      "Tel Aviv": {},
+      "Be'er Sheva": {
+        "address": "Gav-Yam Negev ATP, Be'er Sheva"
+      },
+      "Givatayim": {
+        "address": "Shachar Tower, Givatayim"
+      }
+    }
   },
   "Wix": {
-    "ats": {"ats": "smartrecruiters", "id": "Wix2"},
-    "cities": {"Tel Aviv": {}, "Be'er Sheva": {}}
+    "ats": {
+      "ats": "smartrecruiters",
+      "id": "Wix2"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Yunitsman 5, Tel Aviv"
+      },
+      "Be'er Sheva": {}
+    }
   },
   "Melio": {
-    "ats": {"ats": "ashby", "id": "Melio-payments"},
-    "cities": {"Tel Aviv": {"address": "HaArba'a 28, Tel Aviv"}}
+    "ats": {
+      "ats": "ashby",
+      "id": "Melio-payments"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "HaArba'a 28, Tel Aviv"
+      }
+    }
   },
   "Cyera": {
-    "ats": {"ats": "comeet", "id": "17.008", "token": "7182A90154871823783FD838C031A802378"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "comeet",
+      "id": "17.008",
+      "token": "7182A90154871823783FD838C031A802378"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Osvaldo Aranha 24 (Landmark Tower), Tel Aviv"
+      }
+    }
   },
   "Claroty": {
-    "ats": {"ats": "comeet", "id": "F2.004", "token": "2F4EC42F42F45E814AC1A945E814AC5E8"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "comeet",
+      "id": "F2.004",
+      "token": "2F4EC42F42F45E814AC1A945E814AC5E8"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Tozeret Haaretz 3, Tel Aviv"
+      }
+    }
   },
   "Aqua Security": {
-    "ats": {"ats": "comeet", "id": "91.001", "token": "191644966966644E194B3191644644"},
-    "cities": {"Ramat Gan": {}}
+    "ats": {
+      "ats": "comeet",
+      "id": "91.001",
+      "token": "191644966966644E194B3191644644"
+    },
+    "cities": {
+      "Ramat Gan": {
+        "address": "Menahem Begin 5, Ramat Gan"
+      }
+    }
   },
   "Pentera": {
-    "ats": {"ats": "comeet", "id": "C5.00D", "token": "5CD1D013435289B343501D012E682E68289B"},
-    "cities": {"Petah Tikva": {}}
+    "ats": {
+      "ats": "comeet",
+      "id": "C5.00D",
+      "token": "5CD1D013435289B343501D012E682E68289B"
+    },
+    "cities": {
+      "Petah Tikva": {},
+      "Tel Aviv": {
+        "address": "Menachem Begin 132, Tel Aviv"
+      }
+    }
   },
   "Coralogix": {
-    "ats": {"ats": "comeet", "id": "06.004", "token": "604241801E141E1460430200604604"},
-    "cities": {"Tel Aviv": {}}
+    "ats": {
+      "ats": "comeet",
+      "id": "06.004",
+      "token": "604241801E141E1460430200604604"
+    },
+    "cities": {
+      "Tel Aviv": {},
+      "Ramat Gan": {
+        "address": "Aba Hilel 21, Ramat Gan"
+      }
+    }
   },
   "Global-e": {
-    "ats": {"ats": "comeet", "id": "62.002", "token": "262988131015727264C41572E4C10AE10AE"},
-    "cities": {"Petah Tikva": {}}
+    "ats": {
+      "ats": "comeet",
+      "id": "62.002",
+      "token": "262988131015727264C41572E4C10AE10AE"
+    },
+    "cities": {
+      "Petah Tikva": {
+        "address": "Basel 25, Petah Tikva"
+      }
+    }
   },
   "Outbrain": {
     "public_api": false,
     "ats_platform": "Greenhouse EU",
-    "cities": {"Netanya": {}}
+    "cities": {
+      "Netanya": {
+        "address": "Arieh Regev 6, Netanya"
+      }
+    }
   },
   "monday.com": {
     "public_api": false,
     "ats_platform": "Custom Careers Portal",
-    "cities": {"Tel Aviv": {}}
+    "cities": {
+      "Tel Aviv": {
+        "address": "Yitzhak Sadeh 6, Tel Aviv"
+      }
+    }
   }
 }
