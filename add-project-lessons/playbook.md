@@ -4,7 +4,7 @@ Generic lessons from real projects, written so they apply to any app. Each lesso
 
 No project, client or product names, no people, no URLs to private systems, no secrets. Project-specific notes stay with the project. To add lessons, use the add-project-lessons skill ([SKILL.md](SKILL.md), in this folder).
 
-Last updated: 2026-11-29.
+Last updated: 2026-11-30.
 
 ## Product and UX
 
@@ -42,6 +42,10 @@ Last updated: 2026-11-29.
 17. **Exclude admin and dev traffic from product usage metrics, but keep it in real AI spend.** Mark admin browsers locally for visit counters and tag admin API calls on the server so user, project, and call-count metrics reflect real customers without hiding actual model bills. Why: testing on production inflated daily visits and check counts, making real adoption hard to read. Seen in: 1.
 18. **Keep database and auth SDK imports out of UI components and contexts, with zero runtime overhead.** Route all client subscriptions and queries through service modules and server stores behind interfaces. Why: direct SDK calls inside components and contexts scatter database coupling; moving them to services adds zero latency while preparing for a future backend swap. Seen in: 1.
 19. **Run CI stages in parallel with browser caching and dynamic test discovery.** Split unit tests, database emulator tests, and browser E2E tests into parallel jobs, cache the browser binary, and discover test files dynamically. Why: running everything sequentially and re-downloading the browser on every run made CI slow even when unit tests took only seconds. Seen in: 1.
+20. **Enforce CSP and HSTS early, and pair `npm audit --omit=dev --audit-level=critical` with Dependabot.** Report-only CSP does not block attacks, and `npm audit` on devDependencies can break CI on transitive CLI advisories that never ship to production. Why: running `npm audit --audit-level=high` across all packages failed CI on a transitive dev-emulator dependency. Seen in: 1.
+21. **Pair 7-day PITR with weekly (not daily) scheduled backups for early-stage databases.** Point-in-time recovery already covers minute-by-minute restores for the last week, so daily snapshots duplicate storage cost. Why: daily backups alongside PITR added unnecessary backup volume for a low-traffic database. Seen in: 1.
+22. **Avoid reserved keywords like `click` as Mermaid `classDef` names.** GitHub's Mermaid renderer parses `click` as a link/callback directive and fails to render the diagram. Why: `classDef click ...` caused a parse error on the README pipeline diagram. Seen in: 1.
+23. **Update static route-guard tests when splitting server route modules.** Regex checks that scan only the main server file break or miss routes once endpoints move into separate files. Why: extracting routes into a module caused the static POST-route guard test to fail with a lower route count. Seen in: 1.
 
 ## Working with AI agents
 
@@ -86,6 +90,7 @@ Each item is a yes/no check.
 ### Infrastructure
 
 - [ ] Database rules deploy automatically and are tested
+- [ ] Database PITR and scheduled backups enabled, with periodic restore drills
 - [ ] CI is green, emulator tests run
 - [ ] Domain, Google sign-in (authorized domain, redirect), sitemap, canonical and robots are correct
 - [ ] One real test against the production model with real input
