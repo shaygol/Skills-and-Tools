@@ -690,6 +690,25 @@ class PostingsIOTest(Tmp):
         self.assertIsInstance(banned, list)
         self.assertIn(limit, (None, 1))
 
+        clean_layout = (
+            "Alex Example\nCity | 050-000-0000\nSummary\nSenior systems engineer.\n"
+            "Skills\n◦ Languages: C, Python.\n◦ Tools: Git, Docker.\nEducation\n2020: BSc CS"
+        )
+        self.assertEqual(rc.check_stream_order(clean_layout, clean_layout), [])
+
+        scrambled_raw = (
+            "Summary\nSenior systems engineer.\nSkills\nEducation\n2020: BSc CS\n"
+            "Alex Example\nCity | 050-000-0000\nLanguages: C, Python.\n◦\nTools: Git, Docker.\n◦"
+        )
+        stream_issues = rc.check_stream_order(clean_layout, scrambled_raw)
+        self.assertEqual(len(stream_issues), 2, stream_issues)
+        self.assertTrue(any("top header" in i for i in stream_issues))
+        self.assertTrue(any("detaches body/bullet" in i for i in stream_issues))
+
+        tpl = h.read(os.path.join(h.SKILL, "templates", "resume-template.html"))
+        self.assertIn("https://www.linkedin.com/in/example", tpl)
+        self.assertNotRegex(tpl, r"(?:header|li|li:before)\s*\{[^}]*position\s*:\s*(?:relative|absolute)")
+
     def test_import_linkedin_zip(self):
         import zipfile
         il = h.load("import_linkedin")

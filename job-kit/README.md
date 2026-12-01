@@ -31,7 +31,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `scripts/fetch_careers.py` | Fetches open positions from company careers pages (Greenhouse, Lever, Ashby, SmartRecruiters, Comeet, Workday, Oracle Recruiting Cloud, Phenom) in the same posting format |
 | `scripts/postings_io.py` | Saves and reads postings: one JSON line per job in `postings.jsonl` (older one-Markdown-file-per-job folders are still read); also a command for adding a posting read in the browser or pasted |
 | `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master (with Delta Triage and optional `company_policies.json` cache) |
-| `scripts/render_and_check.py` | Renders a resume/cover letter HTML to PDF via headless Edge/Chrome and checks page limit, placeholders and banned phrases |
+| `scripts/render_and_check.py` | Renders a resume/cover letter HTML to PDF via headless Edge/Chrome and checks page limit, placeholders, banned phrases and raw PDF text-stream order (via Poppler or PyMuPDF) |
 | `templates/resume-template.html` | One-page resume design with placeholder content |
 | `tests/` | Leak checks, data sanity checks and script tests (`python tests/run_tests.py`) |
 
@@ -48,7 +48,7 @@ Then ask, for example: "Build a resume for this posting", "Review my resume", or
 
 - Python 3 (standard library only) for the Triage scripts. Automated access to LinkedIn is against its terms: use the fetcher only for your own job search, at its default pace.
 
-- poppler-utils (`pdfinfo`, `pdftotext`, `pdffonts`, `pdftoppm`) for checks.
+- `poppler-utils` (`pdfinfo`, `pdftotext`, `pdffonts`, `pdftoppm`) or Python `pymupdf` (`pip install pymupdf`, convenient on Windows) for PDF text, stream-order and PNG checks.
 - A headless Chromium (Playwright, Chrome or Edge) to render HTML to PDF.
 
 ## Tests
