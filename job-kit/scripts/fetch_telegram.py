@@ -191,7 +191,7 @@ def pick_link(links, body, channel, msg_id):
 
 
 def fetch_channel(channel, out_folder, days=14, since=None, max_pages=10, delay=1.5,
-                  min_chars=60, keep_all=False, keywords=None, today=None, fetcher=None):
+                  min_chars=60, keep_all=False, keywords=None, title_matchers=None, today=None, fetcher=None):
     refuse_inside_skill(out_folder)
     ch = normalize_channel(channel)
     if not ch or ch.startswith("+"):
@@ -249,6 +249,8 @@ def fetch_channel(channel, out_folder, days=14, since=None, max_pages=10, delay=
                 for idx, item in enumerate(digest_items, 1):
                     if kw_list and not any(k in item["body"].lower() for k in kw_list):
                         continue
+                    if not keep_all and title_matchers and not any(p.search(item["title"]) for p in title_matchers):
+                        continue
                     stats["matched"] += 1
                     jid = f"tg-{ch}-{mid}-{idx}"
                     if jid in have:
@@ -275,6 +277,9 @@ def fetch_channel(channel, out_folder, days=14, since=None, max_pages=10, delay=
                 continue
             if kw_list and not any(k in body.lower() for k in kw_list):
                 continue
+            title = wa.extract_title(body)
+            if not keep_all and title_matchers and not any(p.search(title) or p.search(body[:200]) for p in title_matchers):
+                continue
             stats["matched"] += 1
 
             jid = f"tg-{ch}-{mid}"
@@ -284,7 +289,7 @@ def fetch_channel(channel, out_folder, days=14, since=None, max_pages=10, delay=
 
             rec = {
                 "id": jid,
-                "title": wa.extract_title(body),
+                "title": title,
                 "company": wa.extract_company(body) or f"Telegram ({ch})",
                 "location": wa.extract_location(body),
                 "mode": wa.extract_mode(body),
@@ -330,6 +335,17 @@ def main():
         ap.error("Provide --channel or a --config with a telegram: list")
 
     kw = [k.strip() for k in a.keywords.split(",") if k.strip()] if a.keywords else None
+    title_matchers = None
+    if a.config and not kw and not a.keep_all:
+        import fetch_careers as fc
+        gkw = [k.lower() for k in fc.config_value(a.config, "careers_keywords")]
+        if gkw:
+            title_matchers = [fc._term_pattern(k) for k in gkw]
+        else:
+            title_matchers = fc.derive_title_matchers(
+                fc.config_value(a.config, "target_titles"),
+                fc.config_value(a.config, "extra_keywords"),
+            ) or None
     total_saved = 0
     for ch in channels:
         try:
@@ -343,6 +359,7 @@ def main():
                 min_chars=a.min_chars,
                 keep_all=a.keep_all,
                 keywords=kw,
+                title_matchers=title_matchers,
             )
             total_saved += st["saved"]
             print(

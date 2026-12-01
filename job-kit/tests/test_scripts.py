@@ -924,6 +924,17 @@ class FetchTelegramTest(Tmp):
         self.assertEqual(rows[0]["location"], "Tel Aviv")
         self.assertEqual(rows[1]["company"], "BetaChip")
         self.assertEqual(rows[1]["mode"], "Remote")
+        # With title_matchers derived from target_titles, non-matching roles are filtered out automatically
+        fc = h.load("fetch_careers")
+        pats = fc.derive_title_matchers(["Senior C++ Engineer"], ["embedded"])
+        out_dir2 = os.path.join(self.tmp, "digest_filtered")
+        digest_noisy = digest_html.replace("Embedded Systems Engineer", "Account Executive Sales")
+        st2 = mod.fetch_channel(
+            "digest_ch", out_dir2, since="2026-11-20", delay=0, title_matchers=pats,
+            fetcher=lambda u: digest_noisy if "before=" not in u else "",
+        )
+        self.assertEqual(st2["saved"], 1)
+        self.assertEqual(postings_io.load(out_dir2)[0]["title"], "Senior C++ Engineer")
 
 
 class FetchCareersPhenomTest(Tmp):
