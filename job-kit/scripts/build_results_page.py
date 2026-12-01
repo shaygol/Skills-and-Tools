@@ -128,6 +128,9 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.leng
    .forEach(([k,v])=>{if(v){d2.appendChild(el("dt",k));d2.appendChild(el("dd",v))}});td.appendChild(d2)}
  if(r.app){td.appendChild(el("h3","Application"));const d3=el("dl");
   [["Status",r.app.status],["Applied",r.app.applied],["Next step",r.app.next?r.app.next.date+" "+r.app.next.action:""]].forEach(([k,v])=>{if(v){d3.appendChild(el("dt",k));d3.appendChild(el("dd",v))}});td.appendChild(d3)}
+ if(r.conns&&r.conns.list&&r.conns.list.length){td.appendChild(el("h3","1st-degree connections ("+r.conns.count+")"));const ul=el("ul");
+  r.conns.list.forEach(c=>{const li=el("li");li.appendChild(document.createTextNode(c.name+(c.role?" — "+c.role:"")+" "));
+   if(/^https:\/\/[^\s"'<>]+$/.test(c.url||"")){const a=el("a","LinkedIn");a.href=c.url;a.target="_blank";a.rel="noopener noreferrer";li.appendChild(a)}ul.appendChild(li)});td.appendChild(ul)}
  section(td,"Pre-filter hints",r.hints);
  td.appendChild(el("h3","Posting text"));td.appendChild(el("div",r.desc||"Posting text not available.","desc"));return tr}
 function render(){
@@ -147,13 +150,14 @@ function render(){
   const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";sc.style.color=r.score>=7.5?"var(--apply)":r.score>=5.5?"var(--maybe)":"var(--mut)";
   const rc=cell(tr,r.title);let pend="";try{pend=(JSON.parse(localStorage.getItem("shortlist-pending")||"{}"))[r.id]||""}catch(e){}
  const stVal=(r.app&&r.app.status)||pend;if(stVal){const b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=stVal;b.title=r.app?"Application tracked":"Marked locally (paste copied prompt in chat to save)";rc.appendChild(b)}
-  cell(tr,r.company);cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.why,"n");
+  const cc=cell(tr,r.company);if(r.conns&&r.conns.count){const cb2=document.createElement("span");cb2.className="tag st Apply";cb2.textContent=r.conns.count+" conn";cb2.title=r.conns.list.slice(0,3).map(c=>c.name+(c.role?" ("+c.role+")":"")).join(" | ");cc.appendChild(cb2)}
+  cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
 filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
 render();
 // ---- Applications tab (data from track.py) ----
-function stCls(s){return ["offer","accepted"].includes(s)?"Apply":s==="ready"?"Maybe":["rejected","withdrawn","no-response"].includes(s)?"Skip":"Other"}
+function stCls(s){return ["offer","accepted"].includes(s)?"Apply":["ready","outreach"].includes(s)?"Maybe":["rejected","withdrawn","no-response"].includes(s)?"Skip":"Other"}
 const APPS=DATA.apps||[],CLOSED=["accepted","rejected","withdrawn","no-response"];
 const pad=n=>String(n).padStart(2,"0"),now=new Date(),TODAY=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
 const ageDays=d=>d?Math.round((new Date(TODAY)-new Date(d))/864e5):null;
@@ -273,10 +277,26 @@ def weighted_score(r, v, verdict):
     return round(max(0.0, min(10.0, total)), 1)
 
 
+def _norm_company(name):
+    s = re.sub(r"\b(inc|ltd|corp|corporation|technologies|technology|networks|labs|group|co)\b", "", name or "", flags=re.I)
+    return re.sub(r"[^a-z0-9]+", "", s.lower())
+
+
+def load_connections(path, jobs_folder):
+    cpath = path or (os.path.join(os.path.abspath(jobs_folder), "connections.json") if jobs_folder else "")
+    if not cpath or not os.path.isfile(cpath):
+        return {}
+    try:
+        return json.load(open(cpath, encoding="utf-8")).get("by_company", {})
+    except Exception:
+        return {}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefilter", help="prefilter.json of a triage run (optional with --applications)")
     ap.add_argument("--applications", help="applications.json from track.py: adds the Applications tab")
+    ap.add_argument("--connections", help="optional connections.json from import_linkedin.py (auto-discovered in jobs folder)")
     ap.add_argument("--jobs-folder", help="jobs folder the application file paths are relative to (default: two levels above applications.json)")
     ap.add_argument("--verdicts")
     ap.add_argument("--postings", help="folder of saved postings (default: postings/ next to prefilter.json; postings.jsonl or old .md files)")
@@ -289,7 +309,9 @@ def main():
     pf = json.load(open(a.prefilter, encoding="utf-8")) if a.prefilter else {"rows": [], "read": 0}
     ver = json.load(open(a.verdicts, encoding="utf-8")) if a.verdicts and os.path.exists(a.verdicts) else {}
     pdir = a.postings or (os.path.join(os.path.dirname(os.path.abspath(a.prefilter)), "postings") if a.prefilter else "")
+    inferred_jobs = a.jobs_folder or (os.path.dirname(os.path.dirname(os.path.abspath(a.applications))) if a.applications else (os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(a.prefilter)))) if a.prefilter else ""))
     apps = load_apps(a.applications, a.jobs_folder, a.out) if a.applications else None
+    conns_by_co = load_connections(a.connections, inferred_jobs)
     by_job = {x["job_id"]: x for x in (apps or []) if x.get("job_id")}
 
     texts = {}
@@ -315,6 +337,11 @@ def main():
         if r["id"] in by_job:
             x = by_job[r["id"]]
             rows[-1]["app"] = {"status": x.get("status", ""), "applied": x.get("applied", ""), "next": x.get("next")}
+        if conns_by_co:
+            ck = _norm_company(r.get("company", ""))
+            clist = conns_by_co.get(ck) or []
+            if clist:
+                rows[-1]["conns"] = {"count": len(clist), "list": clist[:5]}
     n = lambda x: sum(1 for r in rows if r["v"] == x)
     ap_note = f"Apply-Pending {n('Apply-Pending')}, " if n("Apply-Pending") else ""
     summary = (f"{len(rows)} postings. Apply {n('Apply')}, {ap_note}Maybe {n('Maybe')}, Skip {n('Skip')}, "

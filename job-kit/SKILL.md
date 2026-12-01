@@ -21,7 +21,14 @@ One package for job applications. Five options on one shared base (config, rules
 
 ### Config (read first, every time)
 
-Personal details live in `job-kit.config.md` in the user's jobs folder, never in this skill. Locate that folder in this order: a path the user gives in the request; the `JOB_KIT_HOME` environment variable; a path saved in your memory from an earlier session; the working folder. If none of these has a config, ask the user once: "Where is your job-kit personal folder (the one with job-kit.config.md)? I can create it there." Then save the path in memory if you have it (so the question is never asked again) and use that folder for everything personal: config, master resume, postings, triage reports, resumes and letters. If it is missing, copy `config.example.md` from this skill, fill what you can from the user's files, ask only for what is left, and save it.
+Personal details live in `job-kit.config.md` in the user's jobs folder, never in this skill. Locate that folder in this order: a path the user gives in the request; the `JOB_KIT_HOME` environment variable; a path saved in your memory from an earlier session; the working folder.
+
+**First-run onboarding (when no `job-kit.config.md` exists yet):** keep it to **one short, guided step** — never repeat the folder question across turns and never dump a long bullet menu of options.
+- When the host UI supports interactive multiple-choice prompts (such as `ask_question`) and the user gave no specific posting/link or command yet, present clickable choices for the mode (`Triage`, `Build`, `Review`, `Recruit`, `Track`, plus `Open dashboard` when `<jobs folder>/index.html` exists) and, on first run, whether to initialize in the current folder or an existing path. If the user already gave a URL or clear action, skip the menu and proceed directly. Do not auto-open `index.html` on every invocation — link to it, and open it only when the user asks or after a full Triage run.
+- Default to creating the setup in the current working folder (mentioning in one clause that they can give an existing folder path instead).
+- Ask in one compact message for only what is needed to bootstrap: (1) their current resume (file path, PDF/MD, or LinkedIn export `.zip`), (2) home city and target role titles, and (3) what they want to do first (if not already stated).
+- If the user skips the folder question and jumps straight to an action (e.g., "Triage"), accept the current working folder automatically, create `job-kit.config.md` from `config.example.md` with whatever facts you have, and ask in plain words whether to scan open roles for their target titles automatically or evaluate a specific job/search link they paste — never expose internal filenames or jargon (such as `"Israel catalog"` or `data/israel-companies.json`) to the user.
+- Once the folder is chosen, save its path in memory if available so the question is never asked again, fill `job-kit.config.md` from the user's resume/files, and only ask for remaining missing fields.
 
 The config gives: the user's name and contact details, the jobs folder, the master resume path, the current general resume, the resume template, the profiles folder, the market (for example `israel`), page limit, extra banned phrases, design notes and any personal rules. Personal rules in the config override this skill where they conflict.
 
@@ -243,7 +250,7 @@ python <skill folder>/scripts/track.py --jobs-folder "<jobs folder>" <command> .
 
 Fields for `add` and `update`: `--status`, `--date` (when it happened; default today), `--channel` (how it was sent: LinkedIn Easy Apply, company site, referral, recruiter, email), `--contact` (to whom: name and role), `--resume <file>`, `--cover-letter <file>`, `--note`, `--next <date> --action "<what>"`, and for `update` also `--done` (the next step was done). Job IDs are kept exactly as the source gives them, including a source prefix such as `gh-123`.
 
-**Statuses:** `ready` (resume built, not sent), `applied`, `screening` (recruiter or HR call), `interview`, `offer`, and the closed ones `accepted`, `rejected`, `withdrawn`, `no-response`. Each status sets a default next step: ready → send within 2 days, applied → follow up after 7 days, screening or interview → ask for an update after 5 days, offer → answer within 3 days; a closed status clears it. When the user gives a date (an interview on Tuesday at 10), set it with `--next` and `--action`. Never guess a status: "I talked to them" is a note until the user says what came of it.
+**Statuses:** `outreach` (pre-application recruiter/referral message, no CV sent yet), `ready` (resume built, not sent), `applied`, `screening` (recruiter or HR call), `interview`, `offer`, and the closed ones `accepted`, `rejected`, `withdrawn`, `no-response`. Each status sets a default next step: outreach → follow up after 3 days, ready → send within 2 days, applied → follow up after 7 days, screening or interview → ask for an update after 5 days, offer → answer within 3 days; a closed status clears it. When the user gives a date (an interview on Tuesday at 10), set it with `--next` and `--action`. Never guess a status: "I talked to them" is a note until the user says what came of it.
 
 **Which resume was sent:** `--resume` copies the file to `<company folder>/Sent/<date> - <file name>` and stores its SHA-256, so the exact version sent stays available after the working copy changes. Give the file that was actually sent (the PDF from Build, or the general resume). If the user does not say which, ask once; if they don't know, record the most likely one and say so in `--note`.
 
@@ -256,6 +263,13 @@ Fields for `add` and `update`: `--status`, `--date` (when it happened; default t
 **Page:** the result page (section 5a) has an Applications tab: status, role, company, date applied, sent via, to, the resume copy sent (a link to the file), next step (red when due) and last update; filters Active / Follow-up due / Closed / All; clicking a row shows the timeline, the files sent with their hashes, the triage verdict with a link to its shortlist, and the posting link. Show the page after a change the user will want to see, and give its path.
 
 Before reporting: run `list` and check the change is there as the user said it (status, dates, contact, file).
+
+## 5c. LinkedIn profile and outreach
+
+- **Public-safe copy:** LinkedIn is public. Keep About and role descriptions shorter and higher-level than a resume, and strip employer-internal project, tool, layer, chip-family, and internal group names (keep public industry standards and technologies only). Check any LinkedIn copy against `<jobs folder>/private-terms.txt` when that file exists.
+- **Connect note limit:** Free LinkedIn accounts cap "Add a note" invitations at **200 characters** (300 is Premium only). Count exact characters and stay under 200 unless the user says they have Premium.
+- **Verify after edits:** Ask the user to export `Resources → Save to PDF` from their profile and inspect it for date overlaps, split company entries (same employer spelled two ways), or stale skills.
+- **1st-degree connections:** When the user provides a Complete LinkedIn data export (`.zip` with `Connections.csv`), run `python <skill folder>/scripts/import_linkedin.py --export "<export.zip>" --config "<jobs folder>/job-kit.config.md" --master "<jobs folder>/<master>" --connections-out "<jobs folder>/connections.json"`. `build_results_page.py` auto-discovers `connections.json` in the jobs folder and surfaces 1st-degree contacts on every shortlist row.
 
 ## 6. Render and verify
 

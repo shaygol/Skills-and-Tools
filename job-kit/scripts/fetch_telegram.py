@@ -194,6 +194,10 @@ def pick_link(links, body, channel, msg_id):
 
 _JSONLD_RE = re.compile(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.S | re.I)
 _GENERIC_INDEX_RE = re.compile(r"^/?(?:[a-z]{2}/)?(?:careers?|jobs?|open-positions?|join-us)?/?$", re.I)
+_COMEET_UID_RE = re.compile(r'company[-_]uid["\']?\s*[:=]\s*["\']([0-9A-F]{2}\.[0-9A-F]{3})["\']', re.I)
+_COMEET_TOKEN_RE = re.compile(r'token["\']?\s*[:=]\s*["\']([0-9A-F]{16,})["\']', re.I)
+_COMEET_POS_RE = re.compile(r'(?:position-|/)([0-9A-F]{2})[._]([0-9A-F]{3})(?:[/?#]|$)', re.I)
+_JD_SECTION_RE = re.compile(r'(?:requirements?|responsibilities|qualifications|about the role|what you.?ll do|דרישות)', re.I)
 
 
 def is_direct_job_url(url):
@@ -209,6 +213,12 @@ def is_direct_job_url(url):
     if _GENERIC_INDEX_RE.match(parts.path or "") and not parts.query:
         return False
     return True
+
+
+def _clean_html_text(raw_html):
+    txt = re.sub(r"(?is)<(?:script|style|noscript|svg)\b[^>]*>.*?</(?:script|style|noscript|svg)>", " ", raw_html)
+    txt = html_lib.unescape(_TAG_RE.sub("", _BR_RE.sub("\n", re.sub(r"(?i)</p>|</div>|</li>|</h\d>", "\n", txt)))).strip()
+    return re.sub(r"\n{3,}", "\n\n", txt)
 
 
 def _extract_jd_from_html(page_html):
@@ -227,11 +237,46 @@ def _extract_jd_from_html(page_html):
                 continue
             desc = node.get("description")
             if isinstance(desc, str) and len(desc) >= 120:
-                txt = html_lib.unescape(_TAG_RE.sub("", _BR_RE.sub("\n", re.sub(r"(?i)</p>|</div>|</li>|</h\d>", "\n", desc)))).strip()
-                txt = re.sub(r"\n{3,}", "\n\n", txt)
+                txt = _clean_html_text(desc)
                 if len(txt) >= 120:
                     return txt
+    for tag in ("main", "article"):
+        m = re.search(rf"(?is)<{tag}\b[^>]*>(.*?)</{tag}>", page_html)
+        if m:
+            txt = _clean_html_text(m.group(1))
+            if len(txt) >= 250 and _JD_SECTION_RE.search(txt):
+                return txt[:12000]
     return ""
+
+
+def _enrich_from_comeet_embed(url, page_html, get_page):
+    """If a custom/Webflow page embeds COMEET.init, fetch full position details from Comeet's public API."""
+    m_uid = _COMEET_UID_RE.search(page_html)
+    m_tok = _COMEET_TOKEN_RE.search(page_html)
+    m_pos = _COMEET_POS_RE.search(url)
+    if not (m_uid and m_tok and m_pos):
+        return "", "", ""
+    pos_uid = f"{m_pos.group(1).upper()}.{m_pos.group(2).upper()}"
+    api_url = (f"https://www.comeet.co/careers-api/2.0/company/{m_uid.group(1)}"
+               f"/positions/{pos_uid}?token={m_tok.group(1)}&details=true")
+    try:
+        data = json.loads(get_page(api_url))
+    except Exception:
+        return "", "", ""
+    parts = []
+    for sec in (data.get("details") or []):
+        name = (sec.get("name") or "").strip()
+        val = _clean_html_text(sec.get("value") or "")
+        if val:
+            parts.append((f"{name}\n{val}" if name else val).strip())
+    jd = "\n\n".join(parts)
+    loc_obj = data.get("location") or {}
+    loc = loc_obj.get("city") or loc_obj.get("name") or ""
+    addr = loc_obj.get("street_name") or ""
+    if addr and jd:
+        jd += f"\n\nOffice Address: {addr}" + (f", {loc}" if loc else "")
+    mode = (data.get("workplace_type") or "").strip()
+    return jd, loc, mode
 
 
 def enrich_from_link(rec, page_fetcher=None):
@@ -242,12 +287,17 @@ def enrich_from_link(rec, page_fetcher=None):
         get_page = page_fetcher or fetch_html
         page_html = get_page(rec["link"])
         jd = _extract_jd_from_html(page_html)
+        c_loc = c_mode = ""
+        if not jd or not rec.get("mode") or rec["mode"] == "unknown":
+            c_jd, c_loc, c_mode = _enrich_from_comeet_embed(rec["link"], page_html, get_page)
+            if c_jd and len(c_jd) > len(jd):
+                jd = c_jd
         if jd:
             rec["body"] = (rec["body"].rstrip() + "\n\n" + jd).strip()
             if not rec.get("location"):
-                rec["location"] = wa.extract_location(jd)
+                rec["location"] = c_loc or wa.extract_location(jd)
             if not rec.get("mode") or rec["mode"] == "unknown":
-                rec["mode"] = wa.extract_mode(jd)
+                rec["mode"] = c_mode or wa.extract_mode(jd)
     except Exception:
         pass
     return rec

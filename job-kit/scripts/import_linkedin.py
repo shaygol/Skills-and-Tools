@@ -15,12 +15,14 @@ Usage:
 import argparse
 import csv
 import io
+import json
 import os
 import re
 import sys
 import urllib.error
 import urllib.request
 import zipfile
+from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _common import refuse_inside_skill
@@ -45,6 +47,67 @@ def read_csv_rows(export_path, filename):
     if not text:
         return []
     return list(csv.DictReader(io.StringIO(text)))
+
+
+def read_connections(export_path):
+    """Read Connections.csv (skipping LinkedIn's preamble lines before 'First Name,')."""
+    text = None
+    if os.path.isfile(export_path) and export_path.lower().endswith(".zip"):
+        with zipfile.ZipFile(export_path) as z:
+            matches = [n for n in z.namelist() if os.path.basename(n).lower() == "connections.csv"]
+            if matches:
+                text = z.read(matches[0]).decode("utf-8-sig", "replace")
+    elif os.path.isdir(export_path):
+        for root, _, files in os.walk(export_path):
+            for f in files:
+                if f.lower() == "connections.csv":
+                    text = open(os.path.join(root, f), encoding="utf-8-sig", errors="replace").read()
+                    break
+            if text is not None:
+                break
+    if not text:
+        return []
+    lines = text.splitlines()
+    start = next((i for i, l in enumerate(lines) if l.startswith("First Name,")), 0)
+    return list(csv.DictReader(lines[start:]))
+
+
+def _conn_priority(pos):
+    pl = (pos or "").lower()
+    if any(k in pl for k in ("vp ", "vice president", "cto", "head of", "director", "chief of staff")):
+        return 0
+    if any(k in pl for k in ("recruit", "talent", "hr ", "human resources")):
+        return 1
+    if any(k in pl for k in ("manager", "team lead", "tech lead", "lead")):
+        return 2
+    if any(k in pl for k in ("architect", "principal", "distinguished", "staff", "fellow")):
+        return 3
+    return 4
+
+
+def build_connections_index(connections):
+    """Group 1st-degree connections by normalized company name, sorted by outreach leverage."""
+    by_company = defaultdict(list)
+    for r in connections:
+        comp = (r.get("Company") or "").strip()
+        if not comp:
+            continue
+        key = slugify(comp)
+        if not key:
+            continue
+        name = ((r.get("First Name") or "") + " " + (r.get("Last Name") or "")).strip()
+        pos = (r.get("Position") or "").strip()
+        url = (r.get("URL") or "").strip()
+        by_company[key].append({
+            "name": name,
+            "role": pos,
+            "company": comp,
+            "url": url,
+            "priority": _conn_priority(pos),
+        })
+    for key in by_company:
+        by_company[key].sort(key=lambda x: (x["priority"], x["name"].lower()))
+    return {"total": len(connections), "by_company": dict(by_company)}
 
 
 def configured_companies(config_path):
@@ -112,12 +175,19 @@ def build_report(export_path, config_path, master_path, do_detect):
     positions = read_csv_rows(export_path, "Positions.csv")
     skills = read_csv_rows(export_path, "Skills.csv")
     education = read_csv_rows(export_path, "Education.csv")
+    connections = read_connections(export_path)
+    conn_index = build_connections_index(connections) if connections else None
 
     li_skills = [r.get("Name", "").strip() for r in skills if r.get("Name", "").strip()]
     master_body, master_tokens = master_skills_and_text(master_path)
 
     lines = ["# LinkedIn Export Import & Profile Audit", ""]
     lines.append(f"- **Followed companies:** {len(follow_names)} ({len(unconfigured)} not yet in `companies:` config)")
+    if conn_index:
+        matched_known = {k: len(conn_index["by_company"].get(slugify(k), [])) for k in known}
+        matched_known = {k: v for k, v in matched_known.items() if v > 0}
+        lines.append(f"- **1st-degree connections:** {conn_index['total']} across {len(conn_index['by_company'])} companies"
+                     + (f" ({len(matched_known)} configured target companies matched)" if matched_known else ""))
     if detected:
         lines.append(f"- **Public ATS detected:** {len(detected)} new candidates")
         lines.append("")
@@ -174,8 +244,18 @@ def main():
     ap.add_argument("--config", help="job-kit.config.md")
     ap.add_argument("--master", help="Resume - Master.md")
     ap.add_argument("--detect-ats", action="store_true", help="probe public ATS boards for followed companies")
+    ap.add_argument("--connections-out", help="optional JSON output path for 1st-degree connections index (e.g. <jobs>/connections.json)")
     ap.add_argument("--out", help="optional output Markdown file path")
     a = ap.parse_args()
+
+    if a.connections_out:
+        refuse_inside_skill(a.connections_out)
+        conns = read_connections(a.export)
+        idx = build_connections_index(conns)
+        os.makedirs(os.path.dirname(os.path.abspath(a.connections_out)) or ".", exist_ok=True)
+        with open(a.connections_out, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(idx, f, ensure_ascii=False, indent=2)
+        print(f"wrote {a.connections_out} ({idx['total']} connections)")
 
     report = build_report(a.export, a.config, a.master, a.detect_ats)
     if a.out:

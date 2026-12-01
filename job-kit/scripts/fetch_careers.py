@@ -516,7 +516,8 @@ def detect(url):
     for system, pat in (("greenhouse", r"boards(?:-api)?\.greenhouse\.io/(?:v1/boards/|embed/job_board\?for=)?([\w-]+)"),
                         ("lever", r"jobs\.lever\.co/([\w.-]+)"), ("ashby", r"jobs\.ashbyhq\.com/([\w.-]+)"),
                         ("smartrecruiters", r"(?:jobs|careers)\.smartrecruiters\.com/([\w.-]+)"),
-                        ("comeet", r"comeet\.(?:co|com)/(?:jobs|careers-api/2\.0/company)/(?:[\w.-]+/)?([0-9A-F]{2}\.[0-9A-F]{3})")):
+                        ("comeet", r"comeet\.(?:co|com)/(?:jobs|careers-api/2\.0/company)/(?:[\w.-]+/)?([0-9A-F]{2}\.[0-9A-F]{3})"),
+                        ("comeet", r"company[-_]uid[\"']?\s*[:=]\s*[\"']([0-9A-F]{2}\.[0-9A-F]{3})[\"']")):
         for m in re.finditer(pat, page, re.I):
             found.append((system, m.group(1)))
     token = re.search(r"token[\"']?\s*[:=]\s*[\"']([0-9A-F]{16,})[\"']", page, re.I)

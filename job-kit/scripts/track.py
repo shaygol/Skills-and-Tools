@@ -23,10 +23,10 @@ Standard library only.
 """
 import argparse, datetime as dt, hashlib, json, os, re, shutil, sys
 
-STATUSES = ["ready", "applied", "screening", "interview", "offer", "accepted", "rejected", "withdrawn", "no-response"]
+STATUSES = ["outreach", "ready", "applied", "screening", "interview", "offer", "accepted", "rejected", "withdrawn", "no-response"]
 CLOSED = {"accepted", "rejected", "withdrawn", "no-response"}
 # default next step after each status: (days, action)
-NEXT = {"ready": (2, "Send the application"), "applied": (7, "Follow up if there is no reply"),
+NEXT = {"outreach": (3, "Follow up on outreach"), "ready": (2, "Send the application"), "applied": (7, "Follow up if there is no reply"),
         "screening": (5, "Ask for an update if there is no news"), "interview": (5, "Ask for an update if there is no news"),
         "offer": (3, "Answer the offer")}
 STALE_DAYS = 30  # applied and nothing since: suggest marking it no-response
