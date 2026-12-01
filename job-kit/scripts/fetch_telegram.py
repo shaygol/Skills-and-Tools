@@ -108,8 +108,50 @@ def fetch_html(url, timeout=15):
         socket.getaddrinfo = orig_getaddrinfo
 
 
+_DIGEST_ITEM_RE = re.compile(
+    r'🔹.*?<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>\s*<br\s*/?>\s*(.*?)(?=<br\s*/?>\s*<br\s*/?>|$)',
+    re.S | re.I,
+)
+
+
+def parse_digest_items(raw_inner):
+    """Split multi-job Telegram digest posts (🔹 <a href>Title</a> / 🏢 Company · 📍 Location) into individual items."""
+    items = []
+    for m in _DIGEST_ITEM_RE.finditer(raw_inner):
+        link = wa.clean_url(html_lib.unescape(m.group(1)))
+        title = html_lib.unescape(_TAG_RE.sub("", m.group(2))).strip()
+        meta_txt = html_lib.unescape(_TAG_RE.sub("", _BR_RE.sub(" ", m.group(3)))).strip()
+        meta_txt = wa._BIDI_RE.sub("", meta_txt)
+        parts = [p.strip() for p in re.split(r"\s*·\s*", meta_txt) if p.strip()]
+        company, location, years = "", "", ""
+        for p in parts:
+            if "🏢" in p:
+                company = p.replace("🏢", "").strip()
+            elif "📍" in p:
+                location = p.replace("📍", "").strip()
+            elif "🧑" in p:
+                years = p.replace("🧑", "").strip()
+        if title and company:
+            mode = wa.extract_mode(location + " " + title)
+            clean_loc = re.sub(r"\s*\((?:Remote|Hybrid|On-?site)\)\s*", "", location, flags=re.I).strip()
+            norm_loc = wa.extract_location(clean_loc) or clean_loc
+            body_lines = [f"{title} at {company}", f"Location: {location or norm_loc}"]
+            if years:
+                body_lines.append(f"Experience: {years}")
+            body_lines.append(f"Link: {link}")
+            items.append({
+                "title": title,
+                "company": company,
+                "location": norm_loc,
+                "mode": mode,
+                "link": link,
+                "body": "\n".join(body_lines),
+            })
+    return items if len(items) >= 2 else []
+
+
 def parse_channel_page(page_html, default_channel=""):
-    """Parse Telegram t.me/s/<channel> HTML into a list of {channel, msg_id, date, body, links}."""
+    """Parse Telegram t.me/s/<channel> HTML into a list of {channel, msg_id, date, body, links, digest_items}."""
     chunks = _MSG_SPLIT_RE.split(page_html)
     out = []
     for chunk in chunks[1:]:
@@ -128,7 +170,10 @@ def parse_channel_page(page_html, default_channel=""):
         text = html_lib.unescape(text).strip()
         if not text:
             continue
-        out.append({"channel": ch, "msg_id": msg_id, "date": dt, "body": text, "links": links})
+        out.append({
+            "channel": ch, "msg_id": msg_id, "date": dt, "body": text,
+            "links": links, "digest_items": parse_digest_items(raw_inner),
+        })
     return out
 
 
@@ -198,6 +243,32 @@ def fetch_channel(channel, out_folder, days=14, since=None, max_pages=10, delay=
             if cutoff and dt and dt < cutoff:
                 continue
             stats["in_range"] += 1
+
+            digest_items = m.get("digest_items") or []
+            if digest_items:
+                for idx, item in enumerate(digest_items, 1):
+                    if kw_list and not any(k in item["body"].lower() for k in kw_list):
+                        continue
+                    stats["matched"] += 1
+                    jid = f"tg-{ch}-{mid}-{idx}"
+                    if jid in have:
+                        stats["skipped_dup"] += 1
+                        continue
+                    rec = {
+                        "id": jid,
+                        "title": item["title"],
+                        "company": item["company"],
+                        "location": item["location"],
+                        "mode": item["mode"],
+                        "posted": dt.isoformat() if dt else "",
+                        "link": item["link"],
+                        "source": f"telegram:{ch}",
+                        "body": item["body"],
+                    }
+                    postings_io.add(out_folder, rec)
+                    have.add(jid)
+                    stats["saved"] += 1
+                continue
 
             body = m["body"]
             if not keep_all and not wa.is_job_posting(body, min_chars=min_chars):

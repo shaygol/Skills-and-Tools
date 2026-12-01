@@ -901,6 +901,30 @@ class FetchTelegramTest(Tmp):
         self.assertEqual(st2["saved"], 0)
         self.assertEqual(st2["skipped_dup"], 1)
 
+    def test_fetch_channel_splits_digest_posts(self):
+        mod = h.load("fetch_telegram")
+        digest_html = (
+            '<div class="tgme_widget_message_wrap"><div data-post="digest_ch/500">'
+            '<div class="tgme_widget_message_text">'
+            '<b>📬</b> <b>Software Engineering</b> — 2 new roles<br/><br/>'
+            '<b>🔹</b> <a href="https://example.com/j1">Senior C++ Engineer</a><br/>'
+            '<b>🏢</b> AlphaNet · <b>📍</b> Tel Aviv · <b>🧑</b> 5+ years<br/><br/>'
+            '<b>🔹</b> <a href="https://example.com/j2">Embedded Systems Engineer</a><br/>'
+            '<b>🏢</b> BetaChip · <b>📍</b> Haifa (Remote) · <b>🧑</b> 7+ years'
+            '</div><time datetime="2026-11-30T10:00:00+00:00"></time></div></div>'
+        )
+        out_dir = os.path.join(self.tmp, "digest_postings")
+        st = mod.fetch_channel(
+            "digest_ch", out_dir, since="2026-11-20", delay=0, fetcher=lambda u: digest_html if "before=" not in u else ""
+        )
+        self.assertEqual(st["saved"], 2)
+        rows = postings_io.load(out_dir)
+        self.assertEqual([r["id"] for r in rows], ["tg-digest_ch-500-1", "tg-digest_ch-500-2"])
+        self.assertEqual(rows[0]["company"], "AlphaNet")
+        self.assertEqual(rows[0]["location"], "Tel Aviv")
+        self.assertEqual(rows[1]["company"], "BetaChip")
+        self.assertEqual(rows[1]["mode"], "Remote")
+
 
 class FetchCareersPhenomTest(Tmp):
     def test_phenom_parses_search_and_jsonld(self):
