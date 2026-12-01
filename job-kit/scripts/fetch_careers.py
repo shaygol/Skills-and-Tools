@@ -43,15 +43,33 @@ nearby_cities, train_cities), and, if keywords are set (per company, or `careers
 all), when the title contains one of them. Job IDs are prefixed by system ("gh-123") so they never
 clash with LinkedIn IDs. Rerunning skips IDs already saved.
 """
-import argparse, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, html, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
-from _common import load_policies, refuse_inside_skill
+from _common import load_policies, parse_config, refuse_inside_skill
 
 UA = "job-kit-triage/1.0 (personal job search)"
-PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or"}
+PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or", "phenom": "ph"}
 BACKOFF = (4, 10, 16, 22)  # seconds to wait after a 429 / challenge page, one wait per retry
+
+
+def _curl_fallback(req, timeout):
+    """Fallback to IPv4 curl when Windows Python urllib hits ISP IPv6/TLS connection resets."""
+    curl = shutil.which("curl.exe") or shutil.which("curl")
+    if not curl:
+        return None
+    cmd = [curl, "-4", "-L", "-s", "-S", "--max-time", str(timeout)]
+    for k, v in req.header_items():
+        cmd.extend(["-H", f"{k}: {v}"])
+    if req.data is not None:
+        cmd.extend(["-X", req.get_method() or "POST", "--data-raw", req.data.decode("utf-8", "replace")])
+    cmd.append(req.full_url)
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0 or not proc.stdout:
+        return None
+    time.sleep(1.0)
+    return proc.stdout
 
 
 def _send(req, timeout):
@@ -69,6 +87,12 @@ def _send(req, timeout):
                     raise OSError("blocked by the site's bot protection (HTTP 429); run again later") from e
                 raise
             time.sleep(wait)
+        except (urllib.error.URLError, OSError):
+            if req.full_url.startswith("https://"):
+                fb = _curl_fallback(req, timeout)
+                if fb is not None:
+                    return fb
+            raise
 
 
 def get(url, timeout=30, accept="application/json"):
@@ -260,9 +284,119 @@ def oracle(c, keep, known):
     return out
 
 
+def phenom(c, keep, known):
+    """Phenom People careers sites (e.g. careers.cisco.com): POST /widgets search + JSON-LD job detail."""
+    host = re.sub(r"^https?://", "", c["id"]).strip("/")
+    out, offset, total = [], 0, None
+    while total is None or offset < total:
+        payload = {
+            "lang": "en_global", "deviceType": "desktop", "country": "global",
+            "pageName": "search-results", "ddoKey": "refineSearch", "from": offset,
+            "jobs": True, "counts": True, "size": 50, "siteType": "external",
+            "keywords": "", "global": True, "selected_fields": {"country": ["Israel"]},
+        }
+        d = json.loads(post_json(f"https://{host}/widgets", payload))
+        rs = d.get("refineSearch") or {}
+        total = rs.get("totalHits", 0) if total is None else total
+        page = (rs.get("data") or {}).get("jobs") or []
+        if not page:
+            break
+        for j in page:
+            jid = str(j.get("jobId") or j.get("reqId") or "")
+            title = j.get("title", "")
+            where = j.get("cityStateCountry") or j.get("location") or ""
+            job_seq = j.get("jobSeqNo") or jid
+            slug = re.sub(r"[^A-Za-z0-9]+", "-", title).strip("-")
+            link = f"https://{host}/global/en/job/{urllib.parse.quote(str(job_seq))}/{slug}"
+            item = {
+                "id": jid, "title": title, "location": where,
+                "mode": mode_of(j.get("workLocationType"), j.get("type"), where),
+                "posted": (j.get("postedDate") or "")[:10], "link": link,
+                "description": text_of(j.get("descriptionTeaser")),
+            }
+            if not jid or f"{PREFIX['phenom']}-{jid}" in known or not keep(item):
+                continue
+            try:
+                page_html = get(link, accept="text/html")
+                m = re.search(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', page_html, re.S | re.I)
+                if m:
+                    ld = json.loads(m.group(1))
+                    if ld.get("description"):
+                        item["description"] = text_of(ld["description"])
+            except (OSError, ValueError):
+                pass
+            out.append(item)
+        offset += len(page)
+    return out
+
+
 SYSTEMS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "comeet": comeet}
 
 # --- config and saving
+
+_LEVEL_WORDS = {
+    "senior", "sr", "staff", "principal", "distinguished", "fellow", "lead", "leading",
+    "junior", "jr", "associate", "mid", "entry", "intern", "student", "graduate",
+    "head", "director", "vp", "chief", "manager", "mgr", "i", "ii", "iii", "iv", "v",
+}
+_ROLE_WORDS = {
+    "engineer", "engineering", "developer", "dev", "programmer", "architect", "architecture",
+    "specialist", "analyst", "scientist", "researcher", "consultant", "technician",
+    "admin", "administrator", "member", "technical", "tech",
+}
+_BROAD_WORDS = {
+    "software", "sw", "systems", "system", "platform", "infra", "infrastructure",
+    "data", "cloud", "product", "application", "applications", "it", "ai", "ml",
+}
+
+
+def _term_pattern(term):
+    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", re.I)
+
+
+def derive_title_matchers(titles, extra_keywords=None):
+    """Derive boundary-safe regex matchers from target_titles + extra_keywords without matching noisy words."""
+    pats, seen = [], set()
+
+    def add_pat(raw_re):
+        if raw_re not in seen:
+            seen.add(raw_re)
+            pats.append(re.compile(raw_re, re.I))
+
+    def add_term(term):
+        t = term.strip().lower()
+        if not t:
+            return
+        add_pat(r"(?<![A-Za-z0-9])" + re.escape(t) + r"(?![A-Za-z0-9])")
+
+    for title in (titles or []):
+        toks = re.findall(r"[A-Za-z0-9][A-Za-z0-9+#.-]*", str(title).lower())
+        if not toks:
+            continue
+        # 1. Single-token niche/domain terms
+        for tok in toks:
+            if len(tok) >= 2 and tok not in _LEVEL_WORDS and tok not in _ROLE_WORDS and tok not in _BROAD_WORDS:
+                add_term(tok)
+        # 2. Core phrase stripped of leading/trailing level words
+        core = list(toks)
+        while len(core) > 1 and core[0] in _LEVEL_WORDS:
+            core.pop(0)
+        while len(core) > 1 and core[-1] in _LEVEL_WORDS and core != ["technical", "lead"]:
+            core.pop()
+        if len(core) >= 2:
+            if core in (["software", "engineer"], ["software", "developer"], ["sw", "engineer"]):
+                add_pat(r"(?<![A-Za-z0-9])(?:software|sw)\s+(?:development\s+)?(?:engineer|developer|dev)(?![A-Za-z0-9])")
+            elif core in (["technical", "lead"], ["tech", "lead"]):
+                add_pat(r"(?<![A-Za-z0-9])(?:technical|tech)\s+lead(?:er)?(?![A-Za-z0-9])")
+            else:
+                if len(core) >= 3 and core[-1] in ("engineer", "developer", "dev"):
+                    core = core[:-1]
+                add_pat(r"(?<![A-Za-z0-9])" + r"\s+".join(re.escape(w) for w in core) + r"(?![A-Za-z0-9])")
+
+    for kw in (extra_keywords or []):
+        add_term(str(kw))
+    return pats
+
 
 def load_companies(path):
     lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
@@ -272,24 +406,42 @@ def load_companies(path):
         if not line.strip():
             continue
         if not raw.startswith((" ", "\t", "-")):
+            m_inline = re.match(r"^companies:\s*\[(.*)\]\s*$", line, re.I)
+            if m_inline:
+                for item in m_inline.group(1).split(","):
+                    name = item.strip().strip("\"'")
+                    if name:
+                        out.append({"name": name})
+                inside = False
+                continue
             inside = line.strip().lower() == "companies:"
             continue
-        m = re.match(r"^\s*(-\s*)?([A-Za-z_]+):\s*(.*)$", line) if inside else None
-        if not m:
+        if not inside:
             continue
-        if m.group(1):
-            cur = {}
+        m = re.match(r"^\s*(-\s*)?([A-Za-z_]+):\s*(.*)$", line)
+        if m:
+            if m.group(1):
+                cur = {}
+                out.append(cur)
+            if cur is not None:
+                cur[m.group(2).lower()] = m.group(3).strip().strip("\"'")
+            continue
+        m_plain = re.match(r"^\s*-\s+(.+)$", line)
+        if m_plain:
+            cur = {"name": m_plain.group(1).strip().strip("\"'")}
             out.append(cur)
-        if cur is not None:
-            cur[m.group(2).lower()] = m.group(3).strip().strip("\"'")
     # Fill missing ATS details from data/israel-companies.json (or user companies.json)
     catalog = load_policies(os.path.dirname(os.path.abspath(path)))
     for c in out:
-        if not c.get("ats") and c.get("name"):
+        if c.get("name"):
             entry = catalog.get(c["name"].lower()) or {}
             if isinstance(entry.get("ats"), dict):
-                for k, v in entry["ats"].items():
-                    c.setdefault(k, str(v))
+                cat_ats = str(entry["ats"].get("ats", "")).lower()
+                if not c.get("ats") or c["ats"].lower() == cat_ats:
+                    for k, v in entry["ats"].items():
+                        c.setdefault(k, str(v))
+            elif entry.get("public_api") is False and not c.get("ats"):
+                c["_no_public_api"] = True
     return out
 
 
@@ -304,13 +456,11 @@ def catalog_companies(jobs_folder=None):
 
 
 def config_value(path, key):
-    m = re.search(rf"^{key}:\s*(.*)$", open(path, encoding="utf-8", errors="replace").read(), re.M)
-    if not m:
+    cfg = parse_config(open(path, encoding="utf-8", errors="replace").read())
+    v = cfg.get(key)
+    if v is None or v == "":
         return []
-    v = re.sub(r"\s+#.*$", "", m.group(1)).strip()
-    if v.startswith("[") and v.endswith("]"):
-        return [x.strip().strip("\"'") for x in v[1:-1].split(",") if x.strip()]
-    return [v.strip("\"'")] if v else []
+    return v if isinstance(v, list) else [v]
 
 
 def save(out, company, system, j):
@@ -366,7 +516,8 @@ def detect(url):
     for system, pat in (("greenhouse", r"boards(?:-api)?\.greenhouse\.io/(?:v1/boards/|embed/job_board\?for=)?([\w-]+)"),
                         ("lever", r"jobs\.lever\.co/([\w.-]+)"), ("ashby", r"jobs\.ashbyhq\.com/([\w.-]+)"),
                         ("smartrecruiters", r"(?:jobs|careers)\.smartrecruiters\.com/([\w.-]+)"),
-                        ("comeet", r"comeet\.(?:co|com)/(?:jobs|careers-api/2\.0/company)/(?:[\w.-]+/)?([0-9A-F]{2}\.[0-9A-F]{3})")):
+                        ("comeet", r"comeet\.(?:co|com)/(?:jobs|careers-api/2\.0/company)/(?:[\w.-]+/)?([0-9A-F]{2}\.[0-9A-F]{3})"),
+                        ("comeet", r"company[-_]uid[\"']?\s*[:=]\s*[\"']([0-9A-F]{2}\.[0-9A-F]{3})[\"']")):
         for m in re.finditer(pat, page, re.I):
             found.append((system, m.group(1)))
     token = re.search(r"token[\"']?\s*[:=]\s*[\"']([0-9A-F]{16,})[\"']", page, re.I)
@@ -405,25 +556,41 @@ def main():
         sys.exit("no companies to fetch: add a `companies:` block to the config (see this script's header)")
     places = ["israel", "ישראל"] + ([p.lower() for k in ("city", "nearby_cities", "train_cities") for p in config_value(a.config, k)] if a.config else [])
     gkw = [k.lower() for k in config_value(a.config, "careers_keywords")] if a.config else []
+    derived_pats = []
+    if a.config and not gkw:
+        derived_pats = derive_title_matchers(
+            config_value(a.config, "target_titles"),
+            config_value(a.config, "extra_keywords"),
+        )
     total = 0
     known = postings_io.known_ids(a.out)
     for c in comps:
+        if c.get("_no_public_api"):
+            print(f"[{c.get('name')}] skipped: no public ATS API (covered by crawl_postings --no-api-only)")
+            continue
         system = (c.get("ats") or "").lower()
         if system not in PREFIX or not c.get("id"):
             print(f"[{c.get('name')}] skipped: ats must be one of {', '.join(PREFIX)} and id is required")
             continue
-        kw = [k.strip().lower() for k in c.get("keywords", "").split(",") if k.strip()] or gkw
+        co_kw = [k.strip().lower() for k in c.get("keywords", "").split(",") if k.strip()]
+        if co_kw:
+            title_pats = [_term_pattern(k) for k in co_kw]
+        elif gkw:
+            title_pats = [_term_pattern(k) for k in gkw]
+        else:
+            title_pats = derived_pats
 
         def keep(j):
             loc = (j["location"] or "").lower()
             in_place = not loc or any(p and p in loc for p in places) or j["mode"] == "Remote" and "israel" in loc
-            return in_place and (not kw or any(k in j["title"].lower() for k in kw))
+            return in_place and (not title_pats or any(p.search(j["title"]) for p in title_pats))
 
         try:
             if system == "smartrecruiters":
                 jobs = smartrecruiters(c, keep)
-            elif system in ("workday", "oracle"):
-                jobs = (workday if system == "workday" else oracle)(c, keep, known)  # fetch details only for new, kept postings
+            elif system in ("workday", "oracle", "phenom"):
+                fn = {"workday": workday, "oracle": oracle, "phenom": phenom}[system]
+                jobs = fn(c, keep, known)  # fetch details only for new, kept postings
             else:
                 jobs = [j for j in SYSTEMS[system](c) if keep(j)]
         except (OSError, ValueError, KeyError, TypeError) as e:

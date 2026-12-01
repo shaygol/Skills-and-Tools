@@ -811,5 +811,208 @@ class PostingsIOTest(Tmp):
         self.assertEqual(app["triage"]["verdict"], "Apply")
 
 
+class ImportWhatsAppTest(Tmp):
+    SAMPLE = (
+        "01/11/2026, 09:00 - Old Sender: דרוש מהנדס C++ בכיר לחברת אקמי בתל אביב, 5 שנות ניסיון ב-Linux ו-networking, היברידי יומיים מהבית.\n"
+        "28/11/2026, 10:15 - System joined using this group's invite link\n"
+        "28/11/2026, 10:16 - Alice: בוקר טוב, מישהו מכיר?\n"
+        "29/11/2026, 11:30 - Dana: 🔥 משרה: Senior Embedded C++ Engineer\n"
+        "חברה: ExampleNet\n"
+        "מיקום: חיפה, היברידי (יומיים מהבית)\n"
+        "דרישות: 5+ שנות ניסיון ב-C/C++ ולינוקס, רשתות ותקשורת.\n"
+        "https://www.linkedin.com/jobs/view/9876543210/?trackingId=abc123\n"
+        "[30/11/2026, 14:22:05] Bob: Hiring: Staff Networking Software Engineer at DemoCorp in Tel Aviv (hybrid, 2 days).\n"
+        "Requirements: 7+ years C++, Linux, SONiC/SAI. Apply: https://boards.greenhouse.io/democorp/jobs/42\n"
+        "[12/1/26, 8:28:43 AM] - You joined via invite link\n"
+        "[12/1/26, 10:05:00 AM] - Carol: Open position: Senior Firmware Engineer at SampleChip in Rehovot (hybrid, 2 days).\n"
+        "Requirements: 5+ years embedded C, Linux, networking. https://jobs.lever.co/samplechip/123\n"
+    )
+
+    def test_import_zip_filters_and_deduplicates(self):
+        import zipfile
+        mod = h.load("import_whatsapp")
+        zpath = os.path.join(self.tmp, "WhatsApp Chat.zip")
+        with zipfile.ZipFile(zpath, "w") as z:
+            z.writestr("chat.txt", self.SAMPLE)
+        out_dir = os.path.join(self.tmp, "postings")
+        code, stdout, err = h.run_main(mod, [
+            "--export", zpath, "--out", out_dir, "--group", "tech-jobs", "--since", "2026-11-20"
+        ])
+        self.assertEqual(code, 0, err)
+        self.assertIn("saved=3", stdout)
+        rows = postings_io.load(out_dir)
+        self.assertEqual(len(rows), 3)
+        by_loc = {r["location"]: r for r in rows}
+        self.assertIn("Haifa", by_loc)
+        self.assertEqual(by_loc["Haifa"]["company"], "ExampleNet")
+        self.assertEqual(by_loc["Haifa"]["link"], "https://www.linkedin.com/jobs/view/9876543210/")
+        self.assertEqual(by_loc["Haifa"]["source"], "whatsapp:tech-jobs")
+        self.assertIn("Tel Aviv", by_loc)
+        self.assertEqual(by_loc["Tel Aviv"]["company"], "DemoCorp")
+        self.assertIn("Rehovot", by_loc)
+        self.assertEqual(by_loc["Rehovot"]["posted"], "2026-12-01")
+        # Rerun skips duplicates
+        code2, stdout2, err2 = h.run_main(mod, [
+            "--export", zpath, "--out", out_dir, "--group", "tech-jobs", "--since", "2026-11-20"
+        ])
+        self.assertEqual(code2, 0, err2)
+        self.assertIn("saved=0 skipped_dup=3", stdout2)
+
+
+class FetchTelegramTest(Tmp):
+    PAGE1 = (
+        '<div class="tgme_widget_message_wrap"><div data-post="demo_jobs/102">'
+        '<div class="tgme_widget_message_text">Hiring: Senior C++ Embedded Engineer at DemoNet<br/>'
+        'Location: Haifa (hybrid, 2 days). 5+ years C/C++ Linux.<br/>'
+        '<a href="https://boards.greenhouse.io/demonet/jobs/77">Apply</a></div>'
+        '<time datetime="2026-11-30T10:00:00+00:00"></time></div></div>'
+        '<div class="tgme_widget_message_wrap"><div data-post="demo_jobs/101">'
+        '<div class="tgme_widget_message_text">Good morning everyone!</div>'
+        '<time datetime="2026-11-29T08:00:00+00:00"></time></div></div>'
+    )
+    PAGE2 = (
+        '<div class="tgme_widget_message_wrap"><div data-post="demo_jobs/100">'
+        '<div class="tgme_widget_message_text">Old post: Senior Engineer in Tel Aviv, 5+ years C++ Linux networking.</div>'
+        '<time datetime="2026-10-01T08:00:00+00:00"></time></div></div>'
+    )
+
+    def test_fetch_channel_paginates_filters_and_deduplicates(self):
+        mod = h.load("fetch_telegram")
+        pages = {
+            "https://t.me/s/demo_jobs": self.PAGE1,
+            "https://t.me/s/demo_jobs?before=101": self.PAGE2,
+        }
+        out_dir = os.path.join(self.tmp, "postings")
+        st = mod.fetch_channel(
+            "demo_jobs", out_dir, since="2026-11-20", delay=0, fetcher=lambda u: pages.get(u, "")
+        )
+        self.assertEqual(st["pages"], 2)
+        self.assertEqual(st["saved"], 1)
+        rows = postings_io.load(out_dir)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["id"], "tg-demo_jobs-102")
+        self.assertEqual(rows[0]["location"], "Haifa")
+        self.assertEqual(rows[0]["link"], "https://boards.greenhouse.io/demonet/jobs/77")
+        self.assertEqual(rows[0]["source"], "telegram:demo_jobs")
+        # Rerun skips duplicate
+        st2 = mod.fetch_channel(
+            "demo_jobs", out_dir, since="2026-11-20", delay=0, fetcher=lambda u: pages.get(u, "")
+        )
+        self.assertEqual(st2["saved"], 0)
+        self.assertEqual(st2["skipped_dup"], 1)
+
+    def test_fetch_channel_splits_digest_posts(self):
+        mod = h.load("fetch_telegram")
+        digest_html = (
+            '<div class="tgme_widget_message_wrap"><div data-post="digest_ch/500">'
+            '<div class="tgme_widget_message_text">'
+            '<b>📬</b> <b>Software Engineering</b> — 2 new roles<br/><br/>'
+            '<b>🔹</b> <a href="https://example.com/j1">Senior C++ Engineer</a><br/>'
+            '<b>🏢</b> AlphaNet · <b>📍</b> Tel Aviv · <b>🧑</b> 5+ years<br/><br/>'
+            '<b>🔹</b> <a href="https://example.com/j2">Embedded Systems Engineer</a><br/>'
+            '<b>🏢</b> BetaChip · <b>📍</b> Haifa (Remote) · <b>🧑</b> 7+ years'
+            '</div><time datetime="2026-11-30T10:00:00+00:00"></time></div></div>'
+        )
+        out_dir = os.path.join(self.tmp, "digest_postings")
+        st = mod.fetch_channel(
+            "digest_ch", out_dir, since="2026-11-20", delay=0, fetcher=lambda u: digest_html if "before=" not in u else ""
+        )
+        self.assertEqual(st["saved"], 2)
+        rows = postings_io.load(out_dir)
+        self.assertEqual([r["id"] for r in rows], ["tg-digest_ch-500-1", "tg-digest_ch-500-2"])
+        self.assertEqual(rows[0]["company"], "AlphaNet")
+        self.assertEqual(rows[0]["location"], "Tel Aviv")
+        self.assertEqual(rows[1]["company"], "BetaChip")
+        self.assertEqual(rows[1]["mode"], "Remote")
+        # With title_matchers derived from target_titles, non-matching roles are filtered out automatically
+        fc = h.load("fetch_careers")
+        pats = fc.derive_title_matchers(["Senior C++ Engineer"], ["embedded"])
+        out_dir2 = os.path.join(self.tmp, "digest_filtered")
+        digest_noisy = digest_html.replace("Embedded Systems Engineer", "Account Executive Sales")
+        st2 = mod.fetch_channel(
+            "digest_ch", out_dir2, since="2026-11-20", delay=0, title_matchers=pats,
+            fetcher=lambda u: digest_noisy if "before=" not in u else "",
+        )
+        self.assertEqual(st2["saved"], 1)
+        self.assertEqual(postings_io.load(out_dir2)[0]["title"], "Senior C++ Engineer")
+
+    def test_clean_url_and_jd_enrichment(self):
+        wa = h.load("import_whatsapp")
+        tg = h.load("fetch_telegram")
+        self.assertEqual(
+            wa.clean_url("https://example.com/careers/?utm_source=telegram&amp;utm_medium=ch&id=5"),
+            "https://example.com/careers/?id=5",
+        )
+        self.assertFalse(tg.is_direct_job_url("https://example.com/careers/"))
+        self.assertTrue(tg.is_direct_job_url("https://example.com/careers/co/israel/123/senior-cpp"))
+        rec = {
+            "id": "tg-x-1", "title": "Senior C++ Engineer", "company": "Acme",
+            "location": "", "mode": "unknown", "link": "https://example.com/jobs/123",
+            "body": "Senior C++ Engineer at Acme",
+        }
+        jd_html = '<script type="application/ld+json">{"@type":"JobPosting","description":"<p>We are looking for a Senior C++ Engineer in Tel Aviv (Hybrid, 2 days) with 5+ years of Linux networking, embedded systems, and Python automation experience.</p>"}</script>'
+        enriched = tg.enrich_from_link(rec, page_fetcher=lambda u: jd_html)
+        self.assertIn("Linux networking", enriched["body"])
+        self.assertEqual(enriched["location"], "Tel Aviv")
+        self.assertEqual(enriched["mode"], "Hybrid (2 days)")
+
+
+class FetchCareersPhenomTest(Tmp):
+    def test_phenom_parses_search_and_jsonld(self):
+        fc = h.load("fetch_careers")
+        orig_post, orig_get = fc.post_json, fc.get
+        try:
+            fc.post_json = lambda url, body, timeout=30: json.dumps({
+                "refineSearch": {
+                    "totalHits": 1,
+                    "data": {"jobs": [{
+                        "jobId": "2027014", "jobSeqNo": "EX2027014",
+                        "title": "Senior Modeling Software Engineer",
+                        "cityStateCountry": "Tel Aviv-Yafo, Israel",
+                        "postedDate": "2026-10-12T00:00:00.000+0000",
+                        "descriptionTeaser": "Short teaser",
+                    }]}
+                }
+            })
+            fc.get = lambda url, timeout=30, accept="application/json": (
+                '<script type="application/ld+json">{"description":"<p>Build ASIC functional simulator in C++.</p>"}</script>'
+            )
+            jobs = fc.phenom({"name": "Demo", "id": "careers.example.com"}, lambda j: True, set())
+            self.assertEqual(len(jobs), 1)
+            self.assertEqual(jobs[0]["id"], "2027014")
+            self.assertIn("ASIC functional simulator", jobs[0]["description"])
+            self.assertIn("/EX2027014/", jobs[0]["link"])
+        finally:
+            fc.post_json, fc.get = orig_post, orig_get
+
+    def test_ssot_derivation_and_short_companies(self):
+        fc = h.load("fetch_careers")
+        cp = h.load("crawl_postings")
+        pats = fc.derive_title_matchers(
+            ["Staff Software Engineer", "Senior C++ Engineer", "AI Infrastructure Engineer"],
+            ["kernel", "asic"],
+        )
+        match = lambda t: any(p.search(t) for p in pats)
+        self.assertTrue(match("Senior Software Engineer"))
+        self.assertTrue(match("C++ Systems Developer"))
+        self.assertTrue(match("AI Infrastructure Architect"))
+        self.assertTrue(match("Linux Kernel Engineer"))
+        self.assertFalse(match("Retail Store Manager"))
+        self.assertFalse(match("Software QA Analyst"))
+
+        cfg = os.path.join(self.tmp, "ssot.md")
+        with open(cfg, "w", encoding="utf-8") as f:
+            f.write(
+                "city: Haifa\nnearby_cities: [Nesher]\ntrain_cities: [Tel Aviv, Lod, Ramla]\n"
+                "market: israel\ntarget_titles: [Staff Software Engineer, Senior C++ Engineer, AI Infrastructure Engineer]\n"
+                "companies:\n  - Cisco\n  - Cato Networks\n"
+            )
+        comps = fc.load_companies(cfg)
+        self.assertEqual([c["ats"] for c in comps], ["phenom", "greenhouse"])
+        searches = cp.target_searches(cfg)
+        self.assertTrue(2 <= len(searches) <= 6, searches)
+        self.assertTrue(any("OR" in s["keywords"] for s in searches))
+
+
 if __name__ == "__main__":
     unittest.main()

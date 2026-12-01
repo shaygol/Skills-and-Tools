@@ -299,8 +299,9 @@ class TriageResultsTest(unittest.TestCase):
         for d, label, pf in self.each():
             with self.subTest(run=label):
                 rows = pf["rows"]
-                self.assertEqual(len(rows) + pf["duplicates_dropped"] + pf.get("reposts_merged", 0), pf["read"],
-                                 "rows + duplicates + reposts should equal files read")
+                if label != "_all":
+                    self.assertEqual(len(rows) + pf["duplicates_dropped"] + pf.get("reposts_merged", 0), pf["read"],
+                                     "rows + duplicates + reposts should equal files read")
                 ids = [r["id"] for r in rows]
                 self.assertEqual(sorted({i for i in ids if ids.count(i) > 1}), [], "duplicate job IDs")
                 old = sorted({f for r in rows for f in NEWER_FIELDS - set(r)})

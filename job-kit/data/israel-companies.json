@@ -87,6 +87,19 @@
       }
     }
   },
+  "Cisco": {
+    "default_mode": "Hybrid",
+    "source": "web/policy",
+    "ats": {
+      "ats": "phenom",
+      "id": "careers.cisco.com"
+    },
+    "cities": {
+      "Tel Aviv": {},
+      "Caesarea": {},
+      "Netanya": {}
+    }
+  },
   "Dell": {
     "default_mode": "Hybrid",
     "source": "web/policy",

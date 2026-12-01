@@ -37,10 +37,11 @@ nearby_cities: []              # cities within the commute; your city always cou
 max_office_days: 3             # most office days a week you accept on a hybrid role
 train_cities: []               # cities a direct train reaches in acceptable time, e.g. [Tel Aviv, Herzliya]
 max_office_days_train: 2       # most office days a week you accept in a train city
-careers_keywords: [engineer, developer]   # title keywords for careers pages (optional)
-companies:                     # careers pages to fetch (fetch_careers.py --detect <URL> prints an entry)
+careers_keywords: [engineer, developer]   # optional override; when empty, derived from target_titles + extra_keywords
+extra_keywords: []             # optional niche terms (e.g. [kernel, linux, asic]) added to derived careers keywords
+companies:                     # 1-line catalog name (`- Cisco`) or full custom block (`fetch_careers.py --detect <URL>`)
   - name: Example Ltd
-    ats: greenhouse            # greenhouse | lever | ashby | smartrecruiters | comeet | workday | oracle
+    ats: greenhouse            # greenhouse | lever | ashby | smartrecruiters | comeet | workday | oracle | phenom
     id: example                # board id from the careers page URL (workday: host like example.wd5; oracle: host)
     # token: <comeet: public token; workday: careers site name; oracle: site number such as CX_1001>
     # facet: <workday: key=id|id for Israel; oracle: Israel location id>   (optional)
@@ -50,6 +51,8 @@ searches:                      # saved job searches, run with "run my searches"
     location: Israel           # or geoid: <LinkedIn geoId>
     jobage: 7                  # days: 1, 7, 14 or 30
     worktype: hybrid           # onsite | remote | hybrid (optional)
+telegram:                      # public Telegram job channel usernames (optional, fetch_telegram.py)
+  - example_tech_jobs
 
 current_title_line: "Current Title, Group (Previous Title until <date>)"
 
