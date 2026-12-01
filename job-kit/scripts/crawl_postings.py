@@ -126,24 +126,114 @@ def company_matcher(jobs_folder=None, no_api_only=False):
     return lambda name: bool(name and any(p.search(name) for p in pats))
 
 
+_MAJOR_HUBS = ("tel aviv", "haifa", "jerusalem", "herzliya", "petah tikva")
+_NICHE_WORDS = ("embedded", "firmware", "networking", "network", "c++", "kernel", "driver", "silicon", "asic", "sonic", "sai", "ai", "ml", "llm", "storage", "security")
+
+
+def _or_chunks(clauses, max_len=150, max_items=4):
+    chunks, cur = [], []
+    for c in dict.fromkeys(clauses):
+        q = f'"{c}"' if " " in c and not c.startswith('"') else c
+        cand = " OR ".join(cur + [q])
+        if cur and (len(cand) > max_len or len(cur) >= max_items):
+            chunks.append(" OR ".join(cur))
+            cur = [q]
+        else:
+            cur.append(q)
+    if cur:
+        chunks.append(" OR ".join(cur))
+    return chunks
+
+
+def _pick_train_hubs(home_city, train_cities, max_hubs=2):
+    """Deduplicate train_cities into 1-2 major hubs so LinkedIn searches stay inside rate-limit budget."""
+    if not train_cities:
+        return []
+    home_l = (home_city or "").strip().lower()
+    cands = [c.strip() for c in train_cities if c and c.strip() and c.strip().lower() != home_l]
+    # Prefer major hubs first; if Tel Aviv is present, it covers nearby Lod/Ramla/Mazkeret Batya within 15 miles.
+    ranked = sorted(cands, key=lambda c: (0 if any(h in c.lower() for h in _MAJOR_HUBS) else 1, c.lower()))
+    hubs = []
+    for c in ranked:
+        cl = c.lower()
+        if any("tel aviv" in h.lower() for h in hubs) and cl in ("lod", "ramla", "mazkeret batya", "petah tikva", "ramat gan", "holon", "bnei brak"):
+            continue
+        hubs.append(c)
+        if len(hubs) >= max_hubs:
+            break
+    return hubs
+
+
 def target_searches(config_path, location=None, jobage=None, worktype=None):
-    """Build search specs from target_titles in job-kit.config.md."""
+    """Build compact Boolean-OR LinkedIn searches from target_titles + city + train_cities."""
     cfg = parse_config(open(config_path, encoding="utf-8", errors="replace").read())
     titles = cfg.get("target_titles") or []
     if isinstance(titles, str):
         titles = [titles]
-    loc = location or "Israel"
-    age = jobage or "7"
-    out = []
+    titles = [str(t).strip() for t in titles if str(t).strip()]
+    if not titles:
+        return []
+
+    country = "Israel" if str(cfg.get("market") or "israel").lower() == "israel" else str(cfg.get("market") or "")
+    city = str(cfg.get("city") or "").strip()
+    nearby = cfg.get("nearby_cities") or []
+    train = cfg.get("train_cities") or []
+    if isinstance(train, str):
+        train = [train]
+
+    # Simple fallback when caller overrides --location or config has no city
+    if location or not city:
+        loc = location or country or "Israel"
+        age = str(jobage or "7")
+        out = []
+        for idx, q in enumerate(_or_chunks(titles), 1):
+            s = {"name": f"target-{idx}" if len(titles) > 1 else (re.sub(r"[^a-z0-9]+", "-", titles[0].lower()).strip("-") or "target"),
+                 "keywords": q, "location": loc, "jobage": age}
+            if worktype:
+                s["worktype"] = worktype
+            out.append(s)
+        return out
+
+    general, niche = [], []
     for t in titles:
-        t = str(t).strip()
-        if not t:
-            continue
-        s = {"name": re.sub(r"[^a-z0-9]+", "-", t.lower()).strip("-") or "target",
-             "keywords": t, "location": loc, "jobage": str(age)}
+        if any(w in t.lower() for w in _NICHE_WORDS):
+            niche.append(t)
+        else:
+            general.append(t)
+
+    out = []
+    # 1. Home city (+ nearby within 25 miles): compact OR query
+    home_loc = f"{city}, {country}" if country and country.lower() not in city.lower() else city
+    home_clauses = []
+    for t in titles:
+        short = re.sub(r"^(?:Senior|Staff|Principal)\s+", "", t, flags=re.I).strip()
+        home_clauses.append(short or t)
+    for idx, q in enumerate(_or_chunks(home_clauses, max_len=150, max_items=5)[:2], 1):
+        s = {"name": f"home-{idx}", "keywords": q, "location": home_loc, "jobage": str(jobage or "14")}
+        if nearby:
+            s["distance"] = "25"
         if worktype:
             s["worktype"] = worktype
         out.append(s)
+
+    # 2. Train hubs (1-2 major hubs, 15-mile radius): keep seniority to avoid junior noise
+    for hub in _pick_train_hubs(city, train, max_hubs=2):
+        hub_loc = f"{hub}, {country}" if country and country.lower() not in hub.lower() else hub
+        hub_titles = general or titles[:4]
+        for idx, q in enumerate(_or_chunks(hub_titles, max_len=150, max_items=4)[:1], 1):
+            slug = re.sub(r"[^a-z0-9]+", "-", hub.lower()).strip("-")
+            s = {"name": f"hub-{slug}", "keywords": q, "location": hub_loc, "distance": "15", "jobage": str(jobage or "7")}
+            if worktype:
+                s["worktype"] = worktype
+            out.append(s)
+
+    # 3. Country-wide niche queries (Embedded/Firmware/Networking/C++/AI Systems)
+    if niche:
+        for idx, q in enumerate(_or_chunks(niche, max_len=150, max_items=4)[:2], 1):
+            s = {"name": f"niche-{idx}", "keywords": q, "location": country or "Israel", "jobage": str(jobage or "14")}
+            if worktype:
+                s["worktype"] = worktype
+            out.append(s)
     return out
 
 
@@ -248,7 +338,13 @@ def main():
     elif a.search:
         if not a.config:
             sys.exit("--search needs --config")
-        runs = [(s_["name"], filters(a, s_)) for s_ in pick_searches(saved, a.search)]
+        if a.search.strip().lower() == "all" and not saved:
+            ts = target_searches(a.config, location=a.location, jobage=a.jobage, worktype=a.worktype)
+            if not ts:
+                sys.exit("no searches or target_titles found in --config")
+            runs = [(s_["name"], filters(a, s_)) for s_ in ts]
+        else:
+            runs = [(s_["name"], filters(a, s_)) for s_ in pick_searches(saved, a.search)]
     else:
         runs = [("", filters(a))]
     jf = os.path.dirname(os.path.abspath(a.config)) if a.config else None

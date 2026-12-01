@@ -47,7 +47,7 @@ import argparse, html, json, os, re, shutil, subprocess, sys, time, urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
-from _common import load_policies, refuse_inside_skill
+from _common import load_policies, parse_config, refuse_inside_skill
 
 UA = "job-kit-triage/1.0 (personal job search)"
 PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or", "phenom": "ph"}
@@ -334,6 +334,70 @@ SYSTEMS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "comeet": c
 
 # --- config and saving
 
+_LEVEL_WORDS = {
+    "senior", "sr", "staff", "principal", "distinguished", "fellow", "lead", "leading",
+    "junior", "jr", "associate", "mid", "entry", "intern", "student", "graduate",
+    "head", "director", "vp", "chief", "manager", "mgr", "i", "ii", "iii", "iv", "v",
+}
+_ROLE_WORDS = {
+    "engineer", "engineering", "developer", "dev", "programmer", "architect", "architecture",
+    "specialist", "analyst", "scientist", "researcher", "consultant", "technician",
+    "admin", "administrator", "member", "technical", "tech",
+}
+_BROAD_WORDS = {
+    "software", "sw", "systems", "system", "platform", "infra", "infrastructure",
+    "data", "cloud", "product", "application", "applications", "it", "ai", "ml",
+}
+
+
+def _term_pattern(term):
+    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", re.I)
+
+
+def derive_title_matchers(titles, extra_keywords=None):
+    """Derive boundary-safe regex matchers from target_titles + extra_keywords without matching noisy words."""
+    pats, seen = [], set()
+
+    def add_pat(raw_re):
+        if raw_re not in seen:
+            seen.add(raw_re)
+            pats.append(re.compile(raw_re, re.I))
+
+    def add_term(term):
+        t = term.strip().lower()
+        if not t:
+            return
+        add_pat(r"(?<![A-Za-z0-9])" + re.escape(t) + r"(?![A-Za-z0-9])")
+
+    for title in (titles or []):
+        toks = re.findall(r"[A-Za-z0-9][A-Za-z0-9+#.-]*", str(title).lower())
+        if not toks:
+            continue
+        # 1. Single-token niche/domain terms
+        for tok in toks:
+            if len(tok) >= 2 and tok not in _LEVEL_WORDS and tok not in _ROLE_WORDS and tok not in _BROAD_WORDS:
+                add_term(tok)
+        # 2. Core phrase stripped of leading/trailing level words
+        core = list(toks)
+        while len(core) > 1 and core[0] in _LEVEL_WORDS:
+            core.pop(0)
+        while len(core) > 1 and core[-1] in _LEVEL_WORDS and core != ["technical", "lead"]:
+            core.pop()
+        if len(core) >= 2:
+            if core in (["software", "engineer"], ["software", "developer"], ["sw", "engineer"]):
+                add_pat(r"(?<![A-Za-z0-9])(?:software|sw)\s+(?:development\s+)?(?:engineer|developer|dev)(?![A-Za-z0-9])")
+            elif core in (["technical", "lead"], ["tech", "lead"]):
+                add_pat(r"(?<![A-Za-z0-9])(?:technical|tech)\s+lead(?:er)?(?![A-Za-z0-9])")
+            else:
+                if len(core) >= 3 and core[-1] in ("engineer", "developer", "dev"):
+                    core = core[:-1]
+                add_pat(r"(?<![A-Za-z0-9])" + r"\s+".join(re.escape(w) for w in core) + r"(?![A-Za-z0-9])")
+
+    for kw in (extra_keywords or []):
+        add_term(str(kw))
+    return pats
+
+
 def load_companies(path):
     lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
     out, cur, inside = [], None, False
@@ -342,24 +406,42 @@ def load_companies(path):
         if not line.strip():
             continue
         if not raw.startswith((" ", "\t", "-")):
+            m_inline = re.match(r"^companies:\s*\[(.*)\]\s*$", line, re.I)
+            if m_inline:
+                for item in m_inline.group(1).split(","):
+                    name = item.strip().strip("\"'")
+                    if name:
+                        out.append({"name": name})
+                inside = False
+                continue
             inside = line.strip().lower() == "companies:"
             continue
-        m = re.match(r"^\s*(-\s*)?([A-Za-z_]+):\s*(.*)$", line) if inside else None
-        if not m:
+        if not inside:
             continue
-        if m.group(1):
-            cur = {}
+        m = re.match(r"^\s*(-\s*)?([A-Za-z_]+):\s*(.*)$", line)
+        if m:
+            if m.group(1):
+                cur = {}
+                out.append(cur)
+            if cur is not None:
+                cur[m.group(2).lower()] = m.group(3).strip().strip("\"'")
+            continue
+        m_plain = re.match(r"^\s*-\s+(.+)$", line)
+        if m_plain:
+            cur = {"name": m_plain.group(1).strip().strip("\"'")}
             out.append(cur)
-        if cur is not None:
-            cur[m.group(2).lower()] = m.group(3).strip().strip("\"'")
     # Fill missing ATS details from data/israel-companies.json (or user companies.json)
     catalog = load_policies(os.path.dirname(os.path.abspath(path)))
     for c in out:
-        if not c.get("ats") and c.get("name"):
+        if c.get("name"):
             entry = catalog.get(c["name"].lower()) or {}
             if isinstance(entry.get("ats"), dict):
-                for k, v in entry["ats"].items():
-                    c.setdefault(k, str(v))
+                cat_ats = str(entry["ats"].get("ats", "")).lower()
+                if not c.get("ats") or c["ats"].lower() == cat_ats:
+                    for k, v in entry["ats"].items():
+                        c.setdefault(k, str(v))
+            elif entry.get("public_api") is False and not c.get("ats"):
+                c["_no_public_api"] = True
     return out
 
 
@@ -374,13 +456,11 @@ def catalog_companies(jobs_folder=None):
 
 
 def config_value(path, key):
-    m = re.search(rf"^{key}:\s*(.*)$", open(path, encoding="utf-8", errors="replace").read(), re.M)
-    if not m:
+    cfg = parse_config(open(path, encoding="utf-8", errors="replace").read())
+    v = cfg.get(key)
+    if v is None or v == "":
         return []
-    v = re.sub(r"\s+#.*$", "", m.group(1)).strip()
-    if v.startswith("[") and v.endswith("]"):
-        return [x.strip().strip("\"'") for x in v[1:-1].split(",") if x.strip()]
-    return [v.strip("\"'")] if v else []
+    return v if isinstance(v, list) else [v]
 
 
 def save(out, company, system, j):
@@ -475,19 +555,34 @@ def main():
         sys.exit("no companies to fetch: add a `companies:` block to the config (see this script's header)")
     places = ["israel", "ישראל"] + ([p.lower() for k in ("city", "nearby_cities", "train_cities") for p in config_value(a.config, k)] if a.config else [])
     gkw = [k.lower() for k in config_value(a.config, "careers_keywords")] if a.config else []
+    derived_pats = []
+    if a.config and not gkw:
+        derived_pats = derive_title_matchers(
+            config_value(a.config, "target_titles"),
+            config_value(a.config, "extra_keywords"),
+        )
     total = 0
     known = postings_io.known_ids(a.out)
     for c in comps:
+        if c.get("_no_public_api"):
+            print(f"[{c.get('name')}] skipped: no public ATS API (covered by crawl_postings --no-api-only)")
+            continue
         system = (c.get("ats") or "").lower()
         if system not in PREFIX or not c.get("id"):
             print(f"[{c.get('name')}] skipped: ats must be one of {', '.join(PREFIX)} and id is required")
             continue
-        kw = [k.strip().lower() for k in c.get("keywords", "").split(",") if k.strip()] or gkw
+        co_kw = [k.strip().lower() for k in c.get("keywords", "").split(",") if k.strip()]
+        if co_kw:
+            title_pats = [_term_pattern(k) for k in co_kw]
+        elif gkw:
+            title_pats = [_term_pattern(k) for k in gkw]
+        else:
+            title_pats = derived_pats
 
         def keep(j):
             loc = (j["location"] or "").lower()
             in_place = not loc or any(p and p in loc for p in places) or j["mode"] == "Remote" and "israel" in loc
-            return in_place and (not kw or any(k in j["title"].lower() for k in kw))
+            return in_place and (not title_pats or any(p.search(j["title"]) for p in title_pats))
 
         try:
             if system == "smartrecruiters":

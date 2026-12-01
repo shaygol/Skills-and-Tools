@@ -930,6 +930,34 @@ class FetchCareersPhenomTest(Tmp):
         finally:
             fc.post_json, fc.get = orig_post, orig_get
 
+    def test_ssot_derivation_and_short_companies(self):
+        fc = h.load("fetch_careers")
+        cp = h.load("crawl_postings")
+        pats = fc.derive_title_matchers(
+            ["Staff Software Engineer", "Senior C++ Engineer", "AI Infrastructure Engineer"],
+            ["kernel", "asic"],
+        )
+        match = lambda t: any(p.search(t) for p in pats)
+        self.assertTrue(match("Senior Software Engineer"))
+        self.assertTrue(match("C++ Systems Developer"))
+        self.assertTrue(match("AI Infrastructure Architect"))
+        self.assertTrue(match("Linux Kernel Engineer"))
+        self.assertFalse(match("Retail Store Manager"))
+        self.assertFalse(match("Software QA Analyst"))
+
+        cfg = os.path.join(self.tmp, "ssot.md")
+        with open(cfg, "w", encoding="utf-8") as f:
+            f.write(
+                "city: Haifa\nnearby_cities: [Nesher]\ntrain_cities: [Tel Aviv, Lod, Ramla]\n"
+                "market: israel\ntarget_titles: [Staff Software Engineer, Senior C++ Engineer, AI Infrastructure Engineer]\n"
+                "companies:\n  - Cisco\n  - Cato Networks\n"
+            )
+        comps = fc.load_companies(cfg)
+        self.assertEqual([c["ats"] for c in comps], ["phenom", "greenhouse"])
+        searches = cp.target_searches(cfg)
+        self.assertTrue(2 <= len(searches) <= 6, searches)
+        self.assertTrue(any("OR" in s["keywords"] for s in searches))
+
 
 if __name__ == "__main__":
     unittest.main()

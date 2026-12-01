@@ -50,23 +50,11 @@ def read_csv_rows(export_path, filename):
 def configured_companies(config_path):
     if not config_path or not os.path.isfile(config_path):
         return set()
-    text = open(config_path, encoding="utf-8", errors="replace").read()
-    names = set()
-    in_comp = False
-    for raw in text.splitlines():
-        line = raw.split("  #")[0].rstrip()
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        if re.match(r"^companies:\s*$", line):
-            in_comp = True
-            continue
-        if in_comp and not line.startswith(" "):
-            in_comp = False
-        if in_comp:
-            m = re.match(r"^\s*-\s*name:\s*(.+)$", line)
-            if m:
-                names.add(m.group(1).strip().strip("\"'").lower())
-    return names
+    try:
+        import fetch_careers
+        return {c["name"].lower() for c in fetch_careers.load_companies(config_path) if c.get("name")}
+    except Exception:
+        return set()
 
 
 def slugify(name):

@@ -18,7 +18,7 @@ def parse_config(text):
     """Parse top-level scalar/list keys from job-kit.config.md."""
     cfg, key = {}, None
     for raw in text.splitlines():
-        line = raw.split("  #")[0].rstrip()
+        line = re.sub(r"\s+#.*$", "", raw).rstrip()
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         m = re.match(r"^([A-Za-z_]+):\s*(.*)$", line)
