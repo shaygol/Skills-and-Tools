@@ -21,6 +21,8 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `scripts/build_results_page.py` | Builds the shortlist.html result page (and the Applications tab) |
 | `scripts/build_index.py` | Builds a unified `index.html` hub in your jobs folder across Triage runs |
 | `scripts/import_linkedin.py` | Imports a LinkedIn data export (.zip/folder) for ATS discovery and Profile Audit against your Master |
+| `scripts/import_whatsapp.py` | Imports job postings from a WhatsApp group chat export (.zip/.txt) into `postings.jsonl` with date and chatter filtering |
+| `scripts/fetch_telegram.py` | Fetches job postings from public Telegram channels (`t.me/s/<channel>`) over IPv4 into `postings.jsonl` |
 | `scripts/track.py` | Application tracker: add and update applications, follow-ups due, a copy of each resume sent |
 | `scripts/office_distance.py` | Office location and walking distance to the nearest train station, with OpenStreetMap |
 | `scripts/rail_stations.py` | Maintenance: adds station coordinates to `data/israel-rail.md` (generic, committed) |
@@ -91,6 +93,8 @@ flowchart LR
     S12["1.2 fetch_careers.py"]:::py
     S13["1.3 Browser Intake"]:::ai
     S14["1.4 Pasted Text or Link"]:::ai
+    S15["1.5 import_whatsapp.py"]:::py
+    S16["1.6 fetch_telegram.py"]:::py
   end
 
   POSTS[("postings.jsonl")]:::store
@@ -221,6 +225,18 @@ flowchart TD
 1.4 pasted text / file             (AI)
  IN : text, file, or a single job link
  OUT: postings/postings.jsonl via postings_io.py add
+
+1.5 WhatsApp chat export           import_whatsapp.py
+ IN : --export <chat.zip or .txt> --out postings/ [--group X] [--days 14]
+ DO : parse Android/iOS exports (Hebrew/English), filter by date & job signals,
+      extract title, company, Israeli city, mode, clean link; skip duplicates
+ OUT: postings/postings.jsonl  with prefixed ID: wa-
+
+1.6 public Telegram channels       fetch_telegram.py
+ IN : --channel X | --config (telegram: block) --out postings/ [--days 14]
+ DO : fetch t.me/s/<channel> over IPv4, paginate backward via ?before=,
+      filter non-job chatter, extract fields & clean link; skip duplicates
+ OUT: postings/postings.jsonl  with prefixed ID: tg-
 ```
 
 #### 2. TRIAGE

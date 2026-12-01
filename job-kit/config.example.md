@@ -50,6 +50,8 @@ searches:                      # saved job searches, run with "run my searches"
     location: Israel           # or geoid: <LinkedIn geoId>
     jobage: 7                  # days: 1, 7, 14 or 30
     worktype: hybrid           # onsite | remote | hybrid (optional)
+telegram:                      # public Telegram job channel usernames (optional, fetch_telegram.py)
+  - example_tech_jobs
 
 current_title_line: "Current Title, Group (Previous Title until <date>)"
 

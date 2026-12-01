@@ -811,5 +811,96 @@ class PostingsIOTest(Tmp):
         self.assertEqual(app["triage"]["verdict"], "Apply")
 
 
+class ImportWhatsAppTest(Tmp):
+    SAMPLE = (
+        "01/11/2026, 09:00 - Old Sender: דרוש מהנדס C++ בכיר לחברת אקמי בתל אביב, 5 שנות ניסיון ב-Linux ו-networking, היברידי יומיים מהבית.\n"
+        "28/11/2026, 10:15 - System joined using this group's invite link\n"
+        "28/11/2026, 10:16 - Alice: בוקר טוב, מישהו מכיר?\n"
+        "29/11/2026, 11:30 - Dana: 🔥 משרה: Senior Embedded C++ Engineer\n"
+        "חברה: ExampleNet\n"
+        "מיקום: חיפה, היברידי (יומיים מהבית)\n"
+        "דרישות: 5+ שנות ניסיון ב-C/C++ ולינוקס, רשתות ותקשורת.\n"
+        "https://www.linkedin.com/jobs/view/9876543210/?trackingId=abc123\n"
+        "[30/11/2026, 14:22:05] Bob: Hiring: Staff Networking Software Engineer at DemoCorp in Tel Aviv (hybrid, 2 days).\n"
+        "Requirements: 7+ years C++, Linux, SONiC/SAI. Apply: https://boards.greenhouse.io/democorp/jobs/42\n"
+        "[12/1/26, 8:28:43 AM] - You joined via invite link\n"
+        "[12/1/26, 10:05:00 AM] - Carol: Open position: Senior Firmware Engineer at SampleChip in Rehovot (hybrid, 2 days).\n"
+        "Requirements: 5+ years embedded C, Linux, networking. https://jobs.lever.co/samplechip/123\n"
+    )
+
+    def test_import_zip_filters_and_deduplicates(self):
+        import zipfile
+        mod = h.load("import_whatsapp")
+        zpath = os.path.join(self.tmp, "WhatsApp Chat.zip")
+        with zipfile.ZipFile(zpath, "w") as z:
+            z.writestr("chat.txt", self.SAMPLE)
+        out_dir = os.path.join(self.tmp, "postings")
+        code, stdout, err = h.run_main(mod, [
+            "--export", zpath, "--out", out_dir, "--group", "tech-jobs", "--since", "2026-11-20"
+        ])
+        self.assertEqual(code, 0, err)
+        self.assertIn("saved=3", stdout)
+        rows = postings_io.load(out_dir)
+        self.assertEqual(len(rows), 3)
+        by_loc = {r["location"]: r for r in rows}
+        self.assertIn("Haifa", by_loc)
+        self.assertEqual(by_loc["Haifa"]["company"], "ExampleNet")
+        self.assertEqual(by_loc["Haifa"]["link"], "https://www.linkedin.com/jobs/view/9876543210/")
+        self.assertEqual(by_loc["Haifa"]["source"], "whatsapp:tech-jobs")
+        self.assertIn("Tel Aviv", by_loc)
+        self.assertEqual(by_loc["Tel Aviv"]["company"], "DemoCorp")
+        self.assertIn("Rehovot", by_loc)
+        self.assertEqual(by_loc["Rehovot"]["posted"], "2026-12-01")
+        # Rerun skips duplicates
+        code2, stdout2, err2 = h.run_main(mod, [
+            "--export", zpath, "--out", out_dir, "--group", "tech-jobs", "--since", "2026-11-20"
+        ])
+        self.assertEqual(code2, 0, err2)
+        self.assertIn("saved=0 skipped_dup=3", stdout2)
+
+
+class FetchTelegramTest(Tmp):
+    PAGE1 = (
+        '<div class="tgme_widget_message_wrap"><div data-post="demo_jobs/102">'
+        '<div class="tgme_widget_message_text">Hiring: Senior C++ Embedded Engineer at DemoNet<br/>'
+        'Location: Haifa (hybrid, 2 days). 5+ years C/C++ Linux.<br/>'
+        '<a href="https://boards.greenhouse.io/demonet/jobs/77">Apply</a></div>'
+        '<time datetime="2026-11-30T10:00:00+00:00"></time></div></div>'
+        '<div class="tgme_widget_message_wrap"><div data-post="demo_jobs/101">'
+        '<div class="tgme_widget_message_text">Good morning everyone!</div>'
+        '<time datetime="2026-11-29T08:00:00+00:00"></time></div></div>'
+    )
+    PAGE2 = (
+        '<div class="tgme_widget_message_wrap"><div data-post="demo_jobs/100">'
+        '<div class="tgme_widget_message_text">Old post: Senior Engineer in Tel Aviv, 5+ years C++ Linux networking.</div>'
+        '<time datetime="2026-10-01T08:00:00+00:00"></time></div></div>'
+    )
+
+    def test_fetch_channel_paginates_filters_and_deduplicates(self):
+        mod = h.load("fetch_telegram")
+        pages = {
+            "https://t.me/s/demo_jobs": self.PAGE1,
+            "https://t.me/s/demo_jobs?before=101": self.PAGE2,
+        }
+        out_dir = os.path.join(self.tmp, "postings")
+        st = mod.fetch_channel(
+            "demo_jobs", out_dir, since="2026-11-20", delay=0, fetcher=lambda u: pages.get(u, "")
+        )
+        self.assertEqual(st["pages"], 2)
+        self.assertEqual(st["saved"], 1)
+        rows = postings_io.load(out_dir)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["id"], "tg-demo_jobs-102")
+        self.assertEqual(rows[0]["location"], "Haifa")
+        self.assertEqual(rows[0]["link"], "https://boards.greenhouse.io/demonet/jobs/77")
+        self.assertEqual(rows[0]["source"], "telegram:demo_jobs")
+        # Rerun skips duplicate
+        st2 = mod.fetch_channel(
+            "demo_jobs", out_dir, since="2026-11-20", delay=0, fetcher=lambda u: pages.get(u, "")
+        )
+        self.assertEqual(st2["saved"], 0)
+        self.assertEqual(st2["skipped_dup"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

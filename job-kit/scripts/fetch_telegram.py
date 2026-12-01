@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Fetch job postings from public Telegram channels (https://t.me/s/<channel>) into postings.jsonl.
+
+Read-only, no login or Telegram API token required. Uses IPv4 (with curl -4 fallback on Windows
+when ISP/router IPv6 or TLS resets occur), paginates backward via ?before=<msg_id> until --days
+is reached, filters out non-job chatter, extracts title, company, normalized Israeli city, work
+mode, and clean job links, and writes `tg-<channel>-<msg_id>` records to postings.jsonl.
+
+Standard library only.
+
+Usage:
+    python fetch_telegram.py --channel hitech_jobs_in_israel --out "<Triage folder>/postings" [--days 14]
+    python fetch_telegram.py --config "<jobs folder>/job-kit.config.md" --out "<Triage folder>/postings" [--days 14]
+"""
+import argparse
+import datetime
+import html as html_lib
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import refuse_inside_skill
+import import_whatsapp as wa
+import postings_io
+
+_MSG_SPLIT_RE = re.compile(r'<div class="tgme_widget_message_wrap\b')
+_POST_ID_RE = re.compile(r'data-post="([^"/]+)/(\d+)"')
+_TIME_RE = re.compile(r'<time[^>]+datetime="(\d{4}-\d{2}-\d{2})')
+_TEXT_RE = re.compile(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', re.S)
+_HREF_RE = re.compile(r'href="(https?://[^"]+)"', re.I)
+_TAG_RE = re.compile(r'<[^>]+>')
+_BR_RE = re.compile(r'<br\s*/?>', re.I)
+
+
+def normalize_channel(raw):
+    """Turn '@foo', 'https://t.me/s/foo', or 't.me/foo' into 'foo'."""
+    s = raw.strip().strip("\"'")
+    s = re.sub(r"^https?://(?:www\.)?t\.me/(?:s/)?", "", s, flags=re.I)
+    s = s.lstrip("@").split("?")[0].strip("/")
+    return s
+
+
+def load_channels_from_config(config_path):
+    """Read optional `telegram:` list from job-kit.config.md."""
+    if not config_path or not os.path.isfile(config_path):
+        return []
+    text = open(config_path, encoding="utf-8", errors="replace").read()
+    channels = []
+    in_tg = False
+    for raw in text.splitlines():
+        line = raw.split("  #")[0].rstrip()
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if re.match(r"^telegram:\s*$", line):
+            in_tg = True
+            continue
+        if in_tg and not line.startswith(" "):
+            in_tg = False
+        if in_tg:
+            m = re.match(r"^\s*-\s*(?:channel:\s*)?(.+)$", line)
+            if m:
+                ch = normalize_channel(m.group(1))
+                if ch and not ch.startswith("+"):
+                    channels.append(ch)
+    return list(dict.fromkeys(channels))
+
+
+def fetch_html(url, timeout=15):
+    """Fetch a public Telegram preview page over IPv4 (urllib first, curl -4 fallback)."""
+    orig_getaddrinfo = socket.getaddrinfo
+
+    def ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
+        return orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
+
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Accept-Language": "en-US,en;q=0.9,he;q=0.8",
+        },
+    )
+    try:
+        socket.getaddrinfo = ipv4_only
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read().decode("utf-8", "replace")
+    except (urllib.error.URLError, OSError):
+        curl = shutil.which("curl.exe") or shutil.which("curl")
+        if not curl:
+            raise
+        proc = subprocess.run(
+            [curl, "-4", "-L", "-s", "-S", "--max-time", str(timeout), url],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if proc.returncode != 0 or not proc.stdout:
+            raise RuntimeError(f"curl failed ({proc.returncode}): {proc.stderr.strip()}")
+        return proc.stdout
+    finally:
+        socket.getaddrinfo = orig_getaddrinfo
+
+
+def parse_channel_page(page_html, default_channel=""):
+    """Parse Telegram t.me/s/<channel> HTML into a list of {channel, msg_id, date, body, links}."""
+    chunks = _MSG_SPLIT_RE.split(page_html)
+    out = []
+    for chunk in chunks[1:]:
+        pm = _POST_ID_RE.search(chunk)
+        tm = _TIME_RE.search(chunk)
+        xm = _TEXT_RE.search(chunk)
+        if not pm or not xm:
+            continue
+        ch = pm.group(1) or default_channel
+        msg_id = int(pm.group(2))
+        dt = datetime.date.fromisoformat(tm.group(1)) if tm else None
+        raw_inner = xm.group(1)
+        links = [html_lib.unescape(u) for u in _HREF_RE.findall(raw_inner)]
+        text = _BR_RE.sub("\n", raw_inner)
+        text = _TAG_RE.sub("", text)
+        text = html_lib.unescape(text).strip()
+        if not text:
+            continue
+        out.append({"channel": ch, "msg_id": msg_id, "date": dt, "body": text, "links": links})
+    return out
+
+
+def pick_link(links, body, channel, msg_id):
+    for u in links:
+        if "t.me/" not in u.lower() and wa._JOB_DOMAIN_RE.search(u):
+            return wa.clean_url(u)
+    body_link = wa.extract_link(body)
+    if body_link and "t.me/" not in body_link.lower():
+        return body_link
+    for u in links:
+        if "t.me/" not in u.lower():
+            return wa.clean_url(u)
+    return f"https://t.me/{channel}/{msg_id}"
+
+
+def fetch_channel(channel, out_folder, days=14, since=None, max_pages=10, delay=1.5,
+                  min_chars=60, keep_all=False, keywords=None, today=None, fetcher=None):
+    refuse_inside_skill(out_folder)
+    ch = normalize_channel(channel)
+    if not ch or ch.startswith("+"):
+        raise ValueError(f"Channel must be a public username (not an invite link): {channel}")
+
+    cutoff = None
+    if since:
+        cutoff = datetime.date.fromisoformat(since)
+    elif days and days > 0:
+        ref = today or datetime.date.today()
+        cutoff = ref - datetime.timedelta(days=days)
+
+    kw_list = [k.strip().lower() for k in (keywords or []) if k.strip()]
+    have = postings_io.known_ids(out_folder)
+    get_page = fetcher or fetch_html
+
+    stats = {"channel": ch, "pages": 0, "parsed": 0, "in_range": 0, "matched": 0, "saved": 0, "skipped_dup": 0}
+    before_id = None
+    seen_ids = set()
+
+    for page_idx in range(max_pages):
+        url = f"https://t.me/s/{ch}" + (f"?before={before_id}" if before_id else "")
+        if page_idx > 0 and delay > 0:
+            time.sleep(delay)
+        page_html = get_page(url)
+        msgs = parse_channel_page(page_html, default_channel=ch)
+        stats["pages"] += 1
+        if not msgs:
+            break
+
+        oldest_id = None
+        oldest_date = None
+        new_on_page = 0
+
+        for m in msgs:
+            mid = m["msg_id"]
+            if mid in seen_ids:
+                continue
+            seen_ids.add(mid)
+            new_on_page += 1
+            stats["parsed"] += 1
+
+            if oldest_id is None or mid < oldest_id:
+                oldest_id = mid
+            dt = m["date"]
+            if dt and (oldest_date is None or dt < oldest_date):
+                oldest_date = dt
+
+            if cutoff and dt and dt < cutoff:
+                continue
+            stats["in_range"] += 1
+
+            body = m["body"]
+            if not keep_all and not wa.is_job_posting(body, min_chars=min_chars):
+                continue
+            if kw_list and not any(k in body.lower() for k in kw_list):
+                continue
+            stats["matched"] += 1
+
+            jid = f"tg-{ch}-{mid}"
+            if jid in have:
+                stats["skipped_dup"] += 1
+                continue
+
+            rec = {
+                "id": jid,
+                "title": wa.extract_title(body),
+                "company": wa.extract_company(body) or f"Telegram ({ch})",
+                "location": wa.extract_location(body),
+                "mode": wa.extract_mode(body),
+                "posted": dt.isoformat() if dt else "",
+                "link": pick_link(m["links"], body, ch, mid),
+                "source": f"telegram:{ch}",
+                "body": body,
+            }
+            postings_io.add(out_folder, rec)
+            have.add(jid)
+            stats["saved"] += 1
+
+        if new_on_page == 0 or oldest_id is None:
+            break
+        if cutoff and oldest_date and oldest_date < cutoff:
+            break
+        before_id = oldest_id
+
+    return stats
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--channel", default="", help="Public Telegram channel username(s), comma-separated")
+    ap.add_argument("--config", default="", help="Path to job-kit.config.md (reads telegram: list)")
+    ap.add_argument("--out", required=True, help="Target postings folder (writes postings.jsonl)")
+    ap.add_argument("--days", type=int, default=14, help="Keep posts from the last N days (0 = all; default 14)")
+    ap.add_argument("--since", default="", help="Keep posts on or after YYYY-MM-DD (overrides --days)")
+    ap.add_argument("--max-pages", type=int, default=10, help="Max preview pages per channel (default 10)")
+    ap.add_argument("--delay", type=float, default=1.5, help="Seconds between page fetches (default 1.5)")
+    ap.add_argument("--min-chars", type=int, default=60, help="Minimum post length without job URL (default 60)")
+    ap.add_argument("--keywords", default="", help="Optional comma-separated keywords (post must match at least one)")
+    ap.add_argument("--all", dest="keep_all", action="store_true", help="Skip job-signal filter")
+    a = ap.parse_args()
+
+    channels = []
+    if a.channel:
+        channels.extend(normalize_channel(c) for c in a.channel.split(",") if c.strip())
+    if a.config:
+        channels.extend(load_channels_from_config(a.config))
+    channels = list(dict.fromkeys(c for c in channels if c))
+    if not channels:
+        ap.error("Provide --channel or a --config with a telegram: list")
+
+    kw = [k.strip() for k in a.keywords.split(",") if k.strip()] if a.keywords else None
+    total_saved = 0
+    for ch in channels:
+        try:
+            st = fetch_channel(
+                ch,
+                a.out,
+                days=a.days,
+                since=a.since or None,
+                max_pages=a.max_pages,
+                delay=a.delay,
+                min_chars=a.min_chars,
+                keep_all=a.keep_all,
+                keywords=kw,
+            )
+            total_saved += st["saved"]
+            print(
+                f"[telegram:{st['channel']}] pages={st['pages']} parsed={st['parsed']} "
+                f"in_range={st['in_range']} matched={st['matched']} saved={st['saved']} skipped_dup={st['skipped_dup']}"
+            )
+        except Exception as e:
+            print(f"[telegram:{ch}] error: {e}", file=sys.stderr)
+    print(f"total saved={total_saved}")
+
+
+if __name__ == "__main__":
+    main()
