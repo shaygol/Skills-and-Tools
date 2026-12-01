@@ -936,6 +936,26 @@ class FetchTelegramTest(Tmp):
         self.assertEqual(st2["saved"], 1)
         self.assertEqual(postings_io.load(out_dir2)[0]["title"], "Senior C++ Engineer")
 
+    def test_clean_url_and_jd_enrichment(self):
+        wa = h.load("import_whatsapp")
+        tg = h.load("fetch_telegram")
+        self.assertEqual(
+            wa.clean_url("https://example.com/careers/?utm_source=telegram&amp;utm_medium=ch&id=5"),
+            "https://example.com/careers/?id=5",
+        )
+        self.assertFalse(tg.is_direct_job_url("https://example.com/careers/"))
+        self.assertTrue(tg.is_direct_job_url("https://example.com/careers/co/israel/123/senior-cpp"))
+        rec = {
+            "id": "tg-x-1", "title": "Senior C++ Engineer", "company": "Acme",
+            "location": "", "mode": "unknown", "link": "https://example.com/jobs/123",
+            "body": "Senior C++ Engineer at Acme",
+        }
+        jd_html = '<script type="application/ld+json">{"@type":"JobPosting","description":"<p>We are looking for a Senior C++ Engineer in Tel Aviv (Hybrid, 2 days) with 5+ years of Linux networking, embedded systems, and Python automation experience.</p>"}</script>'
+        enriched = tg.enrich_from_link(rec, page_fetcher=lambda u: jd_html)
+        self.assertIn("Linux networking", enriched["body"])
+        self.assertEqual(enriched["location"], "Tel Aviv")
+        self.assertEqual(enriched["mode"], "Hybrid (2 days)")
+
 
 class FetchCareersPhenomTest(Tmp):
     def test_phenom_parses_search_and_jsonld(self):

@@ -15,6 +15,7 @@ Usage:
 import argparse
 import datetime
 import html as html_lib
+import json
 import os
 import re
 import shutil
@@ -23,6 +24,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -190,8 +192,70 @@ def pick_link(links, body, channel, msg_id):
     return f"https://t.me/{channel}/{msg_id}"
 
 
+_JSONLD_RE = re.compile(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.S | re.I)
+_GENERIC_INDEX_RE = re.compile(r"^/?(?:[a-z]{2}/)?(?:careers?|jobs?|open-positions?|join-us)?/?$", re.I)
+
+
+def is_direct_job_url(url):
+    """Return True if url looks like a specific job page rather than a generic /careers/ index."""
+    if not url or "t.me/" in url.lower():
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return False
+    if _GENERIC_INDEX_RE.match(parts.path or "") and not parts.query:
+        return False
+    return True
+
+
+def _extract_jd_from_html(page_html):
+    """Extract job description text from JSON-LD JobPosting blocks (or main/article fallback)."""
+    for m in _JSONLD_RE.finditer(page_html):
+        try:
+            data = json.loads(m.group(1))
+        except ValueError:
+            continue
+        nodes = data if isinstance(data, list) else [data]
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            if node.get("@graph") and isinstance(node["@graph"], list):
+                nodes.extend(node["@graph"])
+                continue
+            desc = node.get("description")
+            if isinstance(desc, str) and len(desc) >= 120:
+                txt = html_lib.unescape(_TAG_RE.sub("", _BR_RE.sub("\n", re.sub(r"(?i)</p>|</div>|</li>|</h\d>", "\n", desc)))).strip()
+                txt = re.sub(r"\n{3,}", "\n\n", txt)
+                if len(txt) >= 120:
+                    return txt
+    return ""
+
+
+def enrich_from_link(rec, page_fetcher=None):
+    """If rec has a short teaser body and a direct job URL, fetch full JD from the link."""
+    if len(rec.get("body") or "") >= 300 or not is_direct_job_url(rec.get("link", "")):
+        return rec
+    try:
+        get_page = page_fetcher or fetch_html
+        page_html = get_page(rec["link"])
+        jd = _extract_jd_from_html(page_html)
+        if jd:
+            rec["body"] = (rec["body"].rstrip() + "\n\n" + jd).strip()
+            if not rec.get("location"):
+                rec["location"] = wa.extract_location(jd)
+            if not rec.get("mode") or rec["mode"] == "unknown":
+                rec["mode"] = wa.extract_mode(jd)
+    except Exception:
+        pass
+    return rec
+
+
 def fetch_channel(channel, out_folder, days=14, since=None, max_pages=10, delay=1.5,
-                  min_chars=60, keep_all=False, keywords=None, title_matchers=None, today=None, fetcher=None):
+                  min_chars=60, keep_all=False, keywords=None, title_matchers=None,
+                  enrich=False, today=None, fetcher=None, enrich_fetcher=None):
     refuse_inside_skill(out_folder)
     ch = normalize_channel(channel)
     if not ch or ch.startswith("+"):
@@ -267,6 +331,8 @@ def fetch_channel(channel, out_folder, days=14, since=None, max_pages=10, delay=
                         "source": f"telegram:{ch}",
                         "body": item["body"],
                     }
+                    if enrich:
+                        rec = enrich_from_link(rec, page_fetcher=enrich_fetcher)
                     postings_io.add(out_folder, rec)
                     have.add(jid)
                     stats["saved"] += 1
@@ -298,6 +364,8 @@ def fetch_channel(channel, out_folder, days=14, since=None, max_pages=10, delay=
                 "source": f"telegram:{ch}",
                 "body": body,
             }
+            if enrich:
+                rec = enrich_from_link(rec, page_fetcher=enrich_fetcher)
             postings_io.add(out_folder, rec)
             have.add(jid)
             stats["saved"] += 1
@@ -323,6 +391,7 @@ def main():
     ap.add_argument("--min-chars", type=int, default=60, help="Minimum post length without job URL (default 60)")
     ap.add_argument("--keywords", default="", help="Optional comma-separated keywords (post must match at least one)")
     ap.add_argument("--all", dest="keep_all", action="store_true", help="Skip job-signal filter")
+    ap.add_argument("--no-enrich", action="store_true", help="Do not follow direct job links to fetch full JD for short teasers")
     a = ap.parse_args()
 
     channels = []
@@ -360,6 +429,7 @@ def main():
                 keep_all=a.keep_all,
                 keywords=kw,
                 title_matchers=title_matchers,
+                enrich=not a.no_enrich,
             )
             total_saved += st["saved"]
             print(
