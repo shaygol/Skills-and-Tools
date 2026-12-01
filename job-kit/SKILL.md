@@ -31,7 +31,7 @@ Triage also reads these optional fields: `max_commute` (for example "60 min" or 
 
 **This skill is public (kept on GitHub), so it holds no personal data.** The config, master resume, postings, triage reports, resumes and letters all live in the user's jobs folder, outside the skill folder, or in a git-ignored `private/` folder. Never write any of them into the skill folder, never copy real details into a profile, example, test or eval that ships with the skill (fixtures use invented people), and never put the user's name, employers, contact details or search URLs into the skill's own files. The scripts refuse to write inside the skill folder.
 
-- **Master resume** (config `master`): the source of truth for every claim. If it has a private-notes section (config `private_marker`), content below the marker is private: never copy customer or program names, ticket IDs, internal repository names or personal records from it into any output, and use it only for fact-checking.
+- **Master resume** (config `master`): the reference record for Build and Recruit, and the boundary for private notes. If it has a private-notes section (config `private_marker`), content below the marker is private: never copy customer or program names, ticket IDs, internal repository names or personal records from it into any output, and use it only for leak/fact checking. Because a user's resume may reflect newer shipped work or cleaner phrasing than an older master, Review never forces "as master said" rewrites for minor wording or status drift—it asks whether to update the master instead.
 - **Resume template** (config `template`, default `templates/resume-template.html` from this skill): layout and CSS. Never change the CSS or graphics to fit; replace only the content.
 - **Domain hints** (config `domains:`): optional compact per-domain tailoring hints (see section 2).
 - **Company folder:** `<jobs folder>/<Company>/`. Save the posting there as `<Company> - Job Posting.md`.
@@ -81,18 +81,18 @@ Tailoring to a specific job is Build with a posting. Two layers: the domain prof
 
 ### Inspect
 
-`pdfinfo` (page count against the limit), `pdftotext -layout` (the ATS view), `pdffonts` (embedded fonts; a metric-compatible substitute such as Liberation Sans for Arial is cosmetic), `pdftoppm -r 100 -png`, then look at the image.
+Run `python <skill folder>/scripts/render_and_check.py --check-only --out "<resume.pdf>" --config "<jobs folder>/job-kit.config.md" --png` (uses `pdfinfo`, `pdftotext -layout` and `-raw`, `pdffonts`, and `pdftoppm -r 100 -png` when installed, with an automatic `pymupdf` fallback on Windows), inspect both visual layout order and raw PDF stream order, then look at the rendered page image.
 
 ### Score (100)
 
-- **A. ATS readability (15):** clean text in visual order; single column; nothing in images, tables, text boxes or page header/footer; standard headings; each role parses as title, company, dates; the first title under the current employer is the real one; one date format; complete contact line without stray separators; acronyms spelled out once where the posting may use either form.
-- **B. 6-second scan (15):** Ladders eye-tracking studies (2012, 2018): about 6–7 seconds, F pattern over name, current title and company, dates, previous role, education. The target title, current employer and title, years, and two or three strongest results must be visible in that time. Clear hierarchy, 1–2 line bullets, older roles shorter, no large empty area.
-- **C. Impact, XYZ (25):** rate each bullet Strong (X+Y+Z), Medium (two) or Weak (duty or task list); report the ratio; flag numbers that exist in the master but are missing. Never invent a number.
-- **D. Relevance and keywords (20):** posting terms marked Present / Buried (only in Skills) / Missing; required-term match rate (70%+ competitive, under 50% weak); for each Missing term check the master: add it if the user has it, call it a gap if not; flag stuffing (a term more than about 4 times); seniority words and title against the posting's level. Without a posting, use the profile's core keywords.
+- **A. ATS readability (15):** clean text in visual AND raw PDF stream order (header first, bullets attached to their roles and sections, not dumped at the end of the stream); single column; nothing in images, tables, text boxes or page header/footer; standard headings; each role parses as title, company, dates; the first title under the current employer is the real one; one date format; complete contact line without stray separators; acronyms spelled out once where the posting may use either form.
+- **B. 6-second scan (15):** Ladders eye-tracking studies (2012, 2018): about 6–7 seconds, F pattern over name, current title and company, dates, previous role, education. The target title, current employer and title, years, and two or three strongest results must be visible in that time. Clear hierarchy (job titles bolded, clear spacing between sub-roles), 1–2 line bullets, older roles shorter, no large empty area.
+- **C. Impact, XYZ (25):** rate each bullet Strong (X+Y+Z), Medium (two) or Weak (duty or task list); report the ratio. `Y` (outcome) includes concrete engineering outcomes—shipped to production or silicon, cross-team adoption, failure class eliminated, spec conformance, or real scale/latency metrics—not just percentages. Never invent a number, never push vanity metrics (such as bugs caught by automation/linters, PR counts, or config constants), and only suggest a number from the master when it measures real outcome or scale rather than internal trivia.
+- **D. Relevance and keywords (20):** with a posting, mark posting terms Present / Buried (only in Skills) / Missing; report required-term match rate (70%+ competitive, under 50% weak); for each Missing term check the master (add if supported, call it a gap if not); flag stuffing (a term more than about 4 times); check seniority words and title against the posting's level. Without a posting (general resume), benchmark against the target domain's core keywords: headline claims (such as `C++` or `AI`) must be backed in Experience, whereas secondary tools in Skills (`Git`, `Jenkins`, build systems, protocols) belong in Skills on a one-page resume and must not be penalized as "unanchored".
 - **E. Writing (15):** specific verbs, consistent tense, no first person, filler or buzzwords, consistent punctuation and capitals, spell-checked, summary of 2–3 specific lines.
-- **F. Accuracy and compliance (10):** every claim against the master (shipped / designed / in progress, ownership words, production claims, titles, dates, degree names); no confidential names; market personal-data rules. Any problem here is **Critical**.
+- **F. Accuracy and compliance (10):** check confidential names (below `private_marker`), banned phrases, market personal-data rules, internal date/title consistency, and clear claim inflation (such as claiming design-only work as shipped). Any real violation here is **Critical** (triggers max-70 cap). Minor wording differences or items newer than a stale master (for example, an item still marked "in progress" in an older master) are **Master drift**, not resume errors: deduct 0 points, never prescribe "as master said" rewrites, and ask once in Open Questions whether to update the master or tighten the resume.
 
-**Caps:** over the page limit → max 60. Any inflated or inaccurate claim → max 70. No text layer → A = 0. **Bands:** 90+ send; 80–89 small fixes; 70–79 targeted work; below 70 real revision. A typical good resume lands 70–85. Be calibrated, not encouraging.
+**Caps:** over the page limit → max 60. Any Critical compliance leak or clear claim inflation → max 70. No text layer → A = 0. **Bands:** 90+ send; 80–89 small fixes; 70–79 targeted work; below 70 real revision. A typical good resume lands 70–85. Be calibrated, not encouraging.
 
 ### Reviewer panel (full review)
 
@@ -100,14 +100,14 @@ A **full review** runs six reviewers as separate subagents, in parallel, each wi
 
 | Reviewer | Gets | Returns |
 |---|---|---|
-| 1. ATS parser | `pdftotext` output + posting | Parsed fields per role, mis-parses, required-term match rate, missing and stuffed terms |
+| 1. ATS parser | Visual + raw-stream PDF text + posting | Parsed fields per role, stream-order or nesting mis-parses, keyword match rate, missing and stuffed terms |
 | 2. Technical recruiter, 10 seconds | Page image only | Forward / maybe / reject; first thing noticed; what they couldn't find |
 | 3. Local-market recruiter | Resume text + posting + market rules | How a recruiter in the user's market reads it (for Israel: military service, institution, location and commute), any personal-data slip, language fit for the company |
 | 4. Hiring manager, 2 minutes | Resume text + posting | Interview / maybe / no; deciding factor; strongest and weakest bullet; **the first interview question** |
-| 5. Domain engineer | Resume text + posting + the profile's persona and probe questions | Claims they'd probe, the follow-up for each, whether the resume supports it; terms used loosely |
-| 6. Fact checker | Resume text + full master | Each claim supported / overstated / unsupported with the master line; shipped vs designed vs in progress; confidential names |
+| 5. Domain engineer | Resume text + posting + the profile's persona and probe questions | Claims they'd probe, the follow-up for each, whether the resume supports headline claims; terms used loosely |
+| 6. Fact checker | Resume text + full master | Real violations (confidential leaks, banned phrases, clear inflation) separated from master-drift questions (newer/reworded items to confirm with the user, not force-rewrite) |
 
-Merge: the fact checker drives F, the ATS parser A and D, the recruiters B, the rest inform C–E. One line per reviewer in the report. Where reviewers disagree, say so and judge.
+Merge: the fact checker drives F (real violations only; master-drift items go to Open Questions), the ATS parser A and D, the recruiters B, the rest inform C–E. Filter out pedantic wording diffs, master micro-numbers, and vanity-metric nagging before writing Tiered Fixes—only include changes that genuinely improve how an ATS or hiring team reads the resume. One line per reviewer in the report. Where reviewers disagree (or clash with the config's design or phone rules), say so and judge.
 
 ### Fixes and report
 
@@ -258,15 +258,15 @@ Before reporting: run `list` and check the change is there as the user said it (
 
 ## 6. Render and verify
 
-**Render and check** in one step with `python <skill folder>/scripts/render_and_check.py --html "<file.html>" --out "<out.pdf>" --config "<jobs folder>/job-kit.config.md"` (uses headless Edge/Chrome and verifies page count, placeholders, and banned phrases; add `--png` when `pdftoppm` is installed). Otherwise render with a headless Chromium-based browser, no browser header or footer:
+**Render and check** in one step with `python <skill folder>/scripts/render_and_check.py --html "<file.html>" --out "<out.pdf>" --config "<jobs folder>/job-kit.config.md" --png` (uses headless Edge/Chrome and verifies page count, placeholders, banned phrases, and raw PDF text-stream reading order via `poppler-utils` or `pymupdf`). Otherwise render with a headless Chromium-based browser, no browser header or footer:
 - Playwright: `page.pdf({path, format:'Letter' or 'A4' per the template, printBackground:true, margin:{top:0,right:0,bottom:0,left:0}})`.
 - Windows: `msedge.exe --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="<out.pdf>" "<file.html>"`.
 
 **Verify every time:**
-1. `pdfinfo`: page count within the limit; page size as the template.
-2. `pdftotext -layout`: correct order; no `[N]`, "TODO", template placeholders or confidential names; nothing the market rules exclude.
-3. Render to PNG and look: design intact, nothing clipped, no lone word on a line where avoidable, bottom white space under about 8%.
-4. Every claim against the master one last time.
+1. Page count within the limit; page size matches the template (`pdfinfo` or `render_and_check.py`).
+2. Visual AND raw PDF stream text order (`pdftotext -layout` + `-raw`, or `pymupdf` `sort=True` + `sort=False` via `render_and_check.py`): header first, bullets attached to their sections; no `[N]`, "TODO", template placeholders or confidential names; nothing the market rules exclude.
+3. Render to PNG (`--png`) and look: design intact, nothing clipped, no lone word on a line where avoidable, bottom white space under about 8%.
+4. Every claim checked for inflation or confidential leaks one last time.
 5. Copy to the company folder, wait a few seconds, list the folder and check the file size matches the verified copy. Then report the paths.
 
 ## 7. Market rules

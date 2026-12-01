@@ -2,8 +2,10 @@
 """Render a resume or cover letter HTML to PDF and run verification checks.
 
 Uses headless Edge/Chrome (or Playwright if installed), then verifies page count,
-placeholders ([N], TODO), banned phrases (built-in + config), and optional
-poppler-utils checks (pdfinfo, pdftotext, pdffonts, pdftoppm).
+placeholders ([N], TODO), banned phrases (built-in + config), raw PDF text-stream
+reading order, and page/font/PNG checks via poppler-utils (pdfinfo, pdftotext,
+pdffonts, pdftoppm) with an automatic PyMuPDF (pymupdf / fitz) fallback on Windows
+or systems without Poppler.
 
 Usage:
     python render_and_check.py --html Resume.html [--out Resume.pdf]
@@ -33,6 +35,20 @@ DEFAULT_BANNED = [
 
 PLACEHOLDER_RE = re.compile(r"\[N\]|\bTODO\b|\bTBD\b|PLACEHOLDER", re.I)
 
+SECTION_HEADINGS = {
+    "summary",
+    "professional experience",
+    "experience",
+    "work experience",
+    "skills",
+    "technical skills",
+    "core skills",
+    "education",
+    "military service",
+    "projects",
+    "selected projects",
+}
+
 BROWSER_CANDIDATES = [
     "msedge",
     "msedge.exe",
@@ -45,6 +61,15 @@ BROWSER_CANDIDATES = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
 ]
+
+
+def _load_pymupdf():
+    for mod_name in ("pymupdf", "fitz"):
+        try:
+            return __import__(mod_name)
+        except ImportError:
+            continue
+    return None
 
 
 def parse_banned_from_config(config_path):
@@ -85,9 +110,8 @@ def render_pdf(html_path, pdf_path, browser):
 
 
 def count_pdf_pages_fallback(pdf_path):
-    """Best-effort page count from raw PDF bytes when poppler pdfinfo is unavailable."""
+    """Best-effort page count from raw PDF bytes when poppler and PyMuPDF are unavailable."""
     data = open(pdf_path, "rb").read()
-    # Count /Type /Page (not /Pages)
     return len(re.findall(rb"/Type\s*/Page\b(?!s)", data))
 
 
@@ -117,53 +141,156 @@ def check_text_content(txt, banned_phrases):
     return issues
 
 
+def check_stream_order(layout_txt, raw_txt):
+    """Verify raw PDF text stream order matches visual top-to-bottom layout order.
+
+    Catches Chromium/Skia stacking bugs (e.g. CSS position:relative on <header> or <li>
+    causing the candidate header or bullets to emit at the end of the raw PDF stream).
+    """
+    issues = []
+    layout_lines = [ln.strip() for ln in (layout_txt or "").splitlines() if ln.strip()]
+    raw_lines = [ln.strip() for ln in (raw_txt or "").splitlines() if ln.strip()]
+    if not layout_lines or not raw_lines:
+        return issues
+
+    top_header = layout_lines[0]
+    raw_idx = next((i for i, ln in enumerate(raw_lines) if top_header in ln), None)
+    if raw_idx is not None and raw_idx > 0:
+        preceding_headings = [ln for ln in raw_lines[:raw_idx] if ln.lower().rstrip(":") in SECTION_HEADINGS]
+        if preceding_headings:
+            issues.append(
+                f"PDF raw text stream is out of visual order: top header {top_header!r} "
+                f"appears after section(s) {preceding_headings[:2]} (check CSS position:relative/absolute)"
+            )
+
+    # Check if a section that has content in visual order is immediately followed by the next
+    # section heading in raw stream order (symptom of bullets detached to end of stream).
+    def _heading_positions(lines):
+        pos = []
+        for idx, ln in enumerate(lines):
+            key = ln.lower().rstrip(":")
+            if key in SECTION_HEADINGS:
+                pos.append((key, idx))
+        return pos
+
+    l_pos = _heading_positions(layout_lines)
+    r_map = {}
+    for key, idx in _heading_positions(raw_lines):
+        r_map.setdefault(key, idx)
+
+    detached = []
+    for i in range(len(l_pos) - 1):
+        sec, l_start = l_pos[i]
+        next_sec, l_end = l_pos[i + 1]
+        if l_end - l_start >= 3 and sec in r_map and next_sec in r_map:
+            if r_map[next_sec] - r_map[sec] == 1:
+                detached.append(sec)
+    if detached:
+        issues.append(
+            f"PDF raw text stream detaches body/bullet content from section(s) {detached} "
+            "(check CSS position:relative/absolute on list items)"
+        )
+    return issues
+
+
 def check_pdf(pdf_path, page_limit, banned_phrases, make_png=False, html_path=None):
     issues = []
     info = {"pdf": pdf_path, "size_bytes": os.path.getsize(pdf_path)}
+    fitz_mod = None
+    fitz_doc = None
+    fitz_failed = False
 
-    # 1. Page count & size
-    rc, out, _ = run_tool(["pdfinfo", pdf_path])
-    pages = None
-    if rc == 0:
-        for line in out.splitlines():
-            if line.startswith("Pages:"):
-                pages = int(line.split(":", 1)[1].strip())
-            elif line.startswith("Page size:"):
-                info["page_size"] = line.split(":", 1)[1].strip()
-    else:
-        pages = count_pdf_pages_fallback(pdf_path)
-        info["page_count_source"] = "python-fallback"
-    info["pages"] = pages
-    if pages is not None and page_limit and pages > page_limit:
-        issues.append(f"page count {pages} exceeds limit {page_limit}")
-    if pages == 0:
-        issues.append("PDF has 0 pages")
+    def get_fitz_doc():
+        nonlocal fitz_mod, fitz_doc, fitz_failed
+        if fitz_doc is not None or fitz_failed:
+            return fitz_doc
+        fitz_mod = _load_pymupdf()
+        if fitz_mod is not None:
+            try:
+                fitz_doc = fitz_mod.open(pdf_path)
+            except Exception:
+                fitz_failed = True
+                return None
+        return fitz_doc
 
-    # 2. Text extraction & content checks
-    rc, txt, _ = run_tool(["pdftotext", "-layout", pdf_path, "-"])
-    if rc == 0:
-        info["text_chars"] = len(txt.strip())
-        if not txt.strip():
-            issues.append("no extractable text layer in PDF")
-        issues.extend(check_text_content(txt, banned_phrases))
-    else:
-        info["pdftotext"] = "not installed (checked HTML source instead)" if html_path else "not installed (skipped text-layer checks)"
-        if html_path and os.path.isfile(html_path):
-            issues.extend(check_text_content(html_plain_text(html_path), banned_phrases))
-
-    # 3. Fonts
-    rc, fout, _ = run_tool(["pdffonts", pdf_path])
-    if rc == 0:
-        info["fonts_lines"] = max(0, len(fout.strip().splitlines()) - 2)
-
-    # 4. PNG render
-    if make_png:
-        prefix = os.path.splitext(pdf_path)[0] + "-page"
-        rc, _, err = run_tool(["pdftoppm", "-r", "100", "-png", pdf_path, prefix])
+    try:
+        # 1. Page count & size
+        rc, out, _ = run_tool(["pdfinfo", pdf_path])
+        pages = None
         if rc == 0:
-            info["png_prefix"] = prefix
+            for line in out.splitlines():
+                if line.startswith("Pages:"):
+                    pages = int(line.split(":", 1)[1].strip())
+                elif line.startswith("Page size:"):
+                    info["page_size"] = line.split(":", 1)[1].strip()
+        elif get_fitz_doc() is not None:
+            doc = get_fitz_doc()
+            pages = len(doc)
+            if pages > 0:
+                r = doc[0].rect
+                info["page_size"] = f"{r.width:.1f} x {r.height:.1f} pts (pymupdf)"
         else:
-            info["png"] = f"pdftoppm not available ({err.strip()})"
+            pages = count_pdf_pages_fallback(pdf_path)
+            info["page_count_source"] = "python-fallback"
+        info["pages"] = pages
+        if pages is not None and page_limit and pages > page_limit:
+            issues.append(f"page count {pages} exceeds limit {page_limit}")
+        if pages == 0:
+            issues.append("PDF has 0 pages")
+
+        # 2. Text extraction, content checks & stream-order check
+        rc, layout_txt, _ = run_tool(["pdftotext", "-layout", pdf_path, "-"])
+        if rc == 0:
+            _, raw_txt, _ = run_tool(["pdftotext", "-raw", pdf_path, "-"])
+            info["text_chars"] = len(layout_txt.strip())
+            if not layout_txt.strip():
+                issues.append("no extractable text layer in PDF")
+            issues.extend(check_text_content(layout_txt, banned_phrases))
+            if raw_txt:
+                issues.extend(check_stream_order(layout_txt, raw_txt))
+        elif get_fitz_doc() is not None:
+            doc = get_fitz_doc()
+            layout_txt = "\n".join(p.get_text("text", sort=True) for p in doc)
+            raw_txt = "\n".join(p.get_text("text", sort=False) for p in doc)
+            info["text_chars"] = len(layout_txt.strip())
+            info["text_source"] = "pymupdf"
+            if not layout_txt.strip():
+                issues.append("no extractable text layer in PDF")
+            issues.extend(check_text_content(layout_txt, banned_phrases))
+            issues.extend(check_stream_order(layout_txt, raw_txt))
+        else:
+            info["pdftotext"] = (
+                "not installed (checked HTML source instead)"
+                if html_path
+                else "not installed (skipped text-layer checks)"
+            )
+            if html_path and os.path.isfile(html_path):
+                issues.extend(check_text_content(html_plain_text(html_path), banned_phrases))
+
+        # 3. Fonts
+        rc, fout, _ = run_tool(["pdffonts", pdf_path])
+        if rc == 0:
+            info["fonts_lines"] = max(0, len(fout.strip().splitlines()) - 2)
+        elif get_fitz_doc() is not None:
+            doc = get_fitz_doc()
+            info["fonts_lines"] = len({f[3] for p in doc for f in p.get_fonts(full=True)})
+
+        # 4. PNG render
+        if make_png:
+            prefix = os.path.splitext(pdf_path)[0] + "-page"
+            rc, _, err = run_tool(["pdftoppm", "-r", "100", "-png", pdf_path, prefix])
+            if rc == 0:
+                info["png_prefix"] = prefix
+            elif get_fitz_doc() is not None:
+                doc = get_fitz_doc()
+                for idx, page in enumerate(doc, 1):
+                    page.get_pixmap(dpi=100).save(f"{prefix}-{idx}.png")
+                info["png_prefix"] = prefix
+            else:
+                info["png"] = f"pdftoppm/pymupdf not available ({err.strip()})"
+    finally:
+        if fitz_doc is not None:
+            fitz_doc.close()
 
     return issues, info
 
@@ -175,7 +302,7 @@ def main():
     ap.add_argument("--config", help="job-kit.config.md for banned_phrases and page_limit")
     ap.add_argument("--page-limit", type=int, help="override page limit (default: from config or 1)")
     ap.add_argument("--browser", help="path to Edge/Chrome executable")
-    ap.add_argument("--png", action="store_true", help="also render PNG via pdftoppm if available")
+    ap.add_argument("--png", action="store_true", help="also render PNG via pdftoppm or pymupdf")
     ap.add_argument("--check-only", action="store_true", help="skip rendering; check existing --out PDF")
     a = ap.parse_args()
 
@@ -199,7 +326,7 @@ def main():
 
     issues, info = check_pdf(pdf_path, page_limit, banned, make_png=a.png, html_path=a.html)
     print(f"PDF: {info['pdf']} ({info['size_bytes']} bytes, {info.get('pages', '?')} page(s))")
-    for k in ("page_size", "text_chars", "fonts_lines", "pdftotext", "png_prefix", "png"):
+    for k in ("page_size", "text_chars", "text_source", "fonts_lines", "pdftotext", "png_prefix", "png"):
         if k in info:
             print(f"  {k}: {info[k]}")
     if issues:
