@@ -50,7 +50,7 @@ import postings_io
 from _common import load_policies, refuse_inside_skill
 
 UA = "job-kit-triage/1.0 (personal job search)"
-PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or"}
+PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or", "phenom": "ph"}
 BACKOFF = (4, 10, 16, 22)  # seconds to wait after a 429 / challenge page, one wait per retry
 
 
@@ -260,6 +260,52 @@ def oracle(c, keep, known):
     return out
 
 
+def phenom(c, keep, known):
+    """Phenom People careers sites (e.g. careers.cisco.com): POST /widgets search + JSON-LD job detail."""
+    host = re.sub(r"^https?://", "", c["id"]).strip("/")
+    out, offset, total = [], 0, None
+    while total is None or offset < total:
+        payload = {
+            "lang": "en_global", "deviceType": "desktop", "country": "global",
+            "pageName": "search-results", "ddoKey": "refineSearch", "from": offset,
+            "jobs": True, "counts": True, "size": 50, "siteType": "external",
+            "keywords": "", "global": True, "selected_fields": {"country": ["Israel"]},
+        }
+        d = json.loads(post_json(f"https://{host}/widgets", payload))
+        rs = d.get("refineSearch") or {}
+        total = rs.get("totalHits", 0) if total is None else total
+        page = (rs.get("data") or {}).get("jobs") or []
+        if not page:
+            break
+        for j in page:
+            jid = str(j.get("jobId") or j.get("reqId") or "")
+            title = j.get("title", "")
+            where = j.get("cityStateCountry") or j.get("location") or ""
+            job_seq = j.get("jobSeqNo") or jid
+            slug = re.sub(r"[^A-Za-z0-9]+", "-", title).strip("-")
+            link = f"https://{host}/global/en/job/{urllib.parse.quote(str(job_seq))}/{slug}"
+            item = {
+                "id": jid, "title": title, "location": where,
+                "mode": mode_of(j.get("workLocationType"), j.get("type"), where),
+                "posted": (j.get("postedDate") or "")[:10], "link": link,
+                "description": text_of(j.get("descriptionTeaser")),
+            }
+            if not jid or f"{PREFIX['phenom']}-{jid}" in known or not keep(item):
+                continue
+            try:
+                page_html = get(link, accept="text/html")
+                m = re.search(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', page_html, re.S | re.I)
+                if m:
+                    ld = json.loads(m.group(1))
+                    if ld.get("description"):
+                        item["description"] = text_of(ld["description"])
+            except (OSError, ValueError):
+                pass
+            out.append(item)
+        offset += len(page)
+    return out
+
+
 SYSTEMS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "comeet": comeet}
 
 # --- config and saving
@@ -422,8 +468,9 @@ def main():
         try:
             if system == "smartrecruiters":
                 jobs = smartrecruiters(c, keep)
-            elif system in ("workday", "oracle"):
-                jobs = (workday if system == "workday" else oracle)(c, keep, known)  # fetch details only for new, kept postings
+            elif system in ("workday", "oracle", "phenom"):
+                fn = {"workday": workday, "oracle": oracle, "phenom": phenom}[system]
+                jobs = fn(c, keep, known)  # fetch details only for new, kept postings
             else:
                 jobs = [j for j in SYSTEMS[system](c) if keep(j)]
         except (OSError, ValueError, KeyError, TypeError) as e:

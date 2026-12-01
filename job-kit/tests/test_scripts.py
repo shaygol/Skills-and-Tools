@@ -902,5 +902,34 @@ class FetchTelegramTest(Tmp):
         self.assertEqual(st2["skipped_dup"], 1)
 
 
+class FetchCareersPhenomTest(Tmp):
+    def test_phenom_parses_search_and_jsonld(self):
+        fc = h.load("fetch_careers")
+        orig_post, orig_get = fc.post_json, fc.get
+        try:
+            fc.post_json = lambda url, body, timeout=30: json.dumps({
+                "refineSearch": {
+                    "totalHits": 1,
+                    "data": {"jobs": [{
+                        "jobId": "2027014", "jobSeqNo": "EX2027014",
+                        "title": "Senior Modeling Software Engineer",
+                        "cityStateCountry": "Tel Aviv-Yafo, Israel",
+                        "postedDate": "2026-10-12T00:00:00.000+0000",
+                        "descriptionTeaser": "Short teaser",
+                    }]}
+                }
+            })
+            fc.get = lambda url, timeout=30, accept="application/json": (
+                '<script type="application/ld+json">{"description":"<p>Build ASIC functional simulator in C++.</p>"}</script>'
+            )
+            jobs = fc.phenom({"name": "Demo", "id": "careers.example.com"}, lambda j: True, set())
+            self.assertEqual(len(jobs), 1)
+            self.assertEqual(jobs[0]["id"], "2027014")
+            self.assertIn("ASIC functional simulator", jobs[0]["description"])
+            self.assertIn("/EX2027014/", jobs[0]["link"])
+        finally:
+            fc.post_json, fc.get = orig_post, orig_get
+
+
 if __name__ == "__main__":
     unittest.main()
