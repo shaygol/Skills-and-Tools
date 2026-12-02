@@ -4,11 +4,11 @@ Generic lessons from real projects, written so they apply to any app. Each lesso
 
 No project, client or product names, no people, no URLs to private systems, no secrets. Project-specific notes stay with the project. To add lessons, use the add-project-lessons skill ([SKILL.md](SKILL.md), in this folder).
 
-Last updated: 2026-11-30.
+Last updated: 2026-12-02.
 
 ## Product and UX
 
-1. **Fit every screen to the user's state.** Guest, signed in, zero balance, group member, host, admin. Walk through the app as each one. Why: payment buttons showed no price or balance, and the home page did not say where the user was. Seen in: 1.
+1. **Fit every screen to the user's state.** Guest, signed in, zero balance, group member, host, admin. Walk through the app as each one, and hide account-level controls from guests. Why: payment buttons showed no price or balance, the home page did not say where the user was, and showing global settings controls to first-time guests cluttered the hero. Seen in: 2.
 2. **Always show where the user is.** An active menu item, breadcrumbs where useful, and no screen that shows the same information twice. Seen in: 1.
 3. **No business values in code.** Prices, quotas, expiry and spend caps are admin settings, each with a default and the current real value next to it. Seen in: 1.
 4. **i18n from day one,** including server errors, admin screens and join flows. Test right-to-left with mixed text: a monospace font may lack the script, `dir=auto` is not enough, and addresses and dates break without bidi isolation. Seen in: 1.
@@ -20,6 +20,8 @@ Last updated: 2026-11-30.
 10. **No horizontal scroll on mobile.** Controls shrink with the width (short label, a "more" menu). Every tap target is at least 44px and no text is under 12px. Seen in: 1.
 11. **Every menu item has a full label and a short label** in one structure, so narrow screens do not need special cases. Seen in: 1.
 12. **Check what already exists first.** Before designing any UI, list every surface in the code that does the same job, including what sits behind buttons: modals, popovers, dropdowns. The design doc records it, and the approver asks "what already exists?" before signing. Why: a second settings menu was nearly built while a settings modal already held account, language and theme. Three AI reviewers and a coordinator missed it because they all reviewed screenshots. A visual review answers "how does it look", not "what is already there". Seen in: 1.
+13. **State privacy and ownership prominently where users enter sensitive input, and label demo examples unmistakably as fictional.** Why: visitors seeing sample entries on a landing page assumed submitted content was public and shared, creating a trust blocker until privacy reassurance was placed on the home hero and input modal and examples were labeled as demo-only. Seen in: 1.
+14. **Treat single-person feedback as a signal to log, not a mandate to redesign.** Separate zero-downside fixes for clear blockers from broad typography or layout overhauls until multiple users repeat the same issue. Why: one busy tester's quick skim suggested resizing fonts across the app, while the high-signal blocker was privacy clarity. Seen in: 1.
 
 ## Engineering and operations
 
@@ -32,7 +34,7 @@ Last updated: 2026-11-30.
 7. **Review in stages, then verify.** Architect, developer and QA passes, then a round that re-checks each finding. P0 before launch, P1 before load. Why: this found four launch blockers that single reviews missed. Seen in: 1.
 8. **Test a prompt against the real model before saying it works,** and write down what was not tested. Seen in: 1.
 9. **Update the architecture docs with every new data collection or model change.** Seen in: 1.
-10. **Screenshot gate before merging UI.** A matrix of 320/360/768/1280px × each language × guest and signed in, with before and after, best as a Playwright test in CI: no horizontal overflow, nothing clipped, an account control on every page. Seen in: 1.
+10. **Screenshot gate before merging UI.** A matrix of 320/360/768/1280px × each language × guest and signed in, with before and after, best as a Playwright test in CI: no horizontal overflow, nothing clipped, an account control on every page. Automated overflow checks alone miss layout proportions such as stretched full-width mobile buttons or unnecessary desktop heading wraps caused by `text-balance` inside narrow containers. Seen in: 2.
 11. **Structural changes get a reviewed design doc before code,** and are measured before deciding. Seen in: 1.
 12. **Check assumptions about the code with data.** Why: "information pages do not load the backend SDK" was false; a bundle measurement showed the text pages loading the whole app. Seen in: 1.
 13. **Performance budget in CI.** Lazy loading, splitting or a new dependency can make the site several times slower without any test failing. A Playwright test on slow 4G with CPU throttling measures bytes and time for each main route and for a cached menu click, and fails over budget. Bytes are the hard gate (stable); time is a wide ceiling. Also check that pages that do not need the backend SDK do not download it. Why: a text page grew to 2 MB and 11 seconds on a slow phone, and every menu click became a full page load. Only the product owner noticed. Seen in: 1.
@@ -51,6 +53,7 @@ Last updated: 2026-11-30.
 26. **Verify external or AI-suggested endpoints, identifiers, and addresses live before importing them into a catalog.** External suggestions often guess slugs, mix up providers, or cite stale or non-existent channels and moved offices. Why: unverified suggestions produced 404 endpoints, wrong provider labels, and dead or months-stale feeds until checked against live responses. Seen in: 1.
 27. **Filter on listing summaries before fetching expensive per-item detail pages.** When a search endpoint returns summary cards and full details require one request per item, drop irrelevant or already-covered items (such as entries already pulled from a primary API) on the card first. Why: fetching every detail page wasted most requests and triggered rate limits (`HTTP 429`). Seen in: 1.
 28. **Keep test config and fixture files out of directory-scanning data folders.** Place temporary configs in a parent directory or under a non-matching extension so loaders that scan a folder for data files do not ingest them. Why: a temporary `.md` config placed inside the test output folder was read as a data record by the directory loader. Seen in: 1.
+29. **Auto-recover from stale lazy-loaded chunks after deploys, and never display raw `error.message` to end users in production.** Detect dynamic-import and chunk-load failures in the error boundary, trigger a single guarded reload (plus a cache-busting recovery button), and keep raw error details in the console only. Why: back-to-back deploys left open mobile tabs requesting replaced chunk hashes, trapping users on an error screen whose plain home link did not recover until chunk auto-reload was added. Seen in: 1.
 
 ## Working with AI agents
 
