@@ -20,14 +20,17 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search, from a link, parameters or saved searches in the config (logged-out public pages, paced, resumable) |
 | `scripts/build_results_page.py` | Builds the shortlist.html result page (and the Applications tab) |
 | `scripts/build_index.py` | Builds a unified `index.html` hub in your jobs folder across Triage runs |
-| `scripts/import_linkedin.py` | Imports a LinkedIn data export (.zip/folder) for ATS discovery and Profile Audit against your Master |
+| `scripts/import_linkedin.py` | Imports a LinkedIn data export (.zip/folder) for ATS discovery, Profile Audit against your Master, and 1st-degree `connections.json` indexing |
 | `scripts/import_whatsapp.py` | Imports job postings from a WhatsApp group chat export (.zip/.txt) into `postings.jsonl` with date and chatter filtering |
 | `scripts/fetch_telegram.py` | Fetches job postings from public Telegram channels (`t.me/s/<channel>`) over IPv4 into `postings.jsonl` |
 | `scripts/track.py` | Application tracker: add and update applications, follow-ups due, a copy of each resume sent |
 | `scripts/office_distance.py` | Office location and walking distance to the nearest train station, with OpenStreetMap |
 | `scripts/rail_stations.py` | Maintenance: adds station coordinates to `data/israel-rail.md` (generic, committed) |
+| `scripts/verify_companies.py` | Maintenance: verifies live ATS endpoints in `data/israel-companies.json` and reports dead/zero-Israel boards |
 | `scripts/rail_reach.py` | One-time setup: cities reachable from home by a direct train, from `data/israel-rail.md` |
 | `data/israel-rail.md` | Generic Israel Railways stations and lines (no personal data) |
+| `data/israel-companies.json` | Generic catalog of Israeli tech company office addresses, public hybrid notes, and live-verified ATS endpoints |
+| `LICENSE` | MIT License |
 | `scripts/fetch_careers.py` | Fetches open positions from company careers pages (Greenhouse, Lever, Ashby, SmartRecruiters, Comeet, Workday, Oracle Recruiting Cloud, Phenom) in the same posting format |
 | `scripts/postings_io.py` | Saves and reads postings: one JSON line per job in `postings.jsonl` (older one-Markdown-file-per-job folders are still read); also a command for adding a posting read in the browser or pasted |
 | `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master (with Delta Triage and optional `company_policies.json` cache) |
