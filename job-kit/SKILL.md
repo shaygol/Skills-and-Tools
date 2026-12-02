@@ -38,7 +38,7 @@ Triage also reads these optional fields: `max_commute` (for example "60 min" or 
 
 **This skill is public (kept on GitHub), so it holds no personal data.** The config, master resume, postings, triage reports, resumes and letters all live in the user's jobs folder, outside the skill folder, or in a git-ignored `private/` folder. Never write any of them into the skill folder, never copy real details into a profile, example, test or eval that ships with the skill (fixtures use invented people), and never put the user's name, employers, contact details or search URLs into the skill's own files. The scripts refuse to write inside the skill folder.
 
-- **Master resume** (config `master`): the source of truth for every claim. If it has a private-notes section (config `private_marker`), content below the marker is private: never copy customer or program names, ticket IDs, internal repository names or personal records from it into any output, and use it only for fact-checking.
+- **Master resume** (config `master`): the reference record for Build and Recruit, and the boundary for private notes. If it has a private-notes section (config `private_marker`), content below the marker is private: never copy customer or program names, ticket IDs, internal repository names or personal records from it into any output, and use it only for leak/fact checking. Because a user's resume may reflect newer shipped work or cleaner phrasing than an older master, Review never forces "as master said" rewrites for minor wording or status drift—it asks whether to update the master instead.
 - **Resume template** (config `template`, default `templates/resume-template.html` from this skill): layout and CSS. Never change the CSS or graphics to fit; replace only the content.
 - **Domain hints** (config `domains:`): optional compact per-domain tailoring hints (see section 2).
 - **Company folder:** `<jobs folder>/<Company>/`. Save the posting there as `<Company> - Job Posting.md`.
@@ -57,6 +57,7 @@ A job posting (URL, text or file): optional for Review, preferred for Build, req
 6. **Personal data:** follow the market rules (section 7). By default: city only, no ID number, date of birth, marital status, photo or health information.
 7. **Language:** talk to the user in the language they write in. Documents in the posting's language unless asked otherwise. A version in another language is written fresh from the master facts, not translated line by line.
 8. **Verify before saying it's done** (section 6). Never report a file as ready without having looked at the rendered final copy.
+9. **Parallelism by default:** run independent work in parallel wherever safe — Intake (`fetch_careers.py` + `crawl_postings.py` into separate folders), catalog/ATS discovery (web research + `--detect` + LinkedIn discovery), Ranking (>20 postings in batches via `research` subagents), full Review (6-reviewer panel), and multi-company Build (via subagents into separate `<Company>/` folders). Serialize writes to shared files (`postings.jsonl`, `Applications/applications.json`).
 
 ## 2. Domain hints (`domains:` in config)
 
@@ -87,18 +88,18 @@ Tailoring to a specific job is Build with a posting. Two layers: the domain prof
 
 ### Inspect
 
-`pdfinfo` (page count against the limit), `pdftotext -layout` (the ATS view), `pdffonts` (embedded fonts; a metric-compatible substitute such as Liberation Sans for Arial is cosmetic), `pdftoppm -r 100 -png`, then look at the image.
+Run `python <skill folder>/scripts/render_and_check.py --check-only --out "<resume.pdf>" --config "<jobs folder>/job-kit.config.md" --png` (uses `pdfinfo`, `pdftotext -layout` and `-raw`, `pdffonts`, and `pdftoppm -r 100 -png` when installed, with an automatic `pymupdf` fallback on Windows), inspect both visual layout order and raw PDF stream order, then look at the rendered page image.
 
 ### Score (100)
 
-- **A. ATS readability (15):** clean text in visual order; single column; nothing in images, tables, text boxes or page header/footer; standard headings; each role parses as title, company, dates; the first title under the current employer is the real one; one date format; complete contact line without stray separators; acronyms spelled out once where the posting may use either form.
-- **B. 6-second scan (15):** Ladders eye-tracking studies (2012, 2018): about 6–7 seconds, F pattern over name, current title and company, dates, previous role, education. The target title, current employer and title, years, and two or three strongest results must be visible in that time. Clear hierarchy, 1–2 line bullets, older roles shorter, no large empty area.
-- **C. Impact, XYZ (25):** rate each bullet Strong (X+Y+Z), Medium (two) or Weak (duty or task list); report the ratio; flag numbers that exist in the master but are missing. Never invent a number.
-- **D. Relevance and keywords (20):** posting terms marked Present / Buried (only in Skills) / Missing; required-term match rate (70%+ competitive, under 50% weak); for each Missing term check the master: add it if the user has it, call it a gap if not; flag stuffing (a term more than about 4 times); seniority words and title against the posting's level. Without a posting, use the profile's core keywords.
+- **A. ATS readability (15):** clean text in visual AND raw PDF stream order (header first, bullets attached to their roles and sections, not dumped at the end of the stream); single column; nothing in images, tables, text boxes or page header/footer; standard headings; each role parses as title, company, dates; the first title under the current employer is the real one; one date format; complete contact line without stray separators; acronyms spelled out once where the posting may use either form.
+- **B. 6-second scan (15):** Ladders eye-tracking studies (2012, 2018): about 6–7 seconds, F pattern over name, current title and company, dates, previous role, education. The target title, current employer and title, years, and two or three strongest results must be visible in that time. Clear hierarchy (job titles bolded, clear spacing between sub-roles), 1–2 line bullets, older roles shorter, no large empty area.
+- **C. Impact, XYZ (25):** rate each bullet Strong (X+Y+Z), Medium (two) or Weak (duty or task list); report the ratio. `Y` (outcome) includes concrete engineering outcomes—shipped to production or silicon, cross-team adoption, failure class eliminated, spec conformance, or real scale/latency metrics—not just percentages. Never invent a number, never push vanity metrics (such as bugs caught by automation/linters, PR counts, or config constants), and only suggest a number from the master when it measures real outcome or scale rather than internal trivia.
+- **D. Relevance and keywords (20):** with a posting, mark posting terms Present / Buried (only in Skills) / Missing; report required-term match rate (70%+ competitive, under 50% weak); for each Missing term check the master (add if supported, call it a gap if not); flag stuffing (a term more than about 4 times); check seniority words and title against the posting's level. Without a posting (general resume), benchmark against the target domain's core keywords: headline claims (such as `C++` or `AI`) must be backed in Experience, whereas secondary tools in Skills (`Git`, `Jenkins`, build systems, protocols) belong in Skills on a one-page resume and must not be penalized as "unanchored".
 - **E. Writing (15):** specific verbs, consistent tense, no first person, filler or buzzwords, consistent punctuation and capitals, spell-checked, summary of 2–3 specific lines.
-- **F. Accuracy and compliance (10):** every claim against the master (shipped / designed / in progress, ownership words, production claims, titles, dates, degree names); no confidential names; market personal-data rules. Any problem here is **Critical**.
+- **F. Accuracy and compliance (10):** check confidential names (below `private_marker`), banned phrases, market personal-data rules, internal date/title consistency, and clear claim inflation (such as claiming design-only work as shipped). Any real violation here is **Critical** (triggers max-70 cap). Minor wording differences or items newer than a stale master (for example, an item still marked "in progress" in an older master) are **Master drift**, not resume errors: deduct 0 points, never prescribe "as master said" rewrites, and ask once in Open Questions whether to update the master or tighten the resume.
 
-**Caps:** over the page limit → max 60. Any inflated or inaccurate claim → max 70. No text layer → A = 0. **Bands:** 90+ send; 80–89 small fixes; 70–79 targeted work; below 70 real revision. A typical good resume lands 70–85. Be calibrated, not encouraging.
+**Caps:** over the page limit → max 60. Any Critical compliance leak or clear claim inflation → max 70. No text layer → A = 0. **Bands:** 90+ send; 80–89 small fixes; 70–79 targeted work; below 70 real revision. A typical good resume lands 70–85. Be calibrated, not encouraging.
 
 ### Reviewer panel (full review)
 
@@ -106,14 +107,14 @@ A **full review** runs six reviewers as separate subagents, in parallel, each wi
 
 | Reviewer | Gets | Returns |
 |---|---|---|
-| 1. ATS parser | `pdftotext` output + posting | Parsed fields per role, mis-parses, required-term match rate, missing and stuffed terms |
+| 1. ATS parser | Visual + raw-stream PDF text + posting | Parsed fields per role, stream-order or nesting mis-parses, keyword match rate, missing and stuffed terms |
 | 2. Technical recruiter, 10 seconds | Page image only | Forward / maybe / reject; first thing noticed; what they couldn't find |
 | 3. Local-market recruiter | Resume text + posting + market rules | How a recruiter in the user's market reads it (for Israel: military service, institution, location and commute), any personal-data slip, language fit for the company |
 | 4. Hiring manager, 2 minutes | Resume text + posting | Interview / maybe / no; deciding factor; strongest and weakest bullet; **the first interview question** |
-| 5. Domain engineer | Resume text + posting + the profile's persona and probe questions | Claims they'd probe, the follow-up for each, whether the resume supports it; terms used loosely |
-| 6. Fact checker | Resume text + full master | Each claim supported / overstated / unsupported with the master line; shipped vs designed vs in progress; confidential names |
+| 5. Domain engineer | Resume text + posting + the profile's persona and probe questions | Claims they'd probe, the follow-up for each, whether the resume supports headline claims; terms used loosely |
+| 6. Fact checker | Resume text + full master | Real violations (confidential leaks, banned phrases, clear inflation) separated from master-drift questions (newer/reworded items to confirm with the user, not force-rewrite) |
 
-Merge: the fact checker drives F, the ATS parser A and D, the recruiters B, the rest inform C–E. One line per reviewer in the report. Where reviewers disagree, say so and judge.
+Merge: the fact checker drives F (real violations only; master-drift items go to Open Questions), the ATS parser A and D, the recruiters B, the rest inform C–E. Filter out pedantic wording diffs, master micro-numbers, and vanity-metric nagging before writing Tiered Fixes—only include changes that genuinely improve how an ATS or hiring team reads the resume. One line per reviewer in the report. Where reviewers disagree (or clash with the config's design or phone rules), say so and judge.
 
 ### Fixes and report
 
@@ -166,7 +167,7 @@ Sources, in the order the user gave them:
       worktype: hybrid          # onsite | remote | hybrid (optional)
       distance: 50              # miles from location (optional)
   ```
-- **Company careers pages:** for companies the user follows, list them in the config's `companies:` block (name, `ats`, `id`, Comeet also `token`, optional `keywords`) and run `python <skill folder>/scripts/fetch_careers.py --config "<jobs folder>/job-kit.config.md" --out "<postings folder>"` (or `--company <name>`). It reads the public job-board APIs of Greenhouse, Lever, Ashby, SmartRecruiters, Comeet (many Israeli companies use Comeet), Workday (`id` is host and data center such as `nvidia.wd5`, `token` the careers site name, `facet` an optional `key=id|id` that limits the listing to Israel) and Oracle Recruiting Cloud (`id` the host, `token` the site number from `data-sitenumber` on the careers page, `facet` the optional Israel location id, `slug` the site name in the public link), keeps positions in Israel or the config's cities and, if set, with a title keyword, and saves them in the same record with a prefixed ID (`gh-`, `lv-`, `ab-`, `sr-`, `cm-`) and a source. To add a company, run `fetch_careers.py --detect "<careers page URL>"`: it prints the config entry (for a Workday page also the location facet ids, from which you pick the Israel ones for `facet`), or says the page uses another system. Workday sits behind bot protection that sometimes answers HTTP 429: the script waits and retries a few times, never works around a challenge, and if it stays blocked it keeps what it read and says so; run it again later. A Workday listing with 20 postings a page and one detail request per kept posting is slow: set `keywords` so only relevant titles are fetched Run it together with the LinkedIn search into the same postings folder: the pre-filter merges a job posted in both places (same title, company and place) into one row.
+- **Company careers pages:** for companies the user follows, list them in the config's `companies:` block (name, `ats`, `id`, Comeet also `token`, optional `keywords`) and run `python <skill folder>/scripts/fetch_careers.py --config "<jobs folder>/job-kit.config.md" --out "<postings folder>"` (or `--company <name>`). It reads the public job-board APIs of Greenhouse, Lever, Ashby, SmartRecruiters, Comeet (many Israeli companies use Comeet), Workday (`id` is host and data center such as `nvidia.wd5`, `token` the careers site name, `facet` an optional `key=id|id` that limits the listing to Israel) and Oracle Recruiting Cloud (`id` the host, `token` the site number from `data-sitenumber` on the careers page, `facet` the optional Israel location id, `slug` the site name in the public link), keeps positions in Israel or the config's cities and, if set, with a title keyword, and saves them in the same record with a prefixed ID (`gh-`, `lv-`, `ab-`, `sr-`, `cm-`) and a source. To add a company, run `fetch_careers.py --detect "<careers page URL>"`: it prints the config entry (for a Workday page also the location facet ids, from which you pick the Israel ones for `facet`), or says the page uses another system. Workday sits behind bot protection that sometimes answers HTTP 429: the script waits and retries a few times, never works around a challenge, and if it stays blocked it keeps what it read and says so; run it again later. A Workday listing with 20 postings a page and one detail request per kept posting is slow: set `keywords` so only relevant titles are fetched. Run `fetch_careers.py` and the LinkedIn search (`crawl_postings.py`) **in parallel** into separate temporary folders (e.g. `postings` and `postings_li`) so they do not race on `postings.jsonl`, then merge the unique lines into `postings/postings.jsonl` before running the pre-filter (which merges a job posted in both places by title, company and place into one row).
 - **Other job boards** (AllJobs, Drushim, JobMaster and similar Israeli boards) have no public API: read their search results in the browser pane as in the next bullet, read-only, and save each posting in the same format with a `Source:` line naming the board and its own job ID prefixed by the board (for example `alljobs-12345`).
 - **If the script cannot reach the pages** (or the user prefers it): use the browser pane as in the next bullet.
 - **A job-search URL, otherwise:** open it in the built-in browser pane (`preview_start` with the `url`, then read with `get_page_text` / `read_page`; prefer text over screenshots). The list loads as you scroll, and the right-hand pane shows one job at a time with its description cut off behind "See more". Expand it, or open the job's own page, so you read the whole description. Read the whole result set: keep scrolling and moving to the next results page until the results end, unless the user set `triage_limit`. Save each posting as soon as you have read it, so a stop halfway keeps everything read so far, and say how many you read and how many pages. Move at a human pace and don't reload pages you already have. If the site starts refusing, stop at the point it does, run the next stages on what you have, and tell the user where it stopped so they can continue later (a repeated run skips job IDs already saved).
@@ -209,7 +210,7 @@ Then a verdict for each:
 
 Be calibrated: a typical search yields a few Apply, several Maybe and mostly Skip. If everything is Apply the ranking is not discriminating.
 
-Subagents are not needed; reading the saved files is cheap. For more than about 15 postings it is reasonable to rank in batches in parallel, but one pass of the whole list should write the final ordering so the verdicts are comparable.
+For 20 postings or fewer, rank directly without subagents. For more than about 20 postings (`review` + `skip-hint`), **split into batches of ~25–35 postings and rank in parallel using read-only subagents** (`research`) by default, then merge their JSON outputs into `verdicts.json` and do one quick consistency pass over the whole list so the verdicts are comparable.
 
 ### Report
 
@@ -227,7 +228,7 @@ Triage is one automatic run, from the search link to the page, with no commands 
 
 ### Hand-off
 
-End with one question and wait: "Build resumes for these N Apply postings?", naming them, and offering the Maybe rows separately. Do not start Build, Review or Recruit unasked: each takes real time and the user may want to drop a row first. When the user says yes, run Build for each chosen posting, one at a time, reusing the saved posting text (copy it into the company folder as `<Company> - Job Posting.md`, section 1) and the triage's gap map as the Build step 2 mapping; add Recruit only if they ask for it.
+End with one question and wait: "Build resumes for these N Apply postings?", naming them, and offering the Maybe rows separately. Do not start Build, Review or Recruit unasked: each takes real time and the user may want to drop a row first. When the user says yes for multiple postings from different companies, run Build for them **in parallel** via subagents (each writes only to its own `<Company>/` folder, reusing the saved posting text as `<Company> - Job Posting.md` and the triage gap map as Build step 2; run `track.py` sequentially afterwards so `applications.json` has no concurrent writes); add Recruit only if they ask for it.
 
 Before reporting: open the saved report and check that every listing read has exactly one row or one line in the unread / in-progress section, that every row has a verdict, and that no link carries tracking parameters.
 
@@ -273,15 +274,15 @@ Before reporting: run `list` and check the change is there as the user said it (
 
 ## 6. Render and verify
 
-**Render and check** in one step with `python <skill folder>/scripts/render_and_check.py --html "<file.html>" --out "<out.pdf>" --config "<jobs folder>/job-kit.config.md"` (uses headless Edge/Chrome and verifies page count, placeholders, and banned phrases; add `--png` when `pdftoppm` is installed). Otherwise render with a headless Chromium-based browser, no browser header or footer:
+**Render and check** in one step with `python <skill folder>/scripts/render_and_check.py --html "<file.html>" --out "<out.pdf>" --config "<jobs folder>/job-kit.config.md" --png` (uses headless Edge/Chrome and verifies page count, placeholders, banned phrases, and raw PDF text-stream reading order via `poppler-utils` or `pymupdf`). Otherwise render with a headless Chromium-based browser, no browser header or footer:
 - Playwright: `page.pdf({path, format:'Letter' or 'A4' per the template, printBackground:true, margin:{top:0,right:0,bottom:0,left:0}})`.
 - Windows: `msedge.exe --headless --disable-gpu --no-pdf-header-footer --print-to-pdf="<out.pdf>" "<file.html>"`.
 
 **Verify every time:**
-1. `pdfinfo`: page count within the limit; page size as the template.
-2. `pdftotext -layout`: correct order; no `[N]`, "TODO", template placeholders or confidential names; nothing the market rules exclude.
-3. Render to PNG and look: design intact, nothing clipped, no lone word on a line where avoidable, bottom white space under about 8%.
-4. Every claim against the master one last time.
+1. Page count within the limit; page size matches the template (`pdfinfo` or `render_and_check.py`).
+2. Visual AND raw PDF stream text order (`pdftotext -layout` + `-raw`, or `pymupdf` `sort=True` + `sort=False` via `render_and_check.py`): header first, bullets attached to their sections; no `[N]`, "TODO", template placeholders or confidential names; nothing the market rules exclude.
+3. Render to PNG (`--png`) and look: design intact, nothing clipped, no lone word on a line where avoidable, bottom white space under about 8%.
+4. Every claim checked for inflation or confidential leaks one last time.
 5. Copy to the company folder, wait a few seconds, list the folder and check the file size matches the verified copy. Then report the paths.
 
 ## 7. Market rules
