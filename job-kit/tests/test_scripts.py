@@ -382,11 +382,11 @@ class CrawlTest(Tmp):
         def srv(method, path, q, body):
             if path.endswith("/seeMoreJobPostings/search"):
                 return 200, "text/html", (
-                    card("101", "Senior C++", "Check Point Software", "Tel Aviv")
+                    card("101", "Senior C++", "CyberArk", "Tel Aviv")
                     + card("102", "Senior C++", "NVIDIA", "Yokneam")
                 ) if q.get("start", "0") == "0" else ""
             if path.endswith("/jobPosting/101"):
-                return 200, "text/html", detail("Linux and networking C++ role at Check Point.")
+                return 200, "text/html", detail("Linux and networking C++ role at CyberArk.")
             if path.endswith("/jobPosting/102"):
                 return 200, "text/html", detail("Should not be fetched.")
             return 404, "text/html", ""
@@ -689,25 +689,6 @@ class PostingsIOTest(Tmp):
         banned, limit = rc.parse_banned_from_config(CONFIG)
         self.assertIsInstance(banned, list)
         self.assertIn(limit, (None, 1))
-
-        clean_layout = (
-            "Alex Example\nCity | 050-000-0000\nSummary\nSenior systems engineer.\n"
-            "Skills\n◦ Languages: C, Python.\n◦ Tools: Git, Docker.\nEducation\n2020: BSc CS"
-        )
-        self.assertEqual(rc.check_stream_order(clean_layout, clean_layout), [])
-
-        scrambled_raw = (
-            "Summary\nSenior systems engineer.\nSkills\nEducation\n2020: BSc CS\n"
-            "Alex Example\nCity | 050-000-0000\nLanguages: C, Python.\n◦\nTools: Git, Docker.\n◦"
-        )
-        stream_issues = rc.check_stream_order(clean_layout, scrambled_raw)
-        self.assertEqual(len(stream_issues), 2, stream_issues)
-        self.assertTrue(any("top header" in i for i in stream_issues))
-        self.assertTrue(any("detaches body/bullet" in i for i in stream_issues))
-
-        tpl = h.read(os.path.join(h.SKILL, "templates", "resume-template.html"))
-        self.assertIn("https://www.linkedin.com/in/example", tpl)
-        self.assertNotRegex(tpl, r"(?:header|li|li:before)\s*\{[^}]*position\s*:\s*(?:relative|absolute)")
 
     def test_import_linkedin_zip(self):
         import zipfile
@@ -1031,6 +1012,73 @@ class FetchCareersPhenomTest(Tmp):
         searches = cp.target_searches(cfg)
         self.assertTrue(2 <= len(searches) <= 6, searches)
         self.assertTrue(any("OR" in s["keywords"] for s in searches))
+
+    def test_comeet_init_detect_and_enrich(self):
+        import io
+        from contextlib import redirect_stdout
+        fc = h.load("fetch_careers")
+        ft = h.load("fetch_telegram")
+        page = '<script>COMEET.init({"company-uid":"AA.001","token":"0123456789ABCDEF0123456789ABCDEF"});</script>'
+        orig_get = fc.get
+        try:
+            fc.get = lambda url, timeout=30, accept="text/html": page
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                fc.detect("https://example.com/positions/position-1a_2b3")
+            out = buf.getvalue()
+            self.assertIn("ats: comeet", out)
+            self.assertIn("id: AA.001", out)
+            self.assertIn("token: 0123456789ABCDEF0123456789ABCDEF", out)
+        finally:
+            fc.get = orig_get
+
+        api_resp = json.dumps({
+            "workplace_type": "Hybrid",
+            "location": {"city": "Tel Aviv-Yafo", "street_name": "10 Main St"},
+            "details": [{"name": "Requirements", "value": "<p>5+ years C++ and Linux systems engineering with networking protocols.</p>"}],
+        })
+        fake_pages = {
+            "https://example.com/positions/position-1a_2b3": page,
+            "https://www.comeet.co/careers-api/2.0/company/AA.001/positions/1A.2B3?token=0123456789ABCDEF0123456789ABCDEF&details=true": api_resp,
+        }
+        rec = {"title": "Senior C++", "company": "Example", "link": "https://example.com/positions/position-1a_2b3",
+               "body": "short teaser", "location": "", "mode": "unknown"}
+        ft.enrich_from_link(rec, page_fetcher=lambda u: fake_pages[u])
+        self.assertIn("Linux systems engineering", rec["body"])
+        self.assertEqual(rec["location"], "Tel Aviv-Yafo")
+        self.assertEqual(rec["mode"], "Hybrid")
+
+    def test_linkedin_connections_index_and_outreach_status(self):
+        import zipfile
+        il = h.load("import_linkedin")
+        tr = h.load("track")
+        li_zip = os.path.join(self.tmp, "li.zip")
+        with zipfile.ZipFile(li_zip, "w") as z:
+            z.writestr(
+                "Connections.csv",
+                "Notes:\n\"Export note\"\n\n"
+                "First Name,Last Name,URL,Email Address,Company,Position,Connected On\n"
+                "Dana,Example,https://www.linkedin.com/in/dana-example,,Example Systems,Talent Acquisition Partner,01 Nov 2026\n"
+                "Ben,Example,https://www.linkedin.com/in/ben-example,,Example Systems,Software Engineer,02 Nov 2026\n",
+            )
+        conns = il.read_connections(li_zip)
+        idx = il.build_connections_index(conns)
+        self.assertEqual(idx["total"], 2)
+        ents = idx["by_company"]["examplesystems"]
+        self.assertEqual(ents[0]["name"], "Dana Example")  # recruiter sorted before IC
+
+        self.assertIn("outreach", tr.STATUSES)
+        self.assertEqual(tr.NEXT["outreach"][0], 3)
+        p = subprocess.run(
+            [sys.executable, os.path.join(h.SCRIPTS, "track.py"), "--jobs-folder", self.tmp, "add",
+             "--company", "Example Systems", "--role", "Senior SWE",
+             "--status", "outreach", "--date", "2026-12-01",
+             "--channel", "LinkedIn", "--contact", "Dana Example"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("(outreach)", p.stdout)
+        self.assertIn("2026-12-04", p.stdout)
 
 
 if __name__ == "__main__":

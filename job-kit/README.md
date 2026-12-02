@@ -20,18 +20,21 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search, from a link, parameters or saved searches in the config (logged-out public pages, paced, resumable) |
 | `scripts/build_results_page.py` | Builds the shortlist.html result page (and the Applications tab) |
 | `scripts/build_index.py` | Builds a unified `index.html` hub in your jobs folder across Triage runs |
-| `scripts/import_linkedin.py` | Imports a LinkedIn data export (.zip/folder) for ATS discovery and Profile Audit against your Master |
+| `scripts/import_linkedin.py` | Imports a LinkedIn data export (.zip/folder) for ATS discovery, Profile Audit against your Master, and 1st-degree `connections.json` indexing |
 | `scripts/import_whatsapp.py` | Imports job postings from a WhatsApp group chat export (.zip/.txt) into `postings.jsonl` with date and chatter filtering |
 | `scripts/fetch_telegram.py` | Fetches job postings from public Telegram channels (`t.me/s/<channel>`) over IPv4 into `postings.jsonl` |
 | `scripts/track.py` | Application tracker: add and update applications, follow-ups due, a copy of each resume sent |
 | `scripts/office_distance.py` | Office location and walking distance to the nearest train station, with OpenStreetMap |
 | `scripts/rail_stations.py` | Maintenance: adds station coordinates to `data/israel-rail.md` (generic, committed) |
+| `scripts/verify_companies.py` | Maintenance: verifies live ATS endpoints in `data/israel-companies.json` and reports dead/zero-Israel boards |
 | `scripts/rail_reach.py` | One-time setup: cities reachable from home by a direct train, from `data/israel-rail.md` |
 | `data/israel-rail.md` | Generic Israel Railways stations and lines (no personal data) |
+| `data/israel-companies.json` | Generic catalog of Israeli tech company office addresses, public hybrid notes, and live-verified ATS endpoints |
+| `LICENSE` | MIT License |
 | `scripts/fetch_careers.py` | Fetches open positions from company careers pages (Greenhouse, Lever, Ashby, SmartRecruiters, Comeet, Workday, Oracle Recruiting Cloud, Phenom) in the same posting format |
 | `scripts/postings_io.py` | Saves and reads postings: one JSON line per job in `postings.jsonl` (older one-Markdown-file-per-job folders are still read); also a command for adding a posting read in the browser or pasted |
 | `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master (with Delta Triage and optional `company_policies.json` cache) |
-| `scripts/render_and_check.py` | Renders a resume/cover letter HTML to PDF via headless Edge/Chrome and checks page limit, placeholders, banned phrases and raw PDF text-stream order (via Poppler or PyMuPDF) |
+| `scripts/render_and_check.py` | Renders a resume/cover letter HTML to PDF via headless Edge/Chrome and checks page limit, placeholders and banned phrases |
 | `templates/resume-template.html` | One-page resume design with placeholder content |
 | `tests/` | Leak checks, data sanity checks and script tests (`python tests/run_tests.py`) |
 
@@ -48,7 +51,7 @@ Then ask, for example: "Build a resume for this posting", "Review my resume", or
 
 - Python 3 (standard library only) for the Triage scripts. Automated access to LinkedIn is against its terms: use the fetcher only for your own job search, at its default pace.
 
-- `poppler-utils` (`pdfinfo`, `pdftotext`, `pdffonts`, `pdftoppm`) or Python `pymupdf` (`pip install pymupdf`, convenient on Windows) for PDF text, stream-order and PNG checks.
+- poppler-utils (`pdfinfo`, `pdftotext`, `pdffonts`, `pdftoppm`) for checks.
 - A headless Chromium (Playwright, Chrome or Edge) to render HTML to PDF.
 
 ## Tests
@@ -167,169 +170,6 @@ flowchart TD
   S51 -- "status + timeline" --> APP
   APP -- "tracked job -> in-progress" --> S21
   APP -- "status badge + Applications tab" --> S31
-```
-
-### Sub-blocks (Inputs / Processing / Outputs)
-
-#### 0. SETUP
-
-```text
-0.1 config                         (AI, once)
- IN : master resume, your answers
- DO : fill config.example.md, ask once for what is missing
- OUT: job-kit.config.md  (city, nearby_cities, work_mode, target_titles,
-                          searches:, companies:, ...)
-
-0.2 train cities                   rail_reach.py --home <city> --exclude <nearby>
- IN : city, data/israel-rail.md (stations + lines)
- DO : list cities on a direct line from home, propose <=75 min, you approve
- OUT: train_cities + max_office_days_train in job-kit.config.md
-
-0.3 station coordinates            rail_stations.py   (maintenance, generic)
- IN : data/israel-rail.md
- DO : OpenStreetMap lookup, 1 req/s
- OUT: "Station @lat,lon" lines in data/israel-rail.md
-
-0.4 LinkedIn export import         import_linkedin.py
- IN : LinkedIn export (.zip or folder), config, master
- DO : probe public ATS boards for Company Follows.csv (--detect-ats),
-      audit Profile/Positions/Skills/Education vs master
- OUT: LinkedIn Audit.md + suggested companies: YAML entries
-```
-
-#### 1. INTAKE
-
-```text
-1.1 LinkedIn crawler               crawl_postings.py
- IN : --url <search URL> | --keywords --location --jobage --worktype --distance
-      | --config + --search all|<name>
- DO : logged-out public pages, 3s + jitter per request, page until results end,
-      fetch each full description, skip closed, stop on bot-check / rate limit
- OUT: postings/postings.jsonl  (Job ID = LinkedIn id, clean link)
-      crawl-state*.json  (resume point for a rerun)
-
-1.2 careers-page fetcher           fetch_careers.py
- IN : --detect <careers URL> -> prints a companies: entry (or "not supported")
-      --config (companies: block) [--company X] --out postings/
- DO : call public ATS API (Greenhouse, Lever, Ashby, SmartRecruiters,
-      Comeet, Workday, Oracle Recruiting Cloud), keep jobs in Israel / cities
-      (+ title keywords if set), skip IDs already saved
- OUT: postings/postings.jsonl  with prefixed ID: gh- lv- ab- sr- cm- wd- or-
-
-1.3 browser intake                 (AI in browser pane, read-only)
- IN : search URL or careers page (AllJobs, Drushim, Eightfold, ...)
- DO : scroll / page to the end, open each job for full text,
-      never click Apply / Save, stop on CAPTCHA or sign-in
- OUT: postings/postings.jsonl via postings_io.py add
-
-1.4 pasted text / file             (AI)
- IN : text, file, or a single job link
- OUT: postings/postings.jsonl via postings_io.py add
-
-1.5 WhatsApp chat export           import_whatsapp.py
- IN : --export <chat.zip or .txt> --out postings/ [--group X] [--days 14]
- DO : parse Android/iOS exports (Hebrew/English), filter by date & job signals,
-      extract title, company, Israeli city, mode, clean link; skip duplicates
- OUT: postings/postings.jsonl  with prefixed ID: wa-
-
-1.6 public Telegram channels       fetch_telegram.py
- IN : --channel X | --config (telegram: block) --out postings/ [--days 14]
- DO : fetch t.me/s/<channel> over IPv4, paginate backward via ?before=,
-      filter non-job chatter, extract fields & clean link; skip duplicates
- OUT: postings/postings.jsonl  with prefixed ID: tg-
-```
-
-#### 2. TRIAGE
-
-```text
-2.1 pre-filter                     triage_prefilter.py
- IN : postings/, config, master, jobs folder
-      (company folders, applications.json, prior verdicts.json, company_policies.json)
- DO : drop duplicate IDs and reposts, clean links, extract years asked
-      (requirements first, skip company-history boilerplate),
-      level vs candidate, city -> tier + office days (with policy cache fallback),
-      required terms vs master, AI-injection check, Delta Triage (prior Skip -> seen-skip)
- OUT: prefilter.json + prefilter.md
-      row status: review | skip-hint | unread | in-progress | seen-skip
-
-2.2 ranking                        (AI)
- IN : prefilter.json (review + skip-hint rows), posting texts, master, config
- DO : fit (Strong / Weak / Gap per requirement), seniority, location + mode,
-      auto-populate company_policies.json via web search when mode/address unknown
- OUT: verdicts.json
-      { "<id>": { verdict: Apply|Apply-Pending|Maybe|Skip, reason,
-                  strengths[], gaps[], question } }
-      company_policies.json (updated with newly discovered address / mode)
-
-2.3 office distance                office_distance.py   (Apply/Apply-Pending/Maybe in train cities)
- IN : prefilter.json, verdicts.json, addresses.json, company_policies.json,
-      station coordinates from data/israel-rail.md
- DO : geocode office (OSM, cached per company/city), nearest rail station, walking route
- OUT: "office" entry added to each row in verdicts.json
-
-2.4 report                         (AI)
- IN : verdicts.json, prefilter.json
- OUT: Triage/Triage - <search> - <date>.md
-```
-
-#### 3. RESULTS
-
-```text
-3.1 results page                   build_results_page.py
- IN : prefilter.json, verdicts.json, postings/, applications.json (optional)
- DO : self-contained HTML, 0-10 weighted Score, filter / sort, Pick checkboxes,
-      one-click action buttons, ?embed=1 mode, click row -> summary + posting text
- OUT: shortlist.html  (+ Applications tab, status on tracked rows)
-
-3.2 unified hub                    build_index.py
- IN : Triage/*/, Applications/, config, master, LinkedIn Audit
- DO : merge all runs into Triage/_all/shortlist.html (deduped),
-      single-tab SPA with Run switcher, inline Report (.md) & Docs viewer
- OUT: <jobs folder>/index.html
-```
-
-#### 4. APPLY
-
-```text
-4.1 Build                          (AI)
- IN : posting, master, profile, template, closest tailored resume, triage gap map
- DO : map terms -> master evidence, plan, write, fit one page
- OUT: <Company>/Resume - <Name> - <Company>.html / .md
-      <Company>/<Company> - Job Posting.md
-      track.py add --status ready
-
-4.2 Render & verify                render_and_check.py
- IN : HTML resume/letter, job-kit.config.md
- DO : headless Edge/Chrome PDF render, check page limit, placeholders ([N]/TODO),
-      banned phrases (built-in + config), optional poppler checks
- OUT: <Company>/Resume - <Name> - <Company>.pdf  (+ optional PNG)
-
-4.3 Review                         (AI + 6 reviewer subagents)
- IN : resume PDF, posting, master, profile, market rules
- DO : pdftotext / pdfinfo / page image, score A-F (100), panel:
-      ATS, recruiter 10s, local recruiter, hiring manager, domain engineer, fact checker
- OUT: Resume Review - <name> - <date>.md
-
-4.4 Recruit                        (AI)
- IN : posting, tailored resume, master, panel output
- OUT: <Company>/Cover Letter - <Name> - <Company>.html / .pdf
-      <Company>/Tailoring Note - <Company>.md
-```
-
-#### 5. TRACK
-
-```text
-5.1 add / update                   track.py add | update <ref>
- IN : user update, --triage <run> --job-id, --status --date --channel --contact --resume
- DO : set status + default next step, copy sent resume to <Company>/Sent/ with SHA-256
- OUT: Applications/applications.json, applications.html rebuilt
-
-5.2 due / list / scan              track.py due | list | scan
- IN : applications.json, company folders
- OUT: console: follow-ups due, active list, untracked built resumes
-
-5.3 applications page              track.py page / build_results_page.py --applications
- OUT: Applications/applications.html  (and Applications tab inside shortlist.html)
 ```
 
 ## Markets
