@@ -9,11 +9,11 @@ Works with Claude, Gemini, Codex and other agents that can read files and use gi
 ## Setup
 
 1. Install the skill (Claude: link or copy this folder into your skills directory, or upload it; other agents: see `AGENTS.md` at the repository root).
-2. Create your playbook, for example by copying `example-playbook.md` into a private repository.
-3. Tell the skill where it is: create `add-project-lessons.config.md` in `~/.config/skills-and-tools/` or next to your clone of this repository, with one line:
+2. Create your playbook as `private/playbook.md` in your clone of this repository, for example by copying `example-playbook.md`. `private/` is git-ignored, so the playbook never reaches this repository; to keep it under version control, make `private/` a clone of your own private repository. The skill looks there first.
+3. To keep the playbook somewhere else, create `~/.config/skills-and-tools/add-project-lessons.config.md` with one line:
 
    ```
    playbook: ~/path/to/playbook.md
    ```
 
-   Without it, the agent asks for the path.
+   Without either, the agent asks for the path.
