@@ -1,4 +1,4 @@
-"""Privacy checks for the whole repository: every skill folder, the lessons playbook and the docs.
+"""Privacy checks for the whole repository: every skill folder and the docs.
 
 The repository is public. Two kinds of checks run over every file git would publish:
 
