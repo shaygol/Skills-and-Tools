@@ -7,7 +7,9 @@ The repository stays the only copy; each agent folder gets a directory junction 
   powershell -ExecutionPolicy Bypass -File tools\link-skills.ps1 -DryRun    # show what it would do
 
 An existing real folder with the same name is never deleted: it is reported and skipped,
-so you can compare it with the repository copy and remove it yourself.
+so you can compare it with the repository copy and remove it yourself. A link that points into
+this repository at a skill that no longer exists (for example after a rename) is removed; only
+the link is removed.
 #>
 param(
   [switch]$DryRun,
@@ -43,5 +45,14 @@ foreach ($target in $Targets) {
     }
     if ($DryRun) { Write-Host "would link $link -> $($s.FullName)" }
     else { New-Item -ItemType Junction -Path $link -Target $s.FullName | Out-Null; Write-Host "link $link -> $($s.FullName)" }
+  }
+  if (-not (Test-Path $target)) { continue }
+  foreach ($item in Get-ChildItem -LiteralPath $target -Force) {
+    if ($item.LinkType -notin @('Junction', 'SymbolicLink')) { continue }
+    $dest = @($item.Target)[0]
+    if ($dest -and $dest.StartsWith($repo, [StringComparison]::OrdinalIgnoreCase) -and -not (Test-Path -LiteralPath $dest)) {
+      if ($DryRun) { Write-Host "would remove stale link $($item.FullName) -> $dest" }
+      else { $item.Delete(); Write-Host "removed stale link $($item.FullName) -> $dest" }
+    }
   }
 }

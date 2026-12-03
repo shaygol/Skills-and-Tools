@@ -2,6 +2,7 @@
 # Links every skill in this repository into each agent's skills folder (Linux / macOS, e.g. a Raspberry Pi).
 # The repository stays the only copy. Run again after `git pull`. Use --dry-run to only print.
 # A real folder with the same name is never deleted: it is reported and skipped.
+# A link into this repository whose skill folder no longer exists (e.g. after a rename) is removed.
 set -euo pipefail
 dry=0; [ "${1:-}" = "--dry-run" ] && dry=1
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,5 +21,13 @@ for t in "${targets[@]}"; do
       echo "keep $link (a real folder, not a link). Compare it with $src and remove it yourself." >&2; continue
     fi
     [ $dry = 1 ] && echo "would link $link -> $src" || { ln -s "$src" "$link"; echo "link $link -> $src"; }
+  done
+  [ -d "$t" ] || continue
+  for link in "$t"/*; do
+    [ -L "$link" ] || continue
+    dest="$(readlink "$link")"
+    case "$dest" in "$repo"/*) ;; *) continue ;; esac
+    [ -e "$dest" ] && continue
+    [ $dry = 1 ] && echo "would remove stale link $link -> $dest" || { rm "$link"; echo "removed stale link $link -> $dest"; }
   done
 done

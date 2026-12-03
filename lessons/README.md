@@ -1,0 +1,34 @@
+# lessons
+
+Keeps two kinds of agent knowledge in step: a private lessons playbook learned from real projects, and the public [rules library](../rules/README.md). The playbook and your own rules live in a private repository cloned into `private/`, which this repository ignores; the library is public. Data moves only through three commands:
+
+| Command | Direction | What happens |
+|---|---|---|
+| `add` | project → private | The agent extracts a project's lessons, generalizes them and merges them into your playbook without duplicates |
+| `upload` | private → public | The agent proposes lessons and private rules that fit the public library, and you choose each one: publish, edit or keep private. Chosen ones are rewritten as general rules and opened as a pull request |
+| `download` | public → each agent | `scripts/sync_rules.py` writes the library rules you subscribed to plus your private rules into `~/.claude/rules` and `~/.gemini/config/rules`, in the format each agent reads |
+
+`download` keeps a list of the files it wrote in each agent folder and removes only those. Any other rule file it finds there (for example one an agent's own learning command wrote) is moved into `private/rules/`, so it becomes yours instead of being lost. Run `python scripts/sync_rules.py --dry-run` to see every change first.
+
+Works with Claude, Gemini and other agents that can read files and use git; see the end of [SKILL.md](SKILL.md).
+
+## Setup
+
+1. Link the skill into your agents: `tools/link-skills.ps1` (Windows) or `tools/link-skills.sh`.
+2. Create a private repository with this layout and clone it into `private/` in your clone of this repository:
+
+   ```
+   private/
+   ├── playbook.md       your lessons; start from example-playbook.md
+   ├── rules/            your own rules, one topic per file
+   ├── subscribed.txt    library rules you use, one name per line (e.g. testing)
+   └── upload-log.md     decisions made by upload, so it does not ask twice
+   ```
+
+3. Run `download` (or `python lessons/scripts/sync_rules.py`) to fill each agent's rules folder.
+
+To keep the playbook somewhere other than `private/playbook.md`, put a line `playbook: ~/path/to/playbook.md` in `~/.config/skills-and-tools/lessons.config.md`.
+
+## Tests
+
+`python tests/run_tests.py` runs the `sync_rules.py` tests on temporary folders, including detaching a link without touching what it points to.

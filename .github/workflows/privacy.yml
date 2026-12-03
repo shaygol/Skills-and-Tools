@@ -13,3 +13,5 @@ jobs:
           python-version: "3.12"
       - name: Privacy checks (generic patterns, no private terms in CI)
         run: python tests/run_tests.py --no-personal
+      - name: lessons skill tests
+        run: python lessons/tests/run_tests.py

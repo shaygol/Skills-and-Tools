@@ -6,14 +6,14 @@ Skills for AI agents, a library of rule files to pick from, and small tools.
 
 | Skill | What it does |
 |---|---|
-| [add-project-lessons](add-project-lessons/) | Extracts a project's lessons, generalizes them, and merges them into your lessons playbook without duplicates ([format example](add-project-lessons/example-playbook.md)). |
+| [lessons](lessons/) | Keeps a private lessons playbook and the public rules library in step: `add` a project's lessons to the playbook, `upload` chosen ones to the library, `download` subscribed rules into each agent ([format example](lessons/example-playbook.md)). |
 | [job-kit](job-kit/) | Job applications: triage searches/careers/Telegram/WhatsApp into a ranked shortlist, build and review tailored resumes with a 6-reviewer panel, prepare cover letters and interview prep, and track outreach and applications. |
 | [lan-device-identifier](lan-device-identifier/) | Lists and identifies the devices on your own home network from a Windows PC (MAC vendor, hostname, services) and flags risky open services, read-only. |
 | [pdf-to-markdown](pdf-to-markdown/) | Converts PDFs to Markdown with an audit before and after the conversion. |
 
 ## Rules
 
-[`rules/`](rules/) holds standalone instruction files for agents (writing style, language, verification, git hygiene). Each covers one topic; pick the ones you want. See [rules/README.md](rules/README.md) for the list and how to install them.
+[`rules/`](rules/) holds standalone instruction files for agents (writing, testing, security, scope, error handling, accessibility and more). Each covers one topic; pick the ones you want. See [rules/README.md](rules/README.md) for the list and how to install them.
 
 ## Using a skill
 
