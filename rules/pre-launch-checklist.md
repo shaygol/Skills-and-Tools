@@ -17,7 +17,6 @@ Each item is a yes/no check. Copy it into the project and tick it before launch.
 
 ## Infrastructure
 
-- [ ] Database rules deploy automatically and are tested
 - [ ] Backups enabled, with periodic restore drills
 - [ ] CI is green
 - [ ] Domain, sitemap, canonical and robots are correct
