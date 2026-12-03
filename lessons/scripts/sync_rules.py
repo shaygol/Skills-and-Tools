@@ -5,8 +5,7 @@
     python lessons/scripts/sync_rules.py             # apply
 
 Sources, relative to the skills repository root:
-    rules/*.md              the public library (README.md is not a rule)
-    private/subscribed.txt  library rules you use, one name per line (`verification` or `verification.md`)
+    rules/*.md              the public library, every file (README.md is not a rule)
     private/rules/*.md      your own rules
 
 Targets (an agent is skipped when its folder does not exist):
@@ -19,9 +18,10 @@ Safety:
       by a real folder.
     - Each target keeps `.lessons-sync.json`, the list of files this script wrote. Only those are ever
       removed. Any other .md file in the target (for example one an agent wrote there) is moved into
-      private/rules/ so it becomes one of your rules; nothing is deleted.
-    - A file name that exists both in the subscribed library rules and in private/rules/ stops the run
-      before anything changes.
+      private/rules/ so it becomes one of your rules; nothing is deleted. If it has the name of a rule
+      being synced, it is taken over when its content is the same, and otherwise moved in as
+      <name>.from-<agent>.md.
+    - A file name that exists both in rules/ and in private/rules/ stops the run before anything changes.
 Standard library only.
 """
 import argparse, json, os, re, shutil, sys
@@ -102,31 +102,14 @@ def md_files(folder):
                   if f.endswith(".md") and f != "README.md" and os.path.isfile(os.path.join(folder, f)))
 
 
-def subscribed_names(path):
-    if not os.path.isfile(path):
-        return []
-    names = []
-    for line in read(path).splitlines():
-        line = line.split("#", 1)[0].strip()
-        if line:
-            names.append(line if line.endswith(".md") else line + ".md")
-    return names
-
-
 def collect(repo, log):
     """Return {file name: source path}. Exits on a name collision."""
     library, private = os.path.join(repo, "rules"), os.path.join(repo, "private")
-    wanted = {}
-    for name in subscribed_names(os.path.join(private, "subscribed.txt")):
-        src = os.path.join(library, name)
-        if os.path.isfile(src) and name != "README.md":
-            wanted[name] = src
-        else:
-            log(f"warning: subscribed rule {name} is not in rules/; skipped")
+    wanted = {name: os.path.join(library, name) for name in md_files(library)}
     clashes = [n for n in md_files(os.path.join(private, "rules")) if n in wanted]
     if clashes:
-        sys.exit("error: these names are both subscribed library rules and private rules: "
-                 + ", ".join(clashes) + ". Rename the private file or unsubscribe. Nothing was changed.")
+        sys.exit("error: these names are both library rules and private rules: "
+                 + ", ".join(clashes) + ". Rename the private file. Nothing was changed.")
     for name in md_files(os.path.join(private, "rules")):
         wanted[name] = os.path.join(private, "rules", name)
     return wanted
@@ -149,13 +132,16 @@ def detach(path):
             os.rmdir(path)  # a Windows directory symlink
 
 
-def free_name(folder, name, agent):
-    if not os.path.exists(os.path.join(folder, name)):
+def free_name(folder, name, agent, taken):
+    """A name for an adopted file that is used neither in folder nor in taken (the rules being synced)."""
+    def free(n):
+        return n not in taken and not os.path.exists(os.path.join(folder, n))
+    if free(name):
         return name
     stem, n = name[:-3], 1
     while True:
         candidate = f"{stem}.from-{agent}{'' if n == 1 else n}.md"
-        if not os.path.exists(os.path.join(folder, candidate)):
+        if free(candidate):
             return candidate
         n += 1
 
@@ -181,7 +167,12 @@ def sync_target(agent, target, wanted, repo, dry, log):
             if not name.endswith(".md"):
                 log(f"note: {path} is not a rule file; left as is")
                 continue
-            dest = free_name(private_rules, name, agent)
+            if name in wanted:
+                text, source = read(path).replace("\r\n", "\n"), read(wanted[name])
+                if text in (source.replace("\r\n", "\n"), fmt(source, name)):
+                    act(f"take over {path} (same as the rule it is named after)")
+                    continue
+            dest = free_name(private_rules, name, agent, wanted)
             act(f"adopt {path} -> private/rules/{dest}")
             if not dry:
                 os.makedirs(private_rules, exist_ok=True)
@@ -202,7 +193,7 @@ def sync_target(agent, target, wanted, repo, dry, log):
                 f.write(out)
     for name in previous:
         if name not in wanted and os.path.isfile(os.path.join(target, name)):
-            act(f"remove {os.path.join(target, name)} (no longer subscribed or private)")
+            act(f"remove {os.path.join(target, name)} (no longer in the library or private rules)")
             if not dry:
                 os.remove(os.path.join(target, name))
     if not dry:

@@ -1,6 +1,6 @@
 ---
 name: lessons
-description: Use for the lessons playbook (ספר לקחים) and agent rules - "add" a project's lessons to the private playbook, "upload" lessons or private rules to the public rules library after the user picks them, "download" (assemble) the library rules the user subscribed to plus their private rules into each agent's rules folder, or read the playbook before starting work.
+description: Use for the lessons playbook (ספר לקחים) and agent rules - "add" a project's lessons to the private playbook, "upload" (publish) one lesson, private rule or private skill the user names to the public repository, "download" (assemble) all library rules plus the user's private rules into each agent's rules folder, or read the playbook before starting work.
 ---
 
 # Lessons: playbook and rules
@@ -10,13 +10,13 @@ The skills repository holds two kinds of knowledge, found from its root (what `g
 | Path | What it is | Public |
 |---|---|---|
 | `rules/` | The rules library: standalone rule files anyone can pick from, listed in `rules/README.md` | Yes |
-| `private/` | The user's own repository, cloned into this git-ignored folder: `playbook.md`, `rules/`, `subscribed.txt`, `upload-log.md` | No |
+| `private/` | The user's own repository, cloned into this git-ignored folder: `playbook.md`, `rules/`, `skills/` | No |
 
 Data moves in three directions, one command each. The user may name the command (`/lessons add`) or describe it ("add this project's lessons", "publish what fits", "update my rules").
 
 ```
 project --add--> private/playbook.md --upload--> rules/ (public PR)
-                 private/rules/      <--download-- rules/ (subscribed)
+                 private/rules/      <--download-- rules/ (all)
                         \--download--> ~/.claude/rules, ~/.gemini/config/rules
 ```
 
@@ -31,27 +31,29 @@ If `private/` does not exist, the user has not set up a private repository yet: 
 5. **Merge without duplicates.** If a lesson in the same section says the same thing, raise its "Seen in" count by one and sharpen the wording; otherwise add it at the end of the fitting section with "Seen in: 1". A checklist item is added only if it is a yes/no check.
 6. **Mark anything not verified** against real behavior as "(not verified)". Update the "Last updated" date.
 7. **Commit in the private repository** (`git -C private ...`): directly on its default branch, unless `private/README.md` says to use pull requests. Never commit playbook content in the public repository.
-8. Reply with one line: lessons added and reinforced. Mention that `upload` can propose the general ones for the public library.
+8. Reply with one line: lessons added and reinforced. Mention that `upload` can publish a general one if the user names it.
 
-## upload: from private to the public library
+## upload: publish one item the user names
 
-Nothing leaves `private/` without the user choosing it, item by item.
+Runs only when the user names what to publish ("publish the lesson about retries", "publish my X skill"). Nothing else leaves `private/`.
 
-1. **Find candidates:** playbook lessons and `private/rules/` files (including rules another agent wrote there) that are not yet listed in `private/upload-log.md`. Skip lessons that are personal preferences, tied to one product, or too narrow to be a rule.
-2. **Draft the public form of each candidate:** the rule only, in English, without the "Why:" story, "Seen in" counts, names or anything from step 4 of `add`. Group related candidates into one file per topic, or into an existing library file when it fits. Each file stands alone and has no personal preferences (for example "answer in the user's language", not a specific language).
-3. **Ask the user about each file** in a choice dialog, written in the language the user writes in (translate the preview when it differs from English): publish as is, keep private, or edit (the user writes the change). Default to keeping private. If a published file would include a lesson whose topic the user kept private in the same round, point it out.
-4. **Record every decision** in `private/upload-log.md`, one line per lesson or rule: its title, then `public: rules/<file>` or `private`. Commit it in the private repository.
-5. **Publish** what was chosen: write or extend the files in `rules/`, add each new file to the catalog in `rules/README.md`, run `python tests/run_tests.py` from the repository root and fix every hit, then commit on a new branch and open a pull request. Do not merge it.
-6. Reply with what was published, what stayed private, and the PR link.
+1. **Find the item:** a playbook lesson, a `private/rules/` file or a `private/skills/` folder. If the name fits more than one, ask which.
+2. **Prepare the public form:**
+   - A lesson or rule: the rule only, in English, without the "Why:" story, "Seen in" counts, names or anything from step 4 of `add`, and without personal preferences (for example "answer in the user's language", not a specific language). Add it to an existing library file when one covers the topic; otherwise write a new file that stands alone.
+   - A skill: copied as it is to `<skill>/` at the repository root. If that name is already used there, ask for a new one. Point out anything personal in it (names, paths, settings that belong in a config file).
+3. **Show the result** and ask in a choice dialog, written in the language the user writes in (translate the preview when it differs from English): publish, edit (the user writes the change) or cancel.
+4. **Publish:** add a new rule file to the catalog in `rules/README.md`, or a new skill to the skills table in `README.md`. Run `python tests/run_tests.py` from the repository root and fix every hit, then commit on a new branch and open a pull request. Do not merge it.
+5. Reply with the PR link. For a skill, add that the private copy stays in `private/skills/` until the user deletes it after the merge; until then `tools/link-skills` links the public one and reports the private one.
 
 ## download: from the library into each agent
 
 1. **Update both repositories** when their working trees are clean: `git pull` in the repository root (on its default branch) and in `private/`. If either has uncommitted changes or is on another branch, say so and continue without pulling it.
-2. **Review subscriptions** if the user asks to change them: `private/subscribed.txt` lists library rules by name, one per line, `#` for comments. Show the library catalog and let the user choose; commit the change in the private repository.
-3. **Preview:** run `python <this skill's folder>/scripts/sync_rules.py --dry-run` and show the user what it would write, remove, detach or adopt. On the first run, or when it would detach a link or adopt files, ask before going on.
-4. **Apply:** run it without `--dry-run`. It writes the subscribed library rules and `private/rules/` into `~/.claude/rules` and `~/.gemini/config/rules` (each in the format that agent reads), removes only files it wrote before, and moves any other rule file it finds there into `private/rules/` instead of deleting it. If a file was adopted, commit it in the private repository and run the script again.
-5. If writing to an agent's folder is refused, give the user the command to run and stop.
-6. Reply with the number of rules per agent and anything adopted.
+2. **Preview:** run `python <this skill's folder>/scripts/sync_rules.py --dry-run` and show the user what it would write, remove, detach or adopt. On the first run, or when it would detach a link or adopt files, ask before going on.
+3. **Apply:** run it without `--dry-run`. It writes every library rule and `private/rules/` into `~/.claude/rules` and `~/.gemini/config/rules` (each in the format that agent reads), removes only files it wrote before, and moves any other rule file it finds there into `private/rules/` instead of deleting it. A file with the name of a rule being synced is taken over when its content is the same, and otherwise moved in as `<name>.from-<agent>.md`. If a file was adopted, commit it in the private repository and run the script again.
+4. If writing to an agent's folder is refused, give the user the command to run and stop.
+5. Reply with the number of rules per agent and anything adopted.
+
+Every library rule is loaded. Someone who wants only some of them copies those by hand instead (see `rules/README.md`); a private rule with the same name as a library rule stops the run.
 
 ## Reading the playbook before work
 
