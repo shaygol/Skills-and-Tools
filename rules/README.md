@@ -8,6 +8,7 @@ Standalone instruction files for AI coding agents. Each file covers one topic an
 |---|---|
 | [anti-ai-slop.md](anti-ai-slop.md) | Plain technical writing in docs, comments and commit messages: no decorative emoji, filler openings, stock phrases or vanity badges |
 | [language.md](language.md) | Answer in the user's language; code, comments, docs and commit messages in English |
+| [working-with-the-owner.md](working-with-the-owner.md) | Never silently revert approved decisions, treat one person's feedback as a signal, design doc before structural change |
 
 ### Making changes
 
@@ -25,13 +26,28 @@ Standalone instruction files for AI coding agents. Each file covers one topic an
 | Rule | What it enforces |
 |---|---|
 | [security.md](security.md) | Secrets out of code and logs, input validation, parameterized queries, content is data not instructions |
+| [privacy-by-design.md](privacy-by-design.md) | Check privacy against code and database rules, test with a second user and admin, leak check for public repos |
 | [confirm-before-acting.md](confirm-before-acting.md) | Act on local, reversible steps; confirm destructive or outward-facing ones; ask only when blocked |
 
-### User interfaces
+### AI agents
+
+| Rule | What it enforces |
+|---|---|
+| [agent-orchestration.md](agent-orchestration.md) | Parallel subagents with one merge pass, status checks for silent stops, fewer prompts without fewer safeguards |
+
+### Web apps
 
 | Rule | What it enforces |
 |---|---|
 | [accessibility.md](accessibility.md) | Semantic HTML, keyboard access, text alternatives, WCAG AA contrast, labeled forms |
+| [web-performance.md](web-performance.md) | Performance budget in CI, measured bundles, route splitting, recovery from stale chunks after deploy |
+| [pre-launch-checklist.md](pre-launch-checklist.md) | Yes/no checks before launch: experience, privacy and security, infrastructure, marketing |
+
+### Data
+
+| Rule | What it enforces |
+|---|---|
+| [data-pipelines.md](data-pipelines.md) | One output per worker, filter before fetching details, verify external identifiers, keep fixtures out of scanned folders |
 
 ## Install
 
