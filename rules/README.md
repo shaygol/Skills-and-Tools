@@ -41,13 +41,14 @@ Standalone instruction files for AI coding agents. Each file covers one topic an
 |---|---|
 | [accessibility.md](accessibility.md) | Semantic HTML, keyboard access, text alternatives, WCAG AA contrast, labeled forms |
 | [web-performance.md](web-performance.md) | Performance budget in CI, measured bundles, route splitting, recovery from stale chunks after deploy |
-| [pre-launch-checklist.md](pre-launch-checklist.md) | Yes/no checks before launch: experience, privacy and security, infrastructure, marketing |
 
 ### Data
 
 | Rule | What it enforces |
 |---|---|
 | [data-pipelines.md](data-pipelines.md) | One output per worker, filter before fetching details, verify external identifiers, keep fixtures out of scanned folders |
+
+The [pre-launch checklist](../checklists/pre-launch.md) is not a rule, so it is not loaded into agents. Copy it into a project and tick it before launch.
 
 ## Install
 

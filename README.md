@@ -8,6 +8,7 @@ Skills for AI agents, a library of rule files to pick from, and small tools. One
 Skills-and-Tools/            this repository (public)
 ├── <skill>/                 one folder per skill: SKILL.md, scripts, tests
 ├── rules/                   the rules library: standalone rule files, one topic each
+├── checklists/              checklists to copy into a project; not loaded into agents
 ├── tools/                   link the skills into each agent, package a skill as a zip
 ├── tests/                   privacy check over every published file
 └── private/                 git-ignored: your own private repository, cloned here
