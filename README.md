@@ -1,6 +1,47 @@
 # Skills-and-Tools
 
-Skills for AI agents, a library of rule files to pick from, and small tools.
+Skills for AI agents, a library of rule files to pick from, and small tools. One clone serves every agent on the computer (Claude Code, Antigravity / Gemini, Codex) through links. A private repository cloned inside it adds personal knowledge, and nothing personal reaches this repository.
+
+## How it fits together
+
+```
+Skills-and-Tools/            this repository (public)
+├── <skill>/                 one folder per skill: SKILL.md, scripts, tests
+├── rules/                   the rules library: standalone rule files, one topic each
+├── tools/                   link the skills into each agent, package a skill as a zip
+├── tests/                   privacy check over every published file
+└── private/                 git-ignored: your own private repository, cloned here
+    ├── playbook.md          lessons from your projects
+    ├── rules/               your own rules
+    ├── subscribed.txt       the library rules you use
+    └── upload-log.md        what you chose to publish or keep private
+```
+
+Three layers, each changed in one way only:
+
+| Layer | Where | Who sees it | How it changes |
+|---|---|---|---|
+| Library | skills and `rules/` in this repository | Everyone | Pull requests here |
+| Personal | `private/` | Only you | Commits to your private repository |
+| Agent folders | `~/.claude/skills`, `~/.claude/rules`, `~/.gemini/config/...` | Each agent | Generated: `tools/link-skills` for skills, `lessons download` for rules |
+
+```mermaid
+flowchart LR
+  P["Project history"] -->|"lessons add"| PB["private/playbook.md"]
+  PB -->|"lessons upload (you pick each item)"| L["rules/ library"]
+  PR["private/rules/"] -->|"lessons upload"| L
+  L -->|"lessons download (subscribed rules)"| A["Agent rules folders"]
+  PR -->|"lessons download"| A
+  S["Skill folders"] -->|"tools/link-skills"| AS["Agent skills folders"]
+```
+
+Design choices:
+
+- **`private/` is a separate repository, not a fork or a submodule.** The two histories never meet, so no git command can move private content here, and this repository records nothing about it. Content reaches the library only through `lessons upload`: rewritten as a general rule after you choose it, then a pull request and the privacy check.
+- **Agent folders are generated, not edited.** Run `lessons download` after changing your rules or subscriptions, or after `git pull`. A rule an agent writes there by itself (for example with Antigravity's `/learn`) is moved into `private/rules/` on the next download instead of being deleted.
+- **Each agent gets the format it reads.** Antigravity ignores rule files without `trigger` frontmatter, so its copies get one; Claude Code gets plain Markdown.
+
+Without a `private/` folder everything public still works: link the skills, and copy the rules you want from `rules/`.
 
 ## Skills
 
@@ -13,7 +54,7 @@ Skills for AI agents, a library of rule files to pick from, and small tools.
 
 ## Rules
 
-[`rules/`](rules/) holds standalone instruction files for agents (writing, testing, security, scope, error handling, accessibility and more). Each covers one topic; pick the ones you want. See [rules/README.md](rules/README.md) for the list and how to install them.
+[`rules/`](rules/) holds standalone instruction files for agents (writing, testing, security, scope, error handling, accessibility and more). Each covers one topic; pick the ones you want. See [rules/README.md](rules/README.md) for the list and how to install them by hand, or list them in `private/subscribed.txt` and run `lessons download`.
 
 ## Using a skill
 
@@ -27,4 +68,4 @@ Personal settings go in a config file outside this repository; see each skill's 
 
 ## Privacy check
 
-The repository is public. `python tests/run_tests.py` scans every published file for emails, phone numbers, profile links and home-folder paths, and for the terms in your local private terms file (one per line, kept outside the repository: `private-terms.txt` next to your clone or `~/.config/skills-and-tools/private-terms.txt`). CI runs the generic part on every pull request. `--skills` also runs each skill's own tests.
+The repository is public. `python tests/run_tests.py` scans every published file for emails, phone numbers, profile links and home-folder paths, and for the terms in your local private terms file (one per line, kept outside the repository: `private-terms.txt` next to your clone or `~/.config/skills-and-tools/private-terms.txt`). `private/` is not scanned: git ignores it, so it is never published. CI runs the generic part on every pull request. `--skills` also runs each skill's own tests.
