@@ -2,7 +2,6 @@
 """Scan a user's jobs folder and generate a unified, single-tab index.html hub.
 
 Supports switching between Triage Shortlists, Applications, Markdown Reports,
-Interview Prep pages (Prep/ for shared material, company folders for the rest),
 Resumes (PDF/Markdown), LinkedIn Audit, and Config inside the same tab.
 
 Usage:
@@ -12,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import html
 import json
 import os
 import re
@@ -220,42 +218,6 @@ def gather_applications(root: Path) -> dict | None:
     }
 
 
-PREP_NAME = re.compile(r"prep|company[ _-]?profile|interview[ _-]?plan", re.IGNORECASE)
-PREP_NOT_COMPANY = {"prep", "triage", "applications", "backup", "templates", "resume"}
-
-
-def _prep_item(root: Path, path: Path, group: str) -> dict:
-    kind = "md" if path.suffix.lower() == ".md" else "page"
-    text = read_text_safe(path)
-    pattern = r"^#\s+(.+)$" if kind == "md" else r"<title>([^<]+)</title>"
-    found = re.search(pattern, text, re.MULTILINE | re.IGNORECASE)
-    item = {
-        "group": group,
-        "label": html.unescape(found.group(1)).strip() if found else path.stem,
-        "kind": kind,
-        "rel": path.relative_to(root).as_posix(),
-    }
-    if kind == "md":
-        item["text"] = text
-    return item
-
-
-def gather_prep(root: Path) -> list[dict]:
-    """Prep material: everything under Prep/ (shared), then prep-named files in company folders."""
-    suffixes = {".html", ".md"}
-    shared = root / "Prep"
-    items = [_prep_item(root, p, "Shared") for p in sorted(shared.rglob("*"), key=lambda q: q.as_posix().lower())
-             if p.is_file() and p.suffix.lower() in suffixes] if shared.is_dir() else []
-    for folder in sorted(root.iterdir(), key=lambda q: q.name.lower()):
-        if not folder.is_dir() or folder.name.startswith((".", "_")) or folder.name.lower() in PREP_NOT_COMPANY:
-            continue
-        for p in sorted(folder.iterdir(), key=lambda q: q.name.lower()):
-            if (p.is_file() and p.suffix.lower() in suffixes and PREP_NAME.search(p.stem)
-                    and not p.name.startswith(("Handoff", "Resume", "Cover Letter"))):
-                items.append(_prep_item(root, p, folder.name))
-    return items
-
-
 def gather_docs(root: Path, config_path: Path | None) -> list[dict]:
     cfg = parse_config_paths(config_path)
     docs = []
@@ -279,7 +241,6 @@ def gather_workspace(root: Path, config_path: Path | None) -> dict:
         "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "triage_runs": gather_triage_runs(root),
         "applications": gather_applications(root),
-        "prep": gather_prep(root),
         "docs": gather_docs(root, config_path),
     }
 
@@ -295,21 +256,18 @@ HTML_TEMPLATE = r"""<!doctype html>
   --bg:#f6f8fa;--card:#ffffff;--fg:#1f2328;--mut:#59636e;--line:#d0d7de;
   --acc:#0969da;--acc-bg:#ddf4ff;--tag-bg:#eff1f3;
   --apply:#1a7f37;--maybe:#9a6700;
-  color-scheme:light;
 }
 @media(prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#8b949e;--line:#30363d;
     --acc:#58a6ff;--acc-bg:#1f6feb26;--tag-bg:#21262d;
     --apply:#3fb950;--maybe:#d29922;
-    color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
   --bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#8b949e;--line:#30363d;
   --acc:#58a6ff;--acc-bg:#1f6feb26;--tag-bg:#21262d;
   --apply:#3fb950;--maybe:#d29922;
-  color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
@@ -381,20 +339,7 @@ function applyTheme() {
   const cur = savedTheme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   root.setAttribute("data-theme", cur);
   themeBtn.textContent = cur === "dark" ? "\u2600 Light" : "\u263E Dark";
-  sendTheme();
 }
-// Framed pages cannot be styled from here (file:// origins are opaque), so tell them the theme.
-function sendTheme() {
-  const win = document.getElementById("frame").contentWindow;
-  if (win) win.postMessage({ type: "jobs-hub-theme", theme: root.getAttribute("data-theme") }, "*");
-}
-document.getElementById("frame").addEventListener("load", sendTheme);
-// Every framed page sends this when it loads; prep pages add their own address.
-window.addEventListener("message", e => {
-  if (e.source !== frame.contentWindow || !e.data || e.data.type !== "jobs-hub-theme-request") return;
-  sendTheme();
-  syncPrepTab(e.data.href);
-});
 themeBtn.onclick = () => {
   const cur = root.getAttribute("data-theme") || "light";
   savedTheme = cur === "dark" ? "light" : "dark";
@@ -462,14 +407,12 @@ function renderMd(md) {
 }
 
 // State
-let state = { view: "shortlist", runIdx: 0, docId: "", prepRel: "" };
+let state = { view: "shortlist", runIdx: 0, docId: "" };
 try {
   const saved = JSON.parse(localStorage.getItem("jobs_hub_state") || "null");
   if (saved && typeof saved === "object") state = { ...state, ...saved };
 } catch(e) {}
 if (state.runIdx >= DATA.triage_runs.length) state.runIdx = 0;
-if (state.view === "prep" && !DATA.prep.length) state.view = "shortlist";
-const currentPrep = () => DATA.prep.find(p => p.rel === state.prepRel) || DATA.prep[0];
 
 function saveState() {
   try { localStorage.setItem("jobs_hub_state", JSON.stringify(state)); } catch(e) {}
@@ -497,8 +440,7 @@ function renderNav() {
   const items = [
     { id: "shortlist", label: "Shortlist" },
     ...(DATA.triage_runs[state.runIdx]?.report_md ? [{ id: "report", label: "Report" }] : []),
-    ...(DATA.applications ? [{ id: "apps", label: "Applications", count: DATA.applications.active }] : []),
-    ...(DATA.prep.length ? [{ id: "prep", label: "Prep" }] : [])
+    ...(DATA.applications ? [{ id: "apps", label: "Applications", count: DATA.applications.active }] : [])
   ];
   nav.innerHTML = items.map(it =>
     `<button type="button" class="${state.view === it.id ? "active" : ""}" data-v="${it.id}">${esc(it.label)}${it.count != null ? `<span class="cnt">${it.count}</span>` : ""}</button>`
@@ -509,17 +451,6 @@ function renderNav() {
 }
 
 function renderSubbar() {
-  if (state.view === "prep") {
-    const cur = currentPrep();
-    subbar.hidden = false;
-    subbar.innerHTML = DATA.prep.map((p, i) =>
-      `<button type="button" class="ctl" style="${p === cur ? "border-color:var(--acc);color:var(--acc);font-weight:600" : ""}" data-p="${i}"><span style="color:var(--mut)">${esc(p.group)}:</span> <bdi>${esc(p.label)}</bdi></button>`
-    ).join("");
-    subbar.querySelectorAll("button[data-p]").forEach(b => {
-      b.onclick = () => { state.prepRel = DATA.prep[Number(b.dataset.p)].rel; render(); };
-    });
-    return;
-  }
   if (state.view !== "shortlist" && state.view !== "report") {
     subbar.hidden = true;
     return;
@@ -548,29 +479,11 @@ function renderSubbar() {
   });
 }
 
-// What the frame holds. Not frame.src: that goes stale when a link inside the frame navigates it.
-let shownSrc = "";
-function showInFrame(target) {
-  if (shownSrc !== target) { shownSrc = target; frame.src = target; }
-}
-
-// A link inside a prep page opened another prep page: select its tab.
-function syncPrepTab(href) {
-  if (state.view !== "prep" || frame.hidden || !href) return;
-  const path = u => decodeURIComponent(new URL(u, location.href).pathname);
-  const item = DATA.prep.find(p => p.kind !== "md" && path(encodeURI(p.rel)) === path(href));
-  if (!item || item === currentPrep()) return;
-  state.prepRel = item.rel;
-  shownSrc = encodeURI(item.rel);
-  render();
-}
-
 function render() {
   saveState();
   renderNav();
   renderSubbar();
   docSel.value = state.view === "doc" ? state.docId : "";
-  docCard.removeAttribute("dir");
 
   if (state.view === "shortlist") {
     const run = DATA.triage_runs[state.runIdx];
@@ -578,28 +491,15 @@ function render() {
     frame.hidden = !run;
     if (run) {
       const target = encodeURI(run.shortlist) + "?embed=1";
-      showInFrame(target);
+      if (!frame.getAttribute("src") || frame.getAttribute("src") !== target) frame.src = target;
       popOut.href = encodeURI(run.shortlist); popOut.hidden = false;
     } else popOut.hidden = true;
   } else if (state.view === "apps" && DATA.applications) {
     docPane.hidden = true;
     frame.hidden = false;
     const target = encodeURI(DATA.applications.html) + "?embed=1";
-    showInFrame(target);
+    if (frame.getAttribute("src") !== target) frame.src = target;
     popOut.href = encodeURI(DATA.applications.html); popOut.hidden = false;
-  } else if (state.view === "prep") {
-    const item = currentPrep();
-    const isMd = item.kind === "md";
-    frame.hidden = isMd;
-    docPane.hidden = !isMd;
-    if (isMd) {
-      docCard.setAttribute("dir", "auto");
-      docCard.innerHTML = renderMd(item.text || "");
-    } else {
-      const target = encodeURI(item.rel);
-      showInFrame(target);
-    }
-    popOut.href = encodeURI(item.rel); popOut.hidden = false;
   } else if (state.view === "report") {
     const run = DATA.triage_runs[state.runIdx];
     frame.hidden = true;
@@ -615,7 +515,7 @@ function render() {
       docPane.hidden = true;
       frame.hidden = false;
       const target = encodeURI(doc.rel);
-      showInFrame(target);
+      if (frame.getAttribute("src") !== target) frame.src = target;
     } else if (doc.kind === "code") {
       frame.hidden = true;
       docPane.hidden = false;
@@ -650,7 +550,7 @@ def main() -> int:
     data = gather_workspace(root, cfg_path if cfg_path.is_file() else None)
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     out.write_text(HTML_TEMPLATE.replace("__DATA__", payload), encoding="utf-8")
-    print(f"wrote {out} ({len(data['triage_runs'])} triage runs, {len(data['docs'])} docs, {len(data['prep'])} prep pages)")
+    print(f"wrote {out} ({len(data['triage_runs'])} triage runs, {len(data['docs'])} docs)")
     return 0
 
 
