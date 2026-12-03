@@ -733,6 +733,34 @@ class PostingsIOTest(Tmp):
         _, data = h.page_data(sl)
         self.assertEqual(len(data["rows"]), 2, "cross-source duplicate should be merged")
 
+    def test_build_index_prep_pages(self):
+        bi = h.load("build_index")
+        jobs_dir = os.path.join(self.tmp, "jobs_prep")
+        os.makedirs(jobs_dir)
+        code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
+        self.assertEqual(code, 0, err)
+        from pathlib import Path
+        self.assertEqual(bi.gather_prep(Path(jobs_dir)), [])
+        for rel, body in [
+            ("Prep/practice.html", "<title>Coding practice</title>"),
+            ("Acme/Interview Prep - Acme.html", "<title>Acme plan</title>"),
+            ("Acme/acme_company_profile.html", "<p>no title</p>"),
+            ("Beta/Beta_Interview_Plan.md", "# Beta plan\n"),
+            ("Acme/Handoff - Acme Prep.md", "# handoff"),
+            ("Acme/Acme - Job Posting.md", "# posting"),
+            ("Acme/Sent/Interview Prep - old.html", "<title>old</title>"),
+            ("Triage/prep.html", "<title>not prep</title>"),
+        ]:
+            path = os.path.join(jobs_dir, *rel.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(body)
+        items = bi.gather_prep(Path(jobs_dir))
+        self.assertEqual([(i["group"], i["label"]) for i in items], [
+            ("Shared", "Coding practice"), ("Acme", "acme_company_profile"),
+            ("Acme", "Acme plan"), ("Beta", "Beta plan"),
+        ])
+
     def test_weighted_score_and_apply_pending(self):
         brp = h.load("build_results_page")
         s_apply = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Apply")
