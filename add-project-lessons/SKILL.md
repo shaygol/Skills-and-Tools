@@ -9,7 +9,7 @@ The playbook is a Markdown file of lessons learned across projects: rules that w
 
 ## Steps
 
-1. **Find the playbook.** Read its path from the `playbook:` line in `add-project-lessons.config.md`, looked up in `~/.config/skills-and-tools/` first and then in the folder that contains the skills repository clone. Expand `~` to the home folder. If there is no config, ask the user where the playbook is (or whether to start a new one from `example-playbook.md`), offer to write the config, and stop until you have a path.
+1. **Find the playbook.** Read its path from the `playbook:` line in `add-project-lessons.config.md`, looked up in `~/.config/skills-and-tools/` first and then in the parent of the skills repository clone (the folder above what `git -C <this skill's folder> rev-parse --show-toplevel` prints; this also works when the skill folder is a link). Expand `~` to the home folder. If there is no config, ask the user where the playbook is (or whether to start a new one from `example-playbook.md`), offer to write the config, and stop until you have a path.
 2. **Read the playbook first,** to learn its sections and the lessons already there.
 3. **Gather the project's history** from whatever you have: project memory or notes, chat threads, specs and reports, the repository README, docs, commit and PR history, and lessons files other agents wrote (for example a `lessons-learned.md`).
 4. **Extract** decisions and why, recurring bugs, what worked, what to avoid, and how the owner likes to work.

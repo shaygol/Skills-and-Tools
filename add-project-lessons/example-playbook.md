@@ -2,7 +2,7 @@
 
 An example of the format the add-project-lessons skill reads and writes. Your own playbook lives outside this repository; see [README.md](README.md).
 
-Generic lessons from real projects, written so they apply to any app. Each lesson is a rule, then the failure that taught it. "Seen in" counts the projects where it came up; a lesson seen in more projects carries more weight.
+Sample entries that show the format; the "Why:" lines are illustrative. In a real playbook each lesson is a rule written to apply to any app, then the failure that taught it. "Seen in" counts the projects where it came up; a lesson seen in more projects carries more weight.
 
 No project, client or product names, no people, no URLs to private systems, no secrets.
 
