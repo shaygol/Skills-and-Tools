@@ -1,12 +1,12 @@
 # Skills-and-Tools
 
-Skills for AI agents, a shared lessons playbook, and small tools.
+Skills for AI agents and small tools.
 
 ## Skills
 
 | Skill | What it does |
 |---|---|
-| [add-project-lessons](add-project-lessons/) | Extracts a project's lessons, generalizes them, and merges them into the shared [lessons playbook](add-project-lessons/playbook.md) without duplicates. |
+| [add-project-lessons](add-project-lessons/) | Extracts a project's lessons, generalizes them, and merges them into your lessons playbook without duplicates ([format example](add-project-lessons/example-playbook.md)). |
 | [job-kit](job-kit/) | Job applications: triage searches/careers/Telegram/WhatsApp into a ranked shortlist, build and review tailored resumes with a 6-reviewer panel, prepare cover letters and interview prep, and track outreach and applications. |
 | [lan-device-identifier](lan-device-identifier/) | Lists and identifies the devices on your own home network from a Windows PC (MAC vendor, hostname, services) and flags risky open services, read-only. |
 | [pdf-to-markdown](pdf-to-markdown/) | Converts PDFs to Markdown with an audit before and after the conversion. |
@@ -20,10 +20,6 @@ This repository is the only copy of these skills. Agents link to it instead of k
 3. Agents that cannot link (a skill uploaded to a Claude account): build a zip with `python tools/package_skill.py <skill>` (or `--all`) and upload `dist/<skill>.zip`. The zip has a `VERSION` file with the commit it was built from, so you can tell whether the uploaded copy is behind.
 
 Personal settings go in a config file outside this repository; see each skill's README. Skills that belong to one project live in that project's own repository (for example in `.agents/skills/`, with short pointer files for other agents), not here. Gemini, Codex and other agents: see [AGENTS.md](AGENTS.md).
-
-## Lessons
-
-[`add-project-lessons/playbook.md`](add-project-lessons/playbook.md) holds generic lessons from real projects (product, engineering, working with agents) and a pre-launch checklist. Add to it with the add-project-lessons skill.
 
 ## Privacy check
 
