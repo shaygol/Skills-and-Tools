@@ -33,6 +33,8 @@ Copy or link the files you picked. Linking keeps them current after `git pull`.
   cat rules/verification.md rules/git-hygiene.md >> ~/.codex/AGENTS.md
   ```
 
+To keep a personal selection in step with this library across agents, see the [lessons](../lessons/) skill's `download` command.
+
 ## Your own rules
 
 Keep personal preferences (tone, your languages, your stack) in your own file next to the ones you picked, not in a copy of these. Then a `git pull` here never overwrites them.
