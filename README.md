@@ -1,6 +1,6 @@
 # Skills-and-Tools
 
-Skills for AI agents and small tools.
+Skills for AI agents, a library of rule files to pick from, and small tools.
 
 ## Skills
 
@@ -10,6 +10,10 @@ Skills for AI agents and small tools.
 | [job-kit](job-kit/) | Job applications: triage searches/careers/Telegram/WhatsApp into a ranked shortlist, build and review tailored resumes with a 6-reviewer panel, prepare cover letters and interview prep, and track outreach and applications. |
 | [lan-device-identifier](lan-device-identifier/) | Lists and identifies the devices on your own home network from a Windows PC (MAC vendor, hostname, services) and flags risky open services, read-only. |
 | [pdf-to-markdown](pdf-to-markdown/) | Converts PDFs to Markdown with an audit before and after the conversion. |
+
+## Rules
+
+[`rules/`](rules/) holds standalone instruction files for agents (writing style, language, verification, git hygiene). Each covers one topic; pick the ones you want. See [rules/README.md](rules/README.md) for the list and how to install them.
 
 ## Using a skill
 
