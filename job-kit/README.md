@@ -19,7 +19,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `config.example.md` | Template for your personal config |
 | `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search, from a link, parameters or saved searches in the config (logged-out public pages, paced, resumable) |
 | `scripts/build_results_page.py` | Builds the shortlist.html result page (and the Applications tab) |
-| `scripts/build_index.py` | Builds a unified `index.html` hub in your jobs folder across Triage runs |
+| `scripts/build_index.py` | Builds a unified `index.html` hub in your jobs folder across Triage runs, applications and interview prep pages |
 | `scripts/import_linkedin.py` | Imports a LinkedIn data export (.zip/folder) for ATS discovery, Profile Audit against your Master, and 1st-degree `connections.json` indexing |
 | `scripts/import_whatsapp.py` | Imports job postings from a WhatsApp group chat export (.zip/.txt) into `postings.jsonl` with date and chatter filtering |
 | `scripts/fetch_telegram.py` | Fetches job postings from public Telegram channels (`t.me/s/<channel>`) over IPv4 into `postings.jsonl` |
