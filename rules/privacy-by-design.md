@@ -1,0 +1,7 @@
+# Privacy by design
+
+- **Check privacy claims against the code and the database rules,** not against the privacy text.
+- **Test access rules with a second ordinary user and a second admin,** not only the owner account.
+- **Never treat a permission error as success.**
+- **Where users enter sensitive input, say right there who can see it.** Label demo content as fictional.
+- **A public repository runs a leak check:** generic patterns (emails, phone numbers, profile links, home-folder paths) in CI, and private terms from a local file before every push.
