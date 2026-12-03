@@ -5,7 +5,7 @@ Keeps two kinds of agent knowledge in step: a private lessons playbook learned f
 | Command | Direction | What happens |
 |---|---|---|
 | `add` | project → private | The agent extracts a project's lessons, generalizes them and merges them into your playbook without duplicates |
-| `upload` | private → public | The agent proposes lessons, private rules and private skills that fit the public library, and you choose each one: publish, edit or keep private. Chosen lessons and rules are rewritten as general rules, chosen skills are copied as they are, and all of them are opened as a pull request. Once it is merged, the next `upload` offers to delete the private copy of each published skill |
+| `upload` | private → public | You name one lesson, private rule or private skill. The agent prepares the public version (a general rule, or the skill as it is), shows it to you, runs the privacy check and opens a pull request |
 | `download` | public → each agent | `scripts/sync_rules.py` writes every library rule plus your private rules into `~/.claude/rules` and `~/.gemini/config/rules`, in the format each agent reads |
 
 `download` keeps a list of the files it wrote in each agent folder and removes only those. Any other rule file it finds there (for example one an agent's own learning command wrote) is moved into `private/rules/`, so it becomes yours instead of being lost. One with the name of a library rule is kept as `<name>.from-<agent>.md`, unless it is an unchanged copy. Run `python scripts/sync_rules.py --dry-run` to see every change first.
@@ -21,8 +21,7 @@ Works with Claude, Gemini and other agents that can read files and use git; see 
    private/
    ├── playbook.md       your lessons; start from example-playbook.md
    ├── rules/            your own rules, one topic per file
-   ├── skills/           your own skills, one folder each (linked by tools/link-skills)
-   └── upload-log.md     decisions made by upload, so it does not ask twice
+   └── skills/           your own skills, one folder each (linked by tools/link-skills)
    ```
 
 3. Run `download` (or `python lessons/scripts/sync_rules.py`) to fill each agent's rules folder.

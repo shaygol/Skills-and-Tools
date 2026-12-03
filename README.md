@@ -13,8 +13,7 @@ Skills-and-Tools/            this repository (public)
 └── private/                 git-ignored: your own private repository, cloned here
     ├── playbook.md          lessons from your projects
     ├── rules/               your own rules
-    ├── skills/              your own skills, linked into agents like the public ones
-    └── upload-log.md        what you chose to publish or keep private
+    └── skills/              your own skills, linked into agents like the public ones
 ```
 
 Three layers, each changed in one way only:
@@ -28,7 +27,7 @@ Three layers, each changed in one way only:
 ```mermaid
 flowchart LR
   P["Project history"] -->|"lessons add"| PB["private/playbook.md"]
-  PB -->|"lessons upload (you pick each item)"| L["rules/ library"]
+  PB -->|"lessons upload (one item you name)"| L["rules/ library"]
   PR["private/rules/"] -->|"lessons upload"| L
   L -->|"lessons download (all rules)"| A["Agent rules folders"]
   PR -->|"lessons download"| A
@@ -39,9 +38,9 @@ flowchart LR
 
 Design choices:
 
-- **`private/` is a separate repository, not a fork or a submodule.** The two histories never meet, and this repository records nothing about it. `private/` is git-ignored, so a normal `git add` skips it, and the privacy check fails if any file under it is tracked (for example after `git add -f`). Content reaches the library only through `lessons upload`, item by item after you choose it, then a pull request and the privacy check.
+- **`private/` is a separate repository, not a fork or a submodule.** The two histories never meet, and this repository records nothing about it. `private/` is git-ignored, so a normal `git add` skips it, and the privacy check fails if any file under it is tracked (for example after `git add -f`). Content reaches the library only through `lessons upload`, for one item you name, then a pull request and the privacy check.
 - **Agent folders are generated, not edited.** Run `lessons download` after changing your rules or after `git pull`; it loads every library rule, so a new one reaches your agents without any list to update. A rule an agent writes there by itself (for example with Antigravity's `/learn`) is moved into `private/rules/` on the next download instead of being deleted.
-- **Your own skills live in `private/skills/`.** `tools/link-skills` links them like the public ones, so every agent sees them, and `lessons upload` can propose one for this repository. A private skill with the same name as a public one is reported and not linked.
+- **Your own skills live in `private/skills/`.** `tools/link-skills` links them like the public ones, so every agent sees them, and `lessons upload` can publish one here. A private skill with the same name as a public one is reported and not linked.
 - **Each agent gets the format it reads.** Antigravity ignores rule files without `trigger` frontmatter, so its copies get one; Claude Code gets plain Markdown.
 
 Without a `private/` folder everything public still works: link the skills, and copy the rules you want from `rules/`.
@@ -50,7 +49,7 @@ Without a `private/` folder everything public still works: link the skills, and 
 
 | Skill | What it does |
 |---|---|
-| [lessons](lessons/) | Keeps a private lessons playbook and the public rules library in step: `add` a project's lessons to the playbook, `upload` chosen ones to the library, `download` the library and your rules into each agent ([format example](lessons/example-playbook.md)). |
+| [lessons](lessons/) | Keeps a private lessons playbook and the public rules library in step: `add` a project's lessons to the playbook, `upload` one you name to the library, `download` the library and your rules into each agent ([format example](lessons/example-playbook.md)). |
 | [job-kit](job-kit/) | Job applications: triage searches/careers/Telegram/WhatsApp into a ranked shortlist, build and review tailored resumes with a 6-reviewer panel, prepare cover letters and interview prep, and track outreach and applications. |
 | [lan-device-identifier](lan-device-identifier/) | Lists and identifies the devices on your own home network from a Windows PC (MAC vendor, hostname, services) and flags risky open services, read-only. |
 | [pdf-to-markdown](pdf-to-markdown/) | Converts PDFs to Markdown with an audit before and after the conversion. |

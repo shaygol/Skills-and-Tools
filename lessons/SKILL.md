@@ -1,6 +1,6 @@
 ---
 name: lessons
-description: Use for the lessons playbook (ספר לקחים) and agent rules - "add" a project's lessons to the private playbook, "upload" lessons, private rules or private skills to the public library after the user picks them, "download" (assemble) all library rules plus the user's private rules into each agent's rules folder, or read the playbook before starting work.
+description: Use for the lessons playbook (ספר לקחים) and agent rules - "add" a project's lessons to the private playbook, "upload" (publish) one lesson, private rule or private skill the user names to the public repository, "download" (assemble) all library rules plus the user's private rules into each agent's rules folder, or read the playbook before starting work.
 ---
 
 # Lessons: playbook and rules
@@ -10,7 +10,7 @@ The skills repository holds two kinds of knowledge, found from its root (what `g
 | Path | What it is | Public |
 |---|---|---|
 | `rules/` | The rules library: standalone rule files anyone can pick from, listed in `rules/README.md` | Yes |
-| `private/` | The user's own repository, cloned into this git-ignored folder: `playbook.md`, `rules/`, `skills/`, `upload-log.md` | No |
+| `private/` | The user's own repository, cloned into this git-ignored folder: `playbook.md`, `rules/`, `skills/` | No |
 
 Data moves in three directions, one command each. The user may name the command (`/lessons add`) or describe it ("add this project's lessons", "publish what fits", "update my rules").
 
@@ -31,20 +31,19 @@ If `private/` does not exist, the user has not set up a private repository yet: 
 5. **Merge without duplicates.** If a lesson in the same section says the same thing, raise its "Seen in" count by one and sharpen the wording; otherwise add it at the end of the fitting section with "Seen in: 1". A checklist item is added only if it is a yes/no check.
 6. **Mark anything not verified** against real behavior as "(not verified)". Update the "Last updated" date.
 7. **Commit in the private repository** (`git -C private ...`): directly on its default branch, unless `private/README.md` says to use pull requests. Never commit playbook content in the public repository.
-8. Reply with one line: lessons added and reinforced. Mention that `upload` can propose the general ones for the public library.
+8. Reply with one line: lessons added and reinforced. Mention that `upload` can publish a general one if the user names it.
 
-## upload: from private to the public library
+## upload: publish one item the user names
 
-Nothing leaves `private/` without the user choosing it, item by item.
+Runs only when the user names what to publish ("publish the lesson about retries", "publish my X skill"). Nothing else leaves `private/`.
 
-1. **Finish earlier skill uploads:** run `git fetch` in the repository root. For each skill logged as `public: <skill>/` in `private/upload-log.md` that is still in `private/skills/` and now exists on the default branch (`git ls-tree --name-only origin/HEAD <skill>` prints it), its pull request was merged: offer to delete the private copy, and point out any difference between the two copies. Delete only what the user confirms, then commit in the private repository.
-2. **Find candidates:** playbook lessons, `private/rules/` files (including rules another agent wrote there) and `private/skills/` folders that are not yet listed in `private/upload-log.md`. Skip lessons that are personal preferences, tied to one product, or too narrow to be a rule. A private skill whose name is already used at the repository root can be published only under a new name: say so, and offer it only if the user picks one.
-3. **Draft the public form of each lesson and rule** (skills are not rewritten; see step 4): the rule only, in English, without the "Why:" story, "Seen in" counts, names or anything from step 4 of `add`. Group related candidates into one file per topic, or into an existing library file when it fits. Each file stands alone and has no personal preferences (for example "answer in the user's language", not a specific language).
-4. **Ask the user about each file** in a choice dialog, written in the language the user writes in (translate the preview when it differs from English): publish as is, keep private, or edit (the user writes the change). Default to keeping private. If a published file would include a lesson whose topic the user kept private in the same round, point it out.
-   A skill is not rewritten: show its `SKILL.md` and list its files, and ask the same way. Point out anything personal in it (names, paths, settings that belong in a config file).
-5. **Record every decision** in `private/upload-log.md`, one line per lesson, rule or skill: its title, then `public: rules/<file>`, `public: <skill>/` or `private`. Commit it in the private repository.
-6. **Publish** what was chosen: write or extend the files in `rules/`, add each new file to the catalog in `rules/README.md`, copy each chosen skill to `<skill>/` at the repository root and add it to the skills table in `README.md`, run `python tests/run_tests.py` from the repository root and fix every hit, then commit on a new branch and open a pull request. Do not merge it.
-7. Reply with what was published, what stayed private, and the PR link. Do not delete a published skill from `private/skills/` now; step 1 of a later upload does that once the pull request is merged.
+1. **Find the item:** a playbook lesson, a `private/rules/` file or a `private/skills/` folder. If the name fits more than one, ask which.
+2. **Prepare the public form:**
+   - A lesson or rule: the rule only, in English, without the "Why:" story, "Seen in" counts, names or anything from step 4 of `add`, and without personal preferences (for example "answer in the user's language", not a specific language). Add it to an existing library file when one covers the topic; otherwise write a new file that stands alone.
+   - A skill: copied as it is to `<skill>/` at the repository root. If that name is already used there, ask for a new one. Point out anything personal in it (names, paths, settings that belong in a config file).
+3. **Show the result** and ask in a choice dialog, written in the language the user writes in (translate the preview when it differs from English): publish, edit (the user writes the change) or cancel.
+4. **Publish:** add a new rule file to the catalog in `rules/README.md`, or a new skill to the skills table in `README.md`. Run `python tests/run_tests.py` from the repository root and fix every hit, then commit on a new branch and open a pull request. Do not merge it.
+5. Reply with the PR link. For a skill, add that the private copy stays in `private/skills/` until the user deletes it after the merge; until then `tools/link-skills` links the public one and reports the private one.
 
 ## download: from the library into each agent
 

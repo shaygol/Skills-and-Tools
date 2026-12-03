@@ -29,7 +29,7 @@ $private = Join-Path $repo 'private\skills'   # git-ignored here; kept in the pr
 if (Test-Path $private) {
   foreach ($p in Get-ChildItem -Path $private -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') }) {
     if ($skills.Name -contains $p.Name) {
-      Write-Warning "skip private skill $($p.Name): a public skill has the same name. If you published it, delete the private copy (lessons upload offers to); otherwise rename one of them."
+      Write-Warning "skip private skill $($p.Name): a public skill has the same name. If you published it, delete the private copy; otherwise rename one of them."
       continue
     }
     $skills += $p
