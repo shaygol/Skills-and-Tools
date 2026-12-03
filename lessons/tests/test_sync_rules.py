@@ -108,6 +108,23 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(read(os.path.join(self.repo, "private", "rules", "personal.from-claude.md")),
                          "# Edited in the agent folder\n")
 
+    def test_hand_copied_library_rule_is_taken_over_not_adopted(self):
+        write(os.path.join(self.claude, "testing.md"), read(os.path.join(self.repo, "rules", "testing.md")))
+        self.run_sync()
+        self.run_sync()
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "private", "rules", "testing.md")))
+        self.assertIn("testing.md", json.loads(read(os.path.join(self.claude, s.MANIFEST)))["files"])
+
+    def test_changed_file_with_a_library_name_is_adopted_under_another_name(self):
+        write(os.path.join(self.gemini, "testing.md"), "# My own testing rule\n")
+        self.run_sync()
+        self.run_sync()  # must not stop on a name collision
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "private", "rules", "testing.md")))
+        self.assertEqual(read(os.path.join(self.repo, "private", "rules", "testing.from-gemini.md")),
+                         "# My own testing rule\n")
+        self.assertIn("- Test it.", read(os.path.join(self.gemini, "testing.md")))
+        self.assertTrue(os.path.isfile(os.path.join(self.gemini, "testing.from-gemini.md")))
+
     def make_link(self, link, target):
         if os.name == "nt":
             subprocess.run(["cmd", "/c", "mklink", "/J", link, target], check=True, capture_output=True)

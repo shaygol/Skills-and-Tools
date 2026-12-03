@@ -1,6 +1,6 @@
 # Skills-and-Tools
 
-Skills for AI agents, a library of rule files to pick from, and small tools. One clone serves every agent on the computer (Claude Code, Antigravity / Gemini, Codex) through links. A private repository cloned inside it adds personal knowledge, and nothing personal reaches this repository.
+Skills for AI agents, a library of rule files to pick from, and small tools. One clone serves every agent on the computer (Claude Code, Antigravity / Gemini, Codex) through links. A private repository cloned inside it adds personal knowledge; `.gitignore` and a privacy check keep it out of this repository.
 
 ## How it fits together
 
@@ -39,7 +39,7 @@ flowchart LR
 
 Design choices:
 
-- **`private/` is a separate repository, not a fork or a submodule.** The two histories never meet, so no git command can move private content here, and this repository records nothing about it. Content reaches the library only through `lessons upload`: rewritten as a general rule after you choose it, then a pull request and the privacy check.
+- **`private/` is a separate repository, not a fork or a submodule.** The two histories never meet, and this repository records nothing about it. `private/` is git-ignored, so a normal `git add` skips it, and the privacy check fails if any file under it is tracked (for example after `git add -f`). Content reaches the library only through `lessons upload`, item by item after you choose it, then a pull request and the privacy check.
 - **Agent folders are generated, not edited.** Run `lessons download` after changing your rules or after `git pull`; it loads every library rule, so a new one reaches your agents without any list to update. A rule an agent writes there by itself (for example with Antigravity's `/learn`) is moved into `private/rules/` on the next download instead of being deleted.
 - **Your own skills live in `private/skills/`.** `tools/link-skills` links them like the public ones, so every agent sees them, and `lessons upload` can propose one for this repository. A private skill with the same name as a public one is reported and not linked.
 - **Each agent gets the format it reads.** Antigravity ignores rule files without `trigger` frontmatter, so its copies get one; Claude Code gets plain Markdown.

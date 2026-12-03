@@ -141,6 +141,18 @@ class PrivateFilesTest(unittest.TestCase):
                  and any(re.fullmatch(p, os.path.basename(f), re.I) for p in PRIVATE_NAMES)]
         self.assertEqual(found, [], "private files would be published: move them out or add them to .gitignore")
 
+    def test_nothing_under_private_is_tracked(self):
+        """private/ is a separate repository; `git add -f` can still stage it, so check the index."""
+        try:
+            r = subprocess.run(["git", "-C", REPO, "ls-files", "--", "private"],
+                               capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            self.skipTest("git is not available")
+        if r.returncode != 0:
+            self.skipTest("not a git checkout")
+        self.assertEqual(r.stdout.split(), [],
+                         "files under private/ are tracked here: remove them with `git rm -r --cached private`")
+
     def test_private_terms_file_is_outside_the_repo(self):
         p = private_terms_path()
         if not p:

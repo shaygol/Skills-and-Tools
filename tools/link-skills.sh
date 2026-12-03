@@ -17,7 +17,7 @@ for t in "${targets[@]}"; do
     name="$(basename "$d")"; src="${d%/}"; link="$t/$name"
     case "$d" in "$repo"/private/skills/*)
       [ -f "$repo/$name/SKILL.md" ] && {
-        echo "skip private skill $name: a public skill has the same name. Rename one of them." >&2; continue; } ;;
+        echo "skip private skill $name: a public skill has the same name. If you published it, delete the private copy (lessons upload offers to); otherwise rename one of them." >&2; continue; } ;;
     esac
     if [ -L "$link" ]; then
       [ "$(readlink "$link")" = "$src" ] && { echo "ok   $link"; continue; }

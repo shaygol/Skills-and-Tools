@@ -18,7 +18,9 @@ Safety:
       by a real folder.
     - Each target keeps `.lessons-sync.json`, the list of files this script wrote. Only those are ever
       removed. Any other .md file in the target (for example one an agent wrote there) is moved into
-      private/rules/ so it becomes one of your rules; nothing is deleted.
+      private/rules/ so it becomes one of your rules; nothing is deleted. If it has the name of a rule
+      being synced, it is taken over when its content is the same, and otherwise moved in as
+      <name>.from-<agent>.md.
     - A file name that exists both in rules/ and in private/rules/ stops the run before anything changes.
 Standard library only.
 """
@@ -130,13 +132,16 @@ def detach(path):
             os.rmdir(path)  # a Windows directory symlink
 
 
-def free_name(folder, name, agent):
-    if not os.path.exists(os.path.join(folder, name)):
+def free_name(folder, name, agent, taken):
+    """A name for an adopted file that is used neither in folder nor in taken (the rules being synced)."""
+    def free(n):
+        return n not in taken and not os.path.exists(os.path.join(folder, n))
+    if free(name):
         return name
     stem, n = name[:-3], 1
     while True:
         candidate = f"{stem}.from-{agent}{'' if n == 1 else n}.md"
-        if not os.path.exists(os.path.join(folder, candidate)):
+        if free(candidate):
             return candidate
         n += 1
 
@@ -162,7 +167,12 @@ def sync_target(agent, target, wanted, repo, dry, log):
             if not name.endswith(".md"):
                 log(f"note: {path} is not a rule file; left as is")
                 continue
-            dest = free_name(private_rules, name, agent)
+            if name in wanted:
+                text, source = read(path).replace("\r\n", "\n"), read(wanted[name])
+                if text in (source.replace("\r\n", "\n"), fmt(source, name)):
+                    act(f"take over {path} (same as the rule it is named after)")
+                    continue
+            dest = free_name(private_rules, name, agent, wanted)
             act(f"adopt {path} -> private/rules/{dest}")
             if not dry:
                 os.makedirs(private_rules, exist_ok=True)
