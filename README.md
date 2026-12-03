@@ -13,7 +13,6 @@ Skills-and-Tools/            this repository (public)
 └── private/                 git-ignored: your own private repository, cloned here
     ├── playbook.md          lessons from your projects
     ├── rules/               your own rules
-    ├── subscribed.txt       the library rules you use
     └── upload-log.md        what you chose to publish or keep private
 ```
 
@@ -30,7 +29,7 @@ flowchart LR
   P["Project history"] -->|"lessons add"| PB["private/playbook.md"]
   PB -->|"lessons upload (you pick each item)"| L["rules/ library"]
   PR["private/rules/"] -->|"lessons upload"| L
-  L -->|"lessons download (subscribed rules)"| A["Agent rules folders"]
+  L -->|"lessons download (all rules)"| A["Agent rules folders"]
   PR -->|"lessons download"| A
   S["Skill folders"] -->|"tools/link-skills"| AS["Agent skills folders"]
 ```
@@ -38,7 +37,7 @@ flowchart LR
 Design choices:
 
 - **`private/` is a separate repository, not a fork or a submodule.** The two histories never meet, so no git command can move private content here, and this repository records nothing about it. Content reaches the library only through `lessons upload`: rewritten as a general rule after you choose it, then a pull request and the privacy check.
-- **Agent folders are generated, not edited.** Run `lessons download` after changing your rules or subscriptions, or after `git pull`. A rule an agent writes there by itself (for example with Antigravity's `/learn`) is moved into `private/rules/` on the next download instead of being deleted.
+- **Agent folders are generated, not edited.** Run `lessons download` after changing your rules or after `git pull`; it loads every library rule, so a new one reaches your agents without any list to update. A rule an agent writes there by itself (for example with Antigravity's `/learn`) is moved into `private/rules/` on the next download instead of being deleted.
 - **Each agent gets the format it reads.** Antigravity ignores rule files without `trigger` frontmatter, so its copies get one; Claude Code gets plain Markdown.
 
 Without a `private/` folder everything public still works: link the skills, and copy the rules you want from `rules/`.
@@ -47,14 +46,14 @@ Without a `private/` folder everything public still works: link the skills, and 
 
 | Skill | What it does |
 |---|---|
-| [lessons](lessons/) | Keeps a private lessons playbook and the public rules library in step: `add` a project's lessons to the playbook, `upload` chosen ones to the library, `download` subscribed rules into each agent ([format example](lessons/example-playbook.md)). |
+| [lessons](lessons/) | Keeps a private lessons playbook and the public rules library in step: `add` a project's lessons to the playbook, `upload` chosen ones to the library, `download` the library and your rules into each agent ([format example](lessons/example-playbook.md)). |
 | [job-kit](job-kit/) | Job applications: triage searches/careers/Telegram/WhatsApp into a ranked shortlist, build and review tailored resumes with a 6-reviewer panel, prepare cover letters and interview prep, and track outreach and applications. |
 | [lan-device-identifier](lan-device-identifier/) | Lists and identifies the devices on your own home network from a Windows PC (MAC vendor, hostname, services) and flags risky open services, read-only. |
 | [pdf-to-markdown](pdf-to-markdown/) | Converts PDFs to Markdown with an audit before and after the conversion. |
 
 ## Rules
 
-[`rules/`](rules/) holds standalone instruction files for agents (writing, testing, security, scope, error handling, accessibility and more). Each covers one topic; pick the ones you want. See [rules/README.md](rules/README.md) for the list and how to install them by hand, or list them in `private/subscribed.txt` and run `lessons download`.
+[`rules/`](rules/) holds standalone instruction files for agents (writing, testing, security, scope, error handling, accessibility and more). Each covers one topic; pick the ones you want. See [rules/README.md](rules/README.md) for the list and how to install them by hand, or run `lessons download` to load all of them with your own rules.
 
 ## Using a skill
 

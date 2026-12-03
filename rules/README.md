@@ -73,7 +73,7 @@ Copy or link the files you picked. Linking keeps them current after `git pull`.
   cat rules/verification.md rules/git-hygiene.md >> ~/.codex/AGENTS.md
   ```
 
-To keep a personal selection in step with this library across agents, see the [lessons](../lessons/) skill's `download` command.
+To load the whole library, together with your own rules, into every agent and keep it current, see the [lessons](../lessons/) skill's `download` command.
 
 ## Your own rules
 

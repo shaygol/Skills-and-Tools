@@ -1,6 +1,6 @@
 ---
 name: lessons
-description: Use for the lessons playbook (ספר לקחים) and agent rules - "add" a project's lessons to the private playbook, "upload" lessons or private rules to the public rules library after the user picks them, "download" (assemble) the library rules the user subscribed to plus their private rules into each agent's rules folder, or read the playbook before starting work.
+description: Use for the lessons playbook (ספר לקחים) and agent rules - "add" a project's lessons to the private playbook, "upload" lessons or private rules to the public rules library after the user picks them, "download" (assemble) all library rules plus the user's private rules into each agent's rules folder, or read the playbook before starting work.
 ---
 
 # Lessons: playbook and rules
@@ -10,13 +10,13 @@ The skills repository holds two kinds of knowledge, found from its root (what `g
 | Path | What it is | Public |
 |---|---|---|
 | `rules/` | The rules library: standalone rule files anyone can pick from, listed in `rules/README.md` | Yes |
-| `private/` | The user's own repository, cloned into this git-ignored folder: `playbook.md`, `rules/`, `subscribed.txt`, `upload-log.md` | No |
+| `private/` | The user's own repository, cloned into this git-ignored folder: `playbook.md`, `rules/`, `upload-log.md` | No |
 
 Data moves in three directions, one command each. The user may name the command (`/lessons add`) or describe it ("add this project's lessons", "publish what fits", "update my rules").
 
 ```
 project --add--> private/playbook.md --upload--> rules/ (public PR)
-                 private/rules/      <--download-- rules/ (subscribed)
+                 private/rules/      <--download-- rules/ (all)
                         \--download--> ~/.claude/rules, ~/.gemini/config/rules
 ```
 
@@ -47,11 +47,12 @@ Nothing leaves `private/` without the user choosing it, item by item.
 ## download: from the library into each agent
 
 1. **Update both repositories** when their working trees are clean: `git pull` in the repository root (on its default branch) and in `private/`. If either has uncommitted changes or is on another branch, say so and continue without pulling it.
-2. **Review subscriptions** if the user asks to change them: `private/subscribed.txt` lists library rules by name, one per line, `#` for comments. Show the library catalog and let the user choose; commit the change in the private repository.
-3. **Preview:** run `python <this skill's folder>/scripts/sync_rules.py --dry-run` and show the user what it would write, remove, detach or adopt. On the first run, or when it would detach a link or adopt files, ask before going on.
-4. **Apply:** run it without `--dry-run`. It writes the subscribed library rules and `private/rules/` into `~/.claude/rules` and `~/.gemini/config/rules` (each in the format that agent reads), removes only files it wrote before, and moves any other rule file it finds there into `private/rules/` instead of deleting it. If a file was adopted, commit it in the private repository and run the script again.
-5. If writing to an agent's folder is refused, give the user the command to run and stop.
-6. Reply with the number of rules per agent and anything adopted.
+2. **Preview:** run `python <this skill's folder>/scripts/sync_rules.py --dry-run` and show the user what it would write, remove, detach or adopt. On the first run, or when it would detach a link or adopt files, ask before going on.
+3. **Apply:** run it without `--dry-run`. It writes every library rule and `private/rules/` into `~/.claude/rules` and `~/.gemini/config/rules` (each in the format that agent reads), removes only files it wrote before, and moves any other rule file it finds there into `private/rules/` instead of deleting it. If a file was adopted, commit it in the private repository and run the script again.
+4. If writing to an agent's folder is refused, give the user the command to run and stop.
+5. Reply with the number of rules per agent and anything adopted.
+
+Every library rule is loaded. Someone who wants only some of them copies those by hand instead (see `rules/README.md`); a private rule with the same name as a library rule stops the run.
 
 ## Reading the playbook before work
 

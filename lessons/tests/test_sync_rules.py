@@ -24,7 +24,6 @@ class SyncTest(unittest.TestCase):
         write(os.path.join(self.repo, "rules", "README.md"), "# Rules\n")
         write(os.path.join(self.repo, "rules", "testing.md"), "# Testing\n\n- Test it.\n")
         write(os.path.join(self.repo, "rules", "security.md"), "# Security basics\n\n- No secrets.\n")
-        write(os.path.join(self.repo, "private", "subscribed.txt"), "# library rules\ntesting\nsecurity.md  # inline note\n")
         write(os.path.join(self.repo, "private", "rules", "personal.md"), "# Personal\n\n- Answer briefly.\n")
         self.claude = os.path.join(self.tmp, "home", ".claude", "rules")
         self.gemini = os.path.join(self.tmp, "home", ".gemini", "config", "rules")
@@ -44,7 +43,7 @@ class SyncTest(unittest.TestCase):
                     "--target", f"gemini={self.gemini}", *extra])
         return out.getvalue()
 
-    def test_assembles_subscribed_and_private_rules(self):
+    def test_assembles_all_library_and_private_rules(self):
         self.run_sync()
         for t in (self.claude, self.gemini):
             self.assertEqual(sorted(f for f in os.listdir(t) if f.endswith(".md")),
@@ -73,20 +72,14 @@ class SyncTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.claude))
         self.assertFalse(os.path.exists(self.gemini))
 
-    def test_unknown_subscription_warns_and_continues(self):
-        write(os.path.join(self.repo, "private", "subscribed.txt"), "testing\nnot-there\n")
-        out = self.run_sync()
-        self.assertIn("not-there.md is not in rules/", out)
-        self.assertTrue(os.path.isfile(os.path.join(self.claude, "testing.md")))
-
     def test_dry_run_changes_nothing(self):
         out = self.run_sync("--dry-run")
         self.assertIn("would write", out)
         self.assertFalse(os.path.exists(self.claude))
 
-    def test_unsubscribing_removes_only_managed_files(self):
+    def test_a_rule_removed_from_the_library_is_removed_only_from_managed_files(self):
         self.run_sync()
-        write(os.path.join(self.repo, "private", "subscribed.txt"), "testing\n")
+        os.remove(os.path.join(self.repo, "rules", "security.md"))
         write(os.path.join(self.claude, "notes.txt"), "keep me")
         self.run_sync()
         self.assertFalse(os.path.exists(os.path.join(self.claude, "security.md")))
