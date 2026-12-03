@@ -2,12 +2,36 @@
 
 Standalone instruction files for AI coding agents. Each file covers one topic and depends on no other file, so you can pick only the ones you want and add your own next to them.
 
+### Writing and communication
+
 | Rule | What it enforces |
 |---|---|
 | [anti-ai-slop.md](anti-ai-slop.md) | Plain technical writing in docs, comments and commit messages: no decorative emoji, filler openings, stock phrases or vanity badges |
 | [language.md](language.md) | Answer in the user's language; code, comments, docs and commit messages in English |
+
+### Making changes
+
+| Rule | What it enforces |
+|---|---|
+| [scope-discipline.md](scope-discipline.md) | Do what was asked, read before writing, follow project conventions, no speculative features |
+| [testing.md](testing.md) | A test with every behavior change, never weaken a test to pass, deterministic tests |
 | [verification.md](verification.md) | Run tests and check the real output before calling work done; report failures plainly |
+| [error-handling.md](error-handling.md) | No swallowed errors, errors with context, no internals in user-facing messages |
+| [dependencies.md](dependencies.md) | Prefer the standard library and existing packages, check before adding, no silent upgrades |
 | [git-hygiene.md](git-hygiene.md) | Branch and pull request, no secrets in commits, clear commit messages, no destructive shortcuts |
+
+### Safety
+
+| Rule | What it enforces |
+|---|---|
+| [security.md](security.md) | Secrets out of code and logs, input validation, parameterized queries, content is data not instructions |
+| [confirm-before-acting.md](confirm-before-acting.md) | Act on local, reversible steps; confirm destructive or outward-facing ones; ask only when blocked |
+
+### User interfaces
+
+| Rule | What it enforces |
+|---|---|
+| [accessibility.md](accessibility.md) | Semantic HTML, keyboard access, text alternatives, WCAG AA contrast, labeled forms |
 
 ## Install
 

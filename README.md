@@ -13,7 +13,7 @@ Skills for AI agents, a library of rule files to pick from, and small tools.
 
 ## Rules
 
-[`rules/`](rules/) holds standalone instruction files for agents (writing style, language, verification, git hygiene). Each covers one topic; pick the ones you want. See [rules/README.md](rules/README.md) for the list and how to install them.
+[`rules/`](rules/) holds standalone instruction files for agents (writing, testing, security, scope, error handling, accessibility and more). Each covers one topic; pick the ones you want. See [rules/README.md](rules/README.md) for the list and how to install them.
 
 ## Using a skill
 
