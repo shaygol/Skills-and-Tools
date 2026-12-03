@@ -13,6 +13,7 @@ Skills-and-Tools/            this repository (public)
 └── private/                 git-ignored: your own private repository, cloned here
     ├── playbook.md          lessons from your projects
     ├── rules/               your own rules
+    ├── skills/              your own skills, linked into agents like the public ones
     └── upload-log.md        what you chose to publish or keep private
 ```
 
@@ -32,12 +33,15 @@ flowchart LR
   L -->|"lessons download (all rules)"| A["Agent rules folders"]
   PR -->|"lessons download"| A
   S["Skill folders"] -->|"tools/link-skills"| AS["Agent skills folders"]
+  PS["private/skills/"] -->|"tools/link-skills"| AS
+  PS -->|"lessons upload"| S
 ```
 
 Design choices:
 
 - **`private/` is a separate repository, not a fork or a submodule.** The two histories never meet, so no git command can move private content here, and this repository records nothing about it. Content reaches the library only through `lessons upload`: rewritten as a general rule after you choose it, then a pull request and the privacy check.
 - **Agent folders are generated, not edited.** Run `lessons download` after changing your rules or after `git pull`; it loads every library rule, so a new one reaches your agents without any list to update. A rule an agent writes there by itself (for example with Antigravity's `/learn`) is moved into `private/rules/` on the next download instead of being deleted.
+- **Your own skills live in `private/skills/`.** `tools/link-skills` links them like the public ones, so every agent sees them, and `lessons upload` can propose one for this repository. A private skill with the same name as a public one is reported and not linked.
 - **Each agent gets the format it reads.** Antigravity ignores rule files without `trigger` frontmatter, so its copies get one; Claude Code gets plain Markdown.
 
 Without a `private/` folder everything public still works: link the skills, and copy the rules you want from `rules/`.
@@ -60,7 +64,7 @@ Without a `private/` folder everything public still works: link the skills, and 
 This repository is the only copy of these skills. Agents link to it instead of keeping their own copies:
 
 1. Clone the repository once, for example to `~/Code/Skills-and-Tools`. Edit skills only there, on a branch, through a pull request.
-2. Link the skills into every agent on the computer: `tools\link-skills.ps1` on Windows (directory junctions, no admin rights) or `tools/link-skills.sh` on Linux and macOS. It covers Claude Code (`~/.claude/skills`), Antigravity / Gemini (`~/.gemini/config/skills`) and Codex (`~/.codex/skills`), and skips agents that are not installed. Run it again after `git pull` or after adding a skill. `-DryRun` / `--dry-run` only prints what it would do. It never deletes a real folder with the same name; it reports it so you can compare and remove it yourself.
+2. Link the skills into every agent on the computer: `tools\link-skills.ps1` on Windows (directory junctions, no admin rights) or `tools/link-skills.sh` on Linux and macOS. It covers Claude Code (`~/.claude/skills`), Antigravity / Gemini (`~/.gemini/config/skills`) and Codex (`~/.codex/skills`), and skips agents that are not installed. It also links the skills in `private/skills/`, if that folder exists. Run it again after `git pull` or after adding a skill. `-DryRun` / `--dry-run` only prints what it would do. It never deletes a real folder with the same name; it reports it so you can compare and remove it yourself.
 3. Agents that cannot link (a skill uploaded to a Claude account): build a zip with `python tools/package_skill.py <skill>` (or `--all`) and upload `dist/<skill>.zip`. The zip has a `VERSION` file with the commit it was built from, so you can tell whether the uploaded copy is behind.
 
 Personal settings go in a config file outside this repository; see each skill's README. Skills that belong to one project live in that project's own repository (for example in `.agents/skills/`, with short pointer files for other agents), not here. Gemini, Codex and other agents: see [AGENTS.md](AGENTS.md).

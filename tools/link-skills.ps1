@@ -1,7 +1,9 @@
 <#
-Links every skill in this repository into the skills folder of each agent on this computer.
+Links every skill in this repository, and your own skills in private/skills/, into the skills
+folder of each agent on this computer.
 The repository stays the only copy; each agent folder gets a directory junction per skill
 (mklink /J, no admin rights needed). Run it again after `git pull` or after adding a skill.
+A private skill with the same name as a public one is reported and not linked.
 
   powershell -ExecutionPolicy Bypass -File tools\link-skills.ps1            # link
   powershell -ExecutionPolicy Bypass -File tools\link-skills.ps1 -DryRun    # show what it would do
@@ -21,8 +23,18 @@ param(
 )
 
 $repo = Split-Path -Parent $PSScriptRoot
-$skills = Get-ChildItem -Path $repo -Directory |
-  Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') }
+$skills = @(Get-ChildItem -Path $repo -Directory |
+  Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
+$private = Join-Path $repo 'private\skills'   # git-ignored here; kept in the private repository
+if (Test-Path $private) {
+  foreach ($p in Get-ChildItem -Path $private -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') }) {
+    if ($skills.Name -contains $p.Name) {
+      Write-Warning "skip private skill $($p.Name): a public skill has the same name. Rename one of them."
+      continue
+    }
+    $skills += $p
+  }
+}
 
 foreach ($target in $Targets) {
   $agent = Split-Path -Parent $target
