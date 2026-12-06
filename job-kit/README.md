@@ -4,7 +4,7 @@ An agent skill for job applications (works with Antigravity, Claude Code, and ot
 
 - **Triage:** give it a job-search link (LinkedIn), search parameters, saved searches from your config, or a few postings and it reads them, ranks each against your master resume, level and location, and writes an apply / maybe / skip shortlist. It then offers to run Build on the ones you pick. Browsing is read-only.
 - **Build:** a resume tailored to a job posting, from your master resume, in your own design, fitted to your page limit.
-- **Review:** a 100-point score (ATS readability, 6-second scan, XYZ impact, keyword match, writing, accuracy) and, for a full review, a panel of six reviewers run as subagents: ATS parser, technical recruiter, local-market recruiter, hiring manager, domain engineer and fact checker. For postings outside software, the technical recruiter and domain engineer are replaced by a recruiter and a practitioner from that profession.
+- **Review:** a 100-point score (ATS readability, 6-second scan, XYZ impact, keyword match, writing, accuracy) and, for a full review, a panel of six reviewers run as subagents: ATS parser, technical recruiter, local-market recruiter, hiring manager, domain engineer and fact checker.
 - **Recruit:** a short cover letter and a private tailoring note with keywords, gaps, interview stories, likely questions and an offer-stage checklist.
 
 - **Track:** a record of each application (what was sent, to whom, when, with which resume, status and next step), kept in your jobs folder, with an Applications tab on the result page and follow-ups that are due.
