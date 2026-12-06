@@ -64,7 +64,7 @@ A job posting (URL, text or file): optional for Review, preferred for Build, req
 
 Instead of separate profile files, the config's optional `domains:` block holds compact per-field tailoring hints (`headline`, `lead_with`, `gaps`, `cut_first`) for Build, Review, and Recruit.
 
-**Pick the matching domain** from the posting (or derive hints directly from the posting + master if none matches). During Review, derive the Domain Engineer persona and probe questions directly from the posting's stack and the matched domain.
+**Pick the matching domain** from the posting (or derive hints directly from the posting + master if none matches). During Review, derive reviewer 5's persona and probe questions from the posting and the matched domain (see Reviewer panel).
 
 ## 3. Option: Build
 
@@ -100,6 +100,8 @@ Run `python <skill folder>/scripts/render_and_check.py --check-only --out "<resu
 - **E. Writing (15):** specific verbs, consistent tense, no first person, filler or buzzwords, consistent punctuation and capitals, spell-checked, summary of 2–3 specific lines.
 - **F. Accuracy and compliance (10):** check confidential names (below `private_marker`), banned phrases, market personal-data rules, internal date/title consistency, and clear claim inflation (such as claiming design-only work as shipped). Any real violation here is **Critical** (triggers max-70 cap). Minor wording differences or items newer than a stale master (for example, an item still marked "in progress" in an older master) are **Master drift**, not resume errors: deduct 0 points, never prescribe "as master said" rewrites, and ask once in Open Questions whether to update the master or tighten the resume.
 
+**Non-software roles:** the weights above stay the same; read the examples in C and D in the profession's own terms. Outcomes are things such as cost saved, close time cut, audit findings, safety record or projects delivered; keywords are things such as licences, standards, ERP systems and regulations.
+
 **Caps:** over the page limit → max 60. Any Critical compliance leak or clear claim inflation → max 70. No text layer → A = 0. **Bands:** 90+ send; 80–89 small fixes; 70–79 targeted work; below 70 real revision. A typical good resume lands 70–85. Be calibrated, not encouraging.
 
 ### Reviewer panel (full review)
@@ -112,10 +114,13 @@ A **full review** runs six reviewers as separate subagents, in parallel, each wi
 | 2. Technical recruiter, 10 seconds | Page image only | Forward / maybe / reject; first thing noticed; what they couldn't find |
 | 3. Local-market recruiter | Resume text + posting + market rules | How a recruiter in the user's market reads it (for Israel: military service, institution, location and commute), any personal-data slip, language fit for the company |
 | 4. Hiring manager, 2 minutes | Resume text + posting | Interview / maybe / no; deciding factor; strongest and weakest bullet; **the first interview question** |
-| 5. Domain engineer | Resume text + posting + the profile's persona and probe questions | Claims they'd probe, the follow-up for each, whether the resume supports headline claims; terms used loosely |
+| 5. Domain engineer | Resume text + posting + the matched `domains:` hints, with persona and probe questions derived from the posting | Claims they'd probe, the follow-up for each, whether the resume supports headline claims; terms used loosely |
 | 6. Fact checker | Resume text + full master | Real violations (confidential leaks, banned phrases, clear inflation) separated from master-drift questions (newer/reworded items to confirm with the user, not force-rewrite) |
 
-**Non-software roles.** The table above is the default and applies unchanged to software, embedded and other engineering-by-code postings. When the posting is for a different profession (for example mechanical engineer, operations executive, accountant), keep the same six slots and the same outputs, but derive reviewers 2 and 5 from the posting instead of using the software wording: reviewer 2 is the reader who screens that profession's resumes in 10 seconds (for example an engineering manager or a finance manager), and reviewer 5 is a practitioner of that profession who probes the claims (for example licences and standards for an engineer, scope, budget and team size for an operations executive, certification and reporting scope for an accountant). Reviewer 4 is the person the role reports to. Scoring, caps and bands are unchanged.
+**Non-software roles.** Use the table as written when the posting's core requirements are writing, designing or testing software or firmware, or managing teams that do (for example VP R&D or engineering manager). Postings that mix code with another field (for example DevOps, QA automation, or a data scientist who ships models) also use the table as written. For any other profession (for example mechanical engineer, operations executive, accountant, product manager), keep all six slots with the same inputs and outputs and change only two personas:
+
+- Reviewer 2: a recruiter who fills roles in that profession, instead of a technical recruiter.
+- Reviewer 5: a practitioner of that profession who probes the claims, instead of a domain engineer. Examples: licences and standards for an engineer; scope, budget and team size for an operations executive; certification and reporting scope for an accountant.
 
 Merge: the fact checker drives F (real violations only; master-drift items go to Open Questions), the ATS parser A and D, the recruiters B, the rest inform C–E. Filter out pedantic wording diffs, master micro-numbers, and vanity-metric nagging before writing Tiered Fixes—only include changes that genuinely improve how an ATS or hiring team reads the resume. One line per reviewer in the report. Where reviewers disagree (or clash with the config's design or phone rules), say so and judge.
 
@@ -146,7 +151,7 @@ Requires a posting. Build or find the tailored resume first, so the letter, the 
 2. Gaps and honest handling (letter, interview, or accept).
 3. What changed from the general resume and why.
 4. **Interview bridge points:** 4–6 stories from the master that answer the main requirements (situation → action → result).
-5. **Likely questions:** 3–5 the hiring manager and domain engineer would ask (from the panel if it ran), each with the master item that answers it.
+5. **Likely questions:** 3–5 the hiring manager and reviewer 5 (the domain engineer, or the profession's practitioner) would ask (from the panel if it ran), each with the master item that answers it.
 6. **Offer-stage checklist** for the user's market (section 7). Check figures against current official sources before quoting numbers.
 7. Checks before sending: open items from the master's notes and facts the user must confirm.
 
