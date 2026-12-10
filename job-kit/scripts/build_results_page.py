@@ -36,9 +36,14 @@ header{padding:16px 20px;border-bottom:1px solid var(--line);position:relative}
 .sub{color:var(--mut);font-size:13px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px;align-items:center}
 button,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
-button.on{border-color:var(--fg);font-weight:600}input{min-width:220px}
+button.on{border-color:var(--fg);font-weight:600}input{min-width:280px}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{position:sticky;top:0;background:var(--bg);cursor:pointer;white-space:nowrap;font-size:12px;color:var(--mut)}
+th{position:sticky;top:0;background:var(--bg);white-space:nowrap;font-size:12px;color:var(--mut)}
+th.sortable{cursor:pointer}th.sortable::after{content:attr(data-arrow);color:var(--fg)}
+:focus-visible{outline:2px solid var(--other);outline-offset:2px}
+tr.row:focus-visible{outline-offset:-2px}
+.empty{color:var(--mut);text-align:center;padding:24px 10px}
+.empty button{margin-left:8px}
 .tag{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid currentColor;font-size:12px;font-weight:600;white-space:nowrap}
 .Apply{color:var(--apply)}.Apply-Pending{color:var(--apply);border-style:dashed}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
 td.n{max-width:520px;color:var(--mut)}a{color:var(--other)}.wrap{overflow-x:auto}
@@ -58,11 +63,21 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .tabs button.on{border-color:var(--line);background:var(--bg);font-weight:600}
 .st{margin-left:6px;font-weight:500}td.d{white-space:nowrap}.due{color:var(--due);font-weight:600}.mut{color:var(--mut)}
 .tl{list-style:none;padding-left:0!important}.tl li{padding:2px 0}.tl b{font-weight:600;display:inline-block;min-width:92px;color:var(--mut)}
+@media(max-width:760px){header{padding:12px 14px}#theme{top:10px;right:14px}h1{padding-right:110px}.bar{padding:10px 14px}input{min-width:0;width:100%}.hide-sm{display:none}tr.det>td{padding:4px 14px 14px 14px}.desc{max-width:none}}
+@media print{:root,:root[data-theme]{--bg:#fff!important;--fg:#000!important;--mut:#333!important;--line:#bbb!important;--other:#000!important}
+ #theme,.bar,.tabs,.acts,#pickBtn,#tabs{display:none!important}body{font-size:11px}tr.det{break-inside:avoid}.desc{max-height:none;overflow:visible}}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;padding:0 20px 20px}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;min-width:0;background:var(--bg)}
+.card:hover{border-color:var(--other)}.ctop{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ct{font-weight:600;margin-top:8px}.cm{color:var(--mut);font-size:13px;margin-top:2px}.cw{margin-top:8px}
+.cdet{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;cursor:auto}.cdet h3:first-child{margin-top:4px}
+.card a{font-size:13px}
+input[type=checkbox]{min-width:0;width:auto;padding:0;margin:0 6px 0 0;border:0}
 </style>
 <header><button id="theme" type="button"></button><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
 <nav class="tabs" id="tabs" hidden></nav>
 <section id="sl"><div class="bar" id="bar"></div>
-<div class="wrap"><table><thead><tr id="head"><th></th></tr></thead><tbody id="body"></tbody></table></div></section>
+<div class="wrap" id="tablewrap"><table><thead><tr id="head"><th></th></tr></thead><tbody id="body"></tbody></table></div><div id="cards" class="cards" hidden></div></section>
 <section id="ap" hidden><div class="bar" id="apbar"></div>
 <div class="wrap"><table><thead><tr id="aphead"><th></th></tr></thead><tbody id="apbody"></tbody></table></div></section>
 <script>
@@ -76,8 +91,8 @@ if(location.search.includes("embed=1")){const h=document.querySelector("header")
  // Inside the jobs hub the hub's theme wins; it is not saved as this page's own choice.
  addEventListener("message",e=>{const d=e.data;if(e.source===parent&&d&&d.type==="jobs-hub-theme"&&(d.theme==="dark"||d.theme==="light")){t=d.theme;apply()}});
  if(parent!==window)parent.postMessage({type:"jobs-hub-theme-request"},"*")})();
-const cols=[["Pick",null],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Why","why"],["Link",null]];
-let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
+const cols=[["Pick",null],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc","hide-sm"],["Commute","commute"],["Years asked","years","hide-sm"],["Why","why"],["Link",null]];
+let filter="All",cf="All",q="",sortKey="rank",dir=1,pendingFocus=null,view="table";const open=new Set(),picked=new Set();
 const order={Apply:0,"Apply-Pending":1,Maybe:2,Skip:4,"To rank":3,Unread:5,"In progress":6,"Seen (Skip)":7};
 DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000-(r.score??0)*10+i*0.001;r.m=r.required?r.matched/r.required:0;});
 const cnt=v=>DATA.rows.filter(r=>r.v===v).length;
@@ -91,16 +106,26 @@ const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM
 const sep=document.createElement("span");sep.textContent="Commute:";sep.style.marginLeft="8px";sep.style.color="var(--mut)";bar.appendChild(sep);
 ["All","Near","Train","Far"].forEach(f=>{const b=document.createElement("button");b.dataset.c=f;
  b.textContent=f+(f==="All"?"":" ("+DATA.rows.filter(r=>r.commute===f).length+")");b.onclick=()=>{cf=f;render()};bar.appendChild(b)});
-const s=document.createElement("input");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};bar.appendChild(s);
+const s=document.createElement("input");s.type="search";s.placeholder="Search role, company, notes, posting text (/)";s.setAttribute("aria-label","Search postings");
+s.oninput=e=>{q=e.target.value.toLowerCase();render()};s.onkeydown=e=>{if(e.key==="Escape"&&s.value){s.value="";q="";render()}};bar.appendChild(s);
+const shown=document.createElement("span");shown.id="shown";shown.className="sub";shown.setAttribute("role","status");bar.appendChild(shown);
+addEventListener("keydown",e=>{if(e.key==="/"&&!e.ctrlKey&&!e.metaKey&&!/^(input|textarea|select)$/i.test(e.target.tagName)&&!document.getElementById("sl").hidden){e.preventDefault();s.focus()}});
 const pickBtn=document.createElement("button");pickBtn.id="pickBtn";pickBtn.style.marginLeft="auto";pickBtn.hidden=true;
 pickBtn.onclick=()=>{const items=DATA.rows.filter(r=>picked.has(r.id)).map(r=>r.title+" @ "+r.company+" ("+r.id+")");
  const txt="Build resumes for: "+items.join("; ");
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>{pickBtn.textContent="Copied "+items.length+"!";setTimeout(()=>updPick(),1500)}).catch(()=>prompt("Copy for Build:",txt))}
  else prompt("Copy for Build:",txt)};
+const defaultFilter=()=>cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
+const viewBtn=document.createElement("button");viewBtn.id="viewBtn";viewBtn.onclick=()=>{view=view==="cards"?"table":"cards";render()};
+const resetBtn=document.createElement("button");resetBtn.type="button";resetBtn.textContent="Reset view";resetBtn.title="Clear the saved filters, search and sort";
+resetBtn.onclick=()=>{filter=defaultFilter();cf="All";q="";s.value="";sortKey="rank";dir=1;try{localStorage.removeItem("shortlist-view")}catch(e){}render()};
+bar.appendChild(viewBtn);bar.appendChild(resetBtn);
 bar.appendChild(pickBtn);
 function updPick(){pickBtn.hidden=picked.size===0;pickBtn.textContent="Copy picked for Build ("+picked.size+")"}
 const head=document.getElementById("head");
-cols.forEach(([n,k,cls])=>{const th=document.createElement("th");th.textContent=n;if(cls)th.className=cls;if(k)th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};head.appendChild(th)});
+cols.forEach(([n,k,cls])=>{const th=document.createElement("th");th.textContent=n;if(cls)th.className=cls;
+ if(k){th.className=(cls?cls+" ":"")+"sortable";th.tabIndex=0;th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};th.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();th.click()}}}
+ head.appendChild(th)});
 function cell(tr,text,cls){const td=document.createElement("td");td.textContent=text;if(cls)td.className=cls;tr.appendChild(td);return td}
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 const list=x=>x==null||x===""?[]:Array.isArray(x)?x:[x];
@@ -136,28 +161,64 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.leng
    if(/^https:\/\/[^\s"'<>]+$/.test(c.url||"")){const a=el("a","LinkedIn");a.href=c.url;a.target="_blank";a.rel="noopener noreferrer";li.appendChild(a)}ul.appendChild(li)});td.appendChild(ul)}
  section(td,"Pre-filter hints",r.hints);
  td.appendChild(el("h3","Posting text"));td.appendChild(el("div",r.desc||"Posting text not available.","desc"));return tr}
+function emptyNote(){const d=el("div","No postings match these filters. ","empty");const cl=el("button","Clear filters");cl.type="button";
+ cl.onclick=()=>{filter="All";cf="All";q="";s.value="";render()};d.appendChild(cl);return d}
+function saveView(){try{localStorage.setItem("shortlist-view",JSON.stringify({f:filter,c:cf,q:q,s:sortKey,d:dir,v:view}))}catch(e){}}
+function card(r){
+ const c=el("div",null,"card");c.tabIndex=0;c.setAttribute("role","button");c.dataset.id=r.id;c.setAttribute("aria-expanded",String(open.has(r.id)));
+ const cb=document.createElement("input");cb.type="checkbox";cb.checked=picked.has(r.id);cb.setAttribute("aria-label","Pick "+r.title+" at "+r.company);
+ cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};
+ const tag=el("span",r.v,"tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other"));
+ const lft=el("span");lft.appendChild(cb);lft.appendChild(document.createTextNode(" "));lft.appendChild(tag);
+ const sc=el("span",r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";sc.style.color=r.score>=7.5?"var(--apply)":r.score>=5.5?"var(--maybe)":"var(--mut)";
+ const top=el("div",null,"ctop");top.appendChild(lft);top.appendChild(sc);c.appendChild(top);
+ c.appendChild(el("div",r.title,"ct"));
+ c.appendChild(el("div",r.company+" \u00b7 "+r.loc,"cm"));
+ const walk=r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":"";
+ c.appendChild(el("div",r.commute+walk+" \u00b7 asks "+(r.years||"n/a"),"cm"));
+ c.appendChild(el("div",r.why,"cw"));
+ if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=el("a","Open posting");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.onclick=e=>e.stopPropagation();c.appendChild(a)}
+ if(open.has(r.id)){const tr=detail(r),box=el("div",null,"det cdet");const td=tr.firstChild;while(td.firstChild)box.appendChild(td.firstChild);c.appendChild(box)}
+ c.onclick=e=>{if(e.target.closest("a,input,button,.desc"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);pendingFocus=r.id;render()};
+ c.onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&e.target===c){e.preventDefault();c.click()}};
+ return c}
 function render(){
  const showV=filter==="All";
  document.querySelectorAll("#head .vcol").forEach(th=>th.hidden=!showV);
- document.querySelectorAll("#bar button[data-f]").forEach(b=>b.classList.toggle("on",b.dataset.f===filter));
- document.querySelectorAll("#bar button[data-c]").forEach(b=>b.classList.toggle("on",b.dataset.c===cf));
+ document.querySelectorAll("#bar button[data-f]").forEach(b=>{const on=b.dataset.f===filter;b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))});
+ document.querySelectorAll("#bar button[data-c]").forEach(b=>{const on=b.dataset.c===cf;b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))});
+ [...head.children].forEach((th,i)=>{if(!i)return;const k=cols[i-1][1];if(!k)return;const on=k===sortKey;th.setAttribute("aria-sort",on?(dir>0?"ascending":"descending"):"none");th.dataset.arrow=on?(dir>0?" ▲":" ▼"):""});
  const rows=DATA.rows.filter(r=>(filter==="All"||r.v===filter)&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q)));
  rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];return (x>y?1:x<y?-1:0)*dir});
  const body=document.getElementById("body");body.textContent="";
- rows.forEach(r=>{const tr=document.createElement("tr");tr.className="row";
+ const cardsEl=document.getElementById("cards");cardsEl.textContent="";document.getElementById("tablewrap").hidden=view==="cards";cardsEl.hidden=view!=="cards";
+ viewBtn.textContent=view==="cards"?"Table view":"Card view";viewBtn.setAttribute("aria-pressed",String(view==="cards"));
+ rows.forEach(r=>{const tr=document.createElement("tr");tr.className="row";tr.tabIndex=0;tr.dataset.id=r.id;tr.setAttribute("aria-expanded",String(open.has(r.id)));
   cell(tr,open.has(r.id)?"\u25BE":"\u25B8","tw");
   tr.onclick=e=>{if(e.target.closest("a,input"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
-  const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);
+  tr.onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&e.target===tr){e.preventDefault();pendingFocus=r.id;tr.click()}};
+  const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);cb.setAttribute("aria-label","Pick "+r.title+" at "+r.company);
   cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};pc.appendChild(cb);
   if(showV){const t=cell(tr,"","vcol");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag)}
   const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";sc.style.color=r.score>=7.5?"var(--apply)":r.score>=5.5?"var(--maybe)":"var(--mut)";
   const rc=cell(tr,r.title);let pend="";try{pend=(JSON.parse(localStorage.getItem("shortlist-pending")||"{}"))[r.id]||""}catch(e){}
  const stVal=(r.app&&r.app.status)||pend;if(stVal){const b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=stVal;b.title=r.app?"Application tracked":"Marked locally (paste copied prompt in chat to save)";rc.appendChild(b)}
   const cc=cell(tr,r.company);if(r.conns&&r.conns.count){const cb2=document.createElement("span");cb2.className="tag st Apply";cb2.textContent=r.conns.count+" conn";cb2.title=r.conns.list.slice(0,3).map(c=>c.name+(c.role?" ("+c.role+")":"")).join(" | ");cc.appendChild(cb2)}
-  cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.why,"n");
+  cell(tr,r.loc,"hide-sm");cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a","hide-sm");cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
-  body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
-filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
+  body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))});
+ rows.forEach(r=>cardsEl.appendChild(card(r)));
+ if(!rows.length){const tr=el("tr"),td=el("td");td.colSpan=cols.length+1;td.appendChild(emptyNote());tr.appendChild(td);body.appendChild(tr);cardsEl.appendChild(emptyNote())}
+ shown.textContent="Showing "+rows.length+" of "+DATA.rows.length+" postings";
+ saveView();
+ if(pendingFocus){const f=(view==="cards"?cardsEl:body).querySelector('[data-id="'+pendingFocus+'"]');if(f)f.focus();pendingFocus=null}}
+filter=defaultFilter();
+(()=>{let sv=null;try{sv=JSON.parse(localStorage.getItem("shortlist-view")||"null")}catch(e){}
+ if(!sv||typeof sv!=="object")return;
+ const F=["All","Apply","Apply-Pending","Maybe","To rank","Skip","Unread","In progress","Seen (Skip)"],K=["rank","v","score","title","company","loc","commute","years","why"];
+ if(F.includes(sv.f))filter=sv.f;if(["All","Near","Train","Far"].includes(sv.c))cf=sv.c;
+ if(typeof sv.q==="string"){q=sv.q.toLowerCase();s.value=sv.q}
+ if(K.includes(sv.s))sortKey=sv.s;if(sv.d===1||sv.d===-1)dir=sv.d;if(sv.v==="cards"||sv.v==="table")view=sv.v})();
 render();
 // ---- Applications tab (data from track.py) ----
 function stCls(s){return ["offer","accepted"].includes(s)?"Apply":["ready","outreach"].includes(s)?"Maybe":["rejected","withdrawn","no-response"].includes(s)?"Skip":"Other"}
