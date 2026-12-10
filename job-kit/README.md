@@ -47,6 +47,19 @@ Every claim is checked against your master resume. The skill never invents numbe
 
 Then ask, for example: "Build a resume for this posting", "Review my resume", or "Prepare the application for Company X", paste a LinkedIn search link and ask "which of these should I apply to?", or say "find senior C++ jobs in Israel from the last week" / "run my searches".
 
+## Using the result page
+
+Each Triage run ends with `shortlist.html` in its result folder. It is one local file with no network calls, so it opens offline and keeps working when the postings are gone.
+
+- **Filter:** the buttons pick a verdict (All, Apply, Maybe, To rank, Skip, and so on). Apply-Pending and Seen (Skip) appear only when there are rows for them. The Commute buttons filter by Near, Train or Far. The counter shows how many rows the filters leave.
+- **Search:** type in the search box, or press `/` anywhere on the shortlist to jump to it. `Esc` clears the search. The search covers role, company, reason, location and the posting text.
+- **Sort:** click a column heading, or focus it and press Enter or Space. The arrow shows the current sort. The default order is verdict first, then score.
+- **Details:** click a row, or focus it and press Enter or Space, to expand it. The details show the assessment, strengths, gaps, the question for the recruiter, the listing facts, the office and train reach, and the full posting text as plain text.
+- **Pick:** tick the rows you want to build resumes for, then use "Copy picked for Build". The copied line names each job with its ID, ready to paste into the chat.
+- **Track:** the detail buttons copy a line such as "Track: applied to ..." to paste in the chat, and the status shows on the row. With `--applications`, the Applications tab lists every tracked application, with the next steps and the follow-ups that are due.
+- **Theme:** the Dark / Light button switches the colours and is remembered in this browser. The page follows your system setting until you choose.
+- **Narrow screens and printing:** on a phone, Location and Years asked are hidden to fit the table, and the table scrolls sideways. Printing shows the table in black and white with the expanded rows, without the controls.
+
 ## Requirements
 
 - Python 3 (standard library only) for the Triage scripts. Automated access to LinkedIn is against its terms: use the fetcher only for your own job search, at its default pace.
