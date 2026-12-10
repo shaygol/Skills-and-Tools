@@ -15,7 +15,10 @@ verdicts.json (written by the model after ranking) maps job ID to
 "question" and "notes" (a string or a list of strings each). Rows without a verdict show the
 pre-filter status. Clicking a row expands it: the assessment, the listing facts and the full
 posting text (read from --postings, by default the "postings" folder next to prefilter.json).
-The page is local, has no network calls, and renders posting text as plain text only.
+--prep LABEL=PATH (repeatable) adds one tab per interview prep page (a self-contained HTML file kept in the
+jobs folder). The page is embedded and loaded only when its tab is first opened; the prep page keeps its own
+state (localStorage). Use a prep page that loads no external assets if the page must stay offline.
+The page is local, has no network calls of its own, and renders posting text as plain text only.
 """
 import argparse, json, os, re, sys, urllib.parse
 
@@ -57,6 +60,7 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .tabs button{border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;margin-bottom:-1px;padding:6px 14px}
 .tabs button.on{border-color:var(--line);background:var(--bg);font-weight:600}
 .st{margin-left:6px;font-weight:500}td.d{white-space:nowrap}.due{color:var(--due);font-weight:600}.mut{color:var(--mut)}
+.prep iframe{display:block;width:100%;height:82vh;border:0;background:var(--bg)}
 .tl{list-style:none;padding-left:0!important}.tl li{padding:2px 0}.tl b{font-weight:600;display:inline-block;min-width:92px;color:var(--mut)}
 </style>
 <header><button id="theme" type="button"></button><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
@@ -212,14 +216,21 @@ if(DATA.apps){const ab=document.getElementById("apbar");
  const s2=el("input");s2.placeholder="Search company, role, contact, notes";s2.oninput=e=>{aq=e.target.value.toLowerCase();arender()};ab.appendChild(s2);
  const ah=document.getElementById("aphead");acols.forEach(([n,k])=>{const th=el("th",n);th.onclick=()=>{ad=ak===k?-ad:1;ak=k;arender()};ah.appendChild(th)});
  if(APPS.some(a=>a.due))af="Due";arender()}
-// tabs: shortlist and/or applications
-(()=>{const hasS=DATA.rows.length>0,hasA=!!DATA.apps,sl=document.getElementById("sl"),ap=document.getElementById("ap"),sub=document.getElementById("sub");
- const show=w=>{sl.hidden=w!=="s";ap.hidden=w!=="a";sub.textContent=w==="s"?DATA.summary:asum();
+// tabs: shortlist, applications and one tab per prep page (each prep page loads when its tab is first opened)
+(()=>{const sub=document.getElementById("sub"),tabs=document.getElementById("tabs");
+ const secs={s:document.getElementById("sl"),a:document.getElementById("ap")},list=[];
+ if(DATA.rows.length)list.push(["s","Shortlist ("+DATA.rows.length+")"]);
+ if(DATA.apps)list.push(["a","Applications ("+APPS.length+")"]);
+ (DATA.preps||[]).forEach((p,i)=>{const k="p"+i,sec=el("section","","prep");sec.hidden=true;
+  sec.appendChild(el("iframe"));sec.querySelector("iframe").title=p.label;document.body.appendChild(sec);secs[k]=sec;list.push([k,p.label])});
+ const show=w=>{Object.entries(secs).forEach(([k,s])=>s.hidden=k!==w);
+  if(w[0]==="p"&&!secs[w].dataset.ready){secs[w].querySelector("iframe").srcdoc=DATA.preps[+w.slice(1)].html;secs[w].dataset.ready="1"}
+  sub.textContent=w==="s"?DATA.summary:w==="a"?asum():"";
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===w));try{localStorage.setItem("shortlist-tab",w)}catch(e){}};
- if(hasS&&hasA){const tabs=document.getElementById("tabs");tabs.hidden=false;
-  [["s","Shortlist ("+DATA.rows.length+")"],["a","Applications ("+APPS.length+")"]].forEach(([k,n])=>{const b=el("button",n);b.dataset.t=k;b.onclick=()=>show(k);tabs.appendChild(b)});
-  let w=null;try{w=localStorage.getItem("shortlist-tab")}catch(e){}show(location.search.includes("embed=1")?"s":(w==="a"?"a":"s"))}
- else show(hasA&&!hasS?"a":"s")})();
+ if(!list.length){show("s");return}
+ if(list.length>1){tabs.hidden=false;list.forEach(([k,n])=>{const b=el("button",n);b.dataset.t=k;b.onclick=()=>show(k);tabs.appendChild(b)})}
+ let w=null;try{w=localStorage.getItem("shortlist-tab")}catch(e){}
+ show(location.search.includes("embed=1")||!list.some(([k])=>k===w)?list[0][0]:w)})();
 </script></html>
 """
 
@@ -295,6 +306,15 @@ def load_connections(path, jobs_folder):
         return {}
 
 
+def read_prep(arg):
+    """'LABEL=PATH' -> {'label', 'html'}. The page is embedded as-is in an iframe (scripts run inside it, nothing else)."""
+    label, sep, path = arg.partition("=")
+    if not sep or not label.strip() or not path.strip():
+        sys.exit(f"--prep needs LABEL=PATH, got: {arg!r}")
+    with open(path, encoding="utf-8") as f:
+        return {"label": label.strip(), "html": f.read()}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefilter", help="prefilter.json of a triage run (optional with --applications)")
@@ -305,6 +325,8 @@ def main():
     ap.add_argument("--postings", help="folder of saved postings (default: postings/ next to prefilter.json; postings.jsonl or old .md files)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--title", default="Job search shortlist")
+    ap.add_argument("--prep", action="append", default=[], metavar="LABEL=PATH",
+                    help="an interview prep page (HTML) to show as a tab; repeatable. Keep it in the jobs folder, it is personal")
     a = ap.parse_args()
     refuse_inside_skill(a.out)
     if not a.prefilter and not a.applications:
@@ -351,6 +373,8 @@ def main():
                f"to rank {n('To rank')}, unread {n('Unread')}, in progress {n('In progress')}. "
                f"Read {pf['read']} files, {pf.get('reposts_merged', 0)} reposts merged.")
     payload = {"rows": rows, "summary": summary if a.prefilter else ""}
+    if a.prep:
+        payload["preps"] = [read_prep(x) for x in a.prep]
     if apps is not None:
         payload["apps"] = apps
     data = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
