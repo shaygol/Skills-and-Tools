@@ -57,6 +57,8 @@ Each Triage run ends with `shortlist.html` in its result folder. It is one local
 - **Details:** click a row, or focus it and press Enter or Space, to expand it. The details show the assessment, strengths, gaps, the question for the recruiter, the listing facts, the office and train reach, and the full posting text as plain text.
 - **Pick:** tick the rows you want to build resumes for, then use "Copy picked for Build". The copied line names each job with its ID, ready to paste into the chat.
 - **Track:** the detail buttons copy a line such as "Track: applied to ..." to paste in the chat, and the status shows on the row. With `--applications`, the Applications tab lists every tracked application, with the next steps and the follow-ups that are due.
+- **Card view:** the Card view button switches the table to cards: one per posting, with the verdict, score, role, company, commute and reason, and the same expandable details. Press it again for the table.
+- **Saved view:** the verdict, commute filter, search, sort and view are remembered in this browser. Reset view clears them and goes back to the default.
 - **Theme:** the Dark / Light button switches the colours and is remembered in this browser. The page follows your system setting until you choose.
 - **Narrow screens and printing:** on a phone, Location and Years asked are hidden to fit the table, and the table scrolls sideways. Printing shows the table in black and white with the expanded rows, without the controls.
 

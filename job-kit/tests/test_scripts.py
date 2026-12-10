@@ -122,6 +122,11 @@ class PrefilterTest(unittest.TestCase):
         zeta = next(r for r in data["rows"] if r["id"] == "1000000008")
         self.assertIn("</script><script>alert(1)</script>", zeta["desc"], "posting text must survive as plain text")
 
+    def test_first_page_has_the_view_controls(self):
+        html = h.read(os.path.join(self.out, "shortlist.html"))
+        for needle in ("id=\"viewBtn\"", "id=\"cards\"", "shortlist-view", "aria-pressed", "aria-sort", "tabIndex=0"):
+            self.assertIn(needle, html, needle)
+
     def test_refuses_to_write_inside_the_skill(self):
         code, _, err = h.run_main(h.load("triage_prefilter"), [
             "--postings", POSTINGS, "--config", CONFIG, "--master", MASTER, "--out", os.path.join(h.SKILL, "out-test")])
