@@ -15,7 +15,10 @@ verdicts.json (written by the model after ranking) maps job ID to
 "question" and "notes" (a string or a list of strings each). Rows without a verdict show the
 pre-filter status. Clicking a row expands it: the assessment, the listing facts and the full
 posting text (read from --postings, by default the "postings" folder next to prefilter.json).
-The page is local, has no network calls, and renders posting text as plain text only.
+--prep LABEL=PATH (repeatable) adds one tab per interview prep page (a self-contained HTML file kept in the
+jobs folder). The page is embedded and loaded only when its tab is first opened; the prep page keeps its own
+state (localStorage). Use a prep page that loads no external assets if the page must stay offline.
+The page is local, has no network calls of its own, and renders posting text as plain text only.
 """
 import argparse, json, os, re, sys, urllib.parse
 
@@ -36,9 +39,14 @@ header{padding:16px 20px;border-bottom:1px solid var(--line);position:relative}
 .sub{color:var(--mut);font-size:13px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px;align-items:center}
 button,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
-button.on{border-color:var(--fg);font-weight:600}input{min-width:220px}
+button.on{border-color:var(--fg);font-weight:600}input{min-width:280px}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{position:sticky;top:0;background:var(--bg);cursor:pointer;white-space:nowrap;font-size:12px;color:var(--mut)}
+th{position:sticky;top:0;background:var(--bg);white-space:nowrap;font-size:12px;color:var(--mut)}
+th.sortable{cursor:pointer}th.sortable::after{content:attr(data-arrow);color:var(--fg)}
+:focus-visible{outline:2px solid var(--other);outline-offset:2px}
+tr.row:focus-visible{outline-offset:-2px}
+.empty{color:var(--mut);text-align:center;padding:24px 10px}
+.empty button{margin-left:8px}
 .tag{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid currentColor;font-size:12px;font-weight:600;white-space:nowrap}
 .Apply{color:var(--apply)}.Apply-Pending{color:var(--apply);border-style:dashed}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
 td.n{max-width:520px;color:var(--mut)}a{color:var(--other)}.wrap{overflow-x:auto}
@@ -57,7 +65,11 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .tabs button{border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;margin-bottom:-1px;padding:6px 14px}
 .tabs button.on{border-color:var(--line);background:var(--bg);font-weight:600}
 .st{margin-left:6px;font-weight:500}td.d{white-space:nowrap}.due{color:var(--due);font-weight:600}.mut{color:var(--mut)}
+.prep iframe{display:block;width:100%;height:82vh;border:0;background:var(--bg)}
 .tl{list-style:none;padding-left:0!important}.tl li{padding:2px 0}.tl b{font-weight:600;display:inline-block;min-width:92px;color:var(--mut)}
+@media(max-width:760px){header{padding:12px 14px}#theme{top:10px;right:14px}h1{padding-right:110px}.bar{padding:10px 14px}input{min-width:0;width:100%}.hide-sm{display:none}tr.det>td{padding:4px 14px 14px 14px}.desc{max-width:none}}
+@media print{:root,:root[data-theme]{--bg:#fff!important;--fg:#000!important;--mut:#333!important;--line:#bbb!important;--other:#000!important}
+ #theme,.bar,.tabs,.acts,#pickBtn,#tabs{display:none!important}body{font-size:11px}tr.det{break-inside:avoid}.desc{max-height:none;overflow:visible}}
 </style>
 <header><button id="theme" type="button"></button><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
 <nav class="tabs" id="tabs" hidden></nav>
@@ -76,8 +88,8 @@ if(location.search.includes("embed=1")){const h=document.querySelector("header")
  // Inside the jobs hub the hub's theme wins; it is not saved as this page's own choice.
  addEventListener("message",e=>{const d=e.data;if(e.source===parent&&d&&d.type==="jobs-hub-theme"&&(d.theme==="dark"||d.theme==="light")){t=d.theme;apply()}});
  if(parent!==window)parent.postMessage({type:"jobs-hub-theme-request"},"*")})();
-const cols=[["Pick",null],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Why","why"],["Link",null]];
-let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
+const cols=[["Pick",null],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc","hide-sm"],["Commute","commute"],["Years asked","years","hide-sm"],["Why","why"],["Link",null]];
+let filter="All",cf="All",q="",sortKey="rank",dir=1,pendingFocus=null;const open=new Set(),picked=new Set();
 const order={Apply:0,"Apply-Pending":1,Maybe:2,Skip:4,"To rank":3,Unread:5,"In progress":6,"Seen (Skip)":7};
 DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000-(r.score??0)*10+i*0.001;r.m=r.required?r.matched/r.required:0;});
 const cnt=v=>DATA.rows.filter(r=>r.v===v).length;
@@ -91,7 +103,10 @@ const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM
 const sep=document.createElement("span");sep.textContent="Commute:";sep.style.marginLeft="8px";sep.style.color="var(--mut)";bar.appendChild(sep);
 ["All","Near","Train","Far"].forEach(f=>{const b=document.createElement("button");b.dataset.c=f;
  b.textContent=f+(f==="All"?"":" ("+DATA.rows.filter(r=>r.commute===f).length+")");b.onclick=()=>{cf=f;render()};bar.appendChild(b)});
-const s=document.createElement("input");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};bar.appendChild(s);
+const s=document.createElement("input");s.type="search";s.placeholder="Search role, company, notes, posting text (/)";s.setAttribute("aria-label","Search postings");
+s.oninput=e=>{q=e.target.value.toLowerCase();render()};s.onkeydown=e=>{if(e.key==="Escape"&&s.value){s.value="";q="";render()}};bar.appendChild(s);
+const shown=document.createElement("span");shown.id="shown";shown.className="sub";shown.setAttribute("role","status");bar.appendChild(shown);
+addEventListener("keydown",e=>{if(e.key==="/"&&!e.ctrlKey&&!e.metaKey&&!/^(input|textarea|select)$/i.test(e.target.tagName)&&!document.getElementById("sl").hidden){e.preventDefault();s.focus()}});
 const pickBtn=document.createElement("button");pickBtn.id="pickBtn";pickBtn.style.marginLeft="auto";pickBtn.hidden=true;
 pickBtn.onclick=()=>{const items=DATA.rows.filter(r=>picked.has(r.id)).map(r=>r.title+" @ "+r.company+" ("+r.id+")");
  const txt="Build resumes for: "+items.join("; ");
@@ -100,7 +115,9 @@ pickBtn.onclick=()=>{const items=DATA.rows.filter(r=>picked.has(r.id)).map(r=>r.
 bar.appendChild(pickBtn);
 function updPick(){pickBtn.hidden=picked.size===0;pickBtn.textContent="Copy picked for Build ("+picked.size+")"}
 const head=document.getElementById("head");
-cols.forEach(([n,k,cls])=>{const th=document.createElement("th");th.textContent=n;if(cls)th.className=cls;if(k)th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};head.appendChild(th)});
+cols.forEach(([n,k,cls])=>{const th=document.createElement("th");th.textContent=n;if(cls)th.className=cls;
+ if(k){th.className=(cls?cls+" ":"")+"sortable";th.tabIndex=0;th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};th.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();th.click()}}}
+ head.appendChild(th)});
 function cell(tr,text,cls){const td=document.createElement("td");td.textContent=text;if(cls)td.className=cls;tr.appendChild(td);return td}
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 const list=x=>x==null||x===""?[]:Array.isArray(x)?x:[x];
@@ -139,24 +156,30 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.leng
 function render(){
  const showV=filter==="All";
  document.querySelectorAll("#head .vcol").forEach(th=>th.hidden=!showV);
- document.querySelectorAll("#bar button[data-f]").forEach(b=>b.classList.toggle("on",b.dataset.f===filter));
- document.querySelectorAll("#bar button[data-c]").forEach(b=>b.classList.toggle("on",b.dataset.c===cf));
+ document.querySelectorAll("#bar button[data-f]").forEach(b=>{const on=b.dataset.f===filter;b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))});
+ document.querySelectorAll("#bar button[data-c]").forEach(b=>{const on=b.dataset.c===cf;b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))});
+ [...head.children].forEach((th,i)=>{if(!i)return;const k=cols[i-1][1];if(!k)return;const on=k===sortKey;th.setAttribute("aria-sort",on?(dir>0?"ascending":"descending"):"none");th.dataset.arrow=on?(dir>0?" ▲":" ▼"):""});
  const rows=DATA.rows.filter(r=>(filter==="All"||r.v===filter)&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q)));
  rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];return (x>y?1:x<y?-1:0)*dir});
  const body=document.getElementById("body");body.textContent="";
- rows.forEach(r=>{const tr=document.createElement("tr");tr.className="row";
+ rows.forEach(r=>{const tr=document.createElement("tr");tr.className="row";tr.tabIndex=0;tr.dataset.id=r.id;tr.setAttribute("aria-expanded",String(open.has(r.id)));
   cell(tr,open.has(r.id)?"\u25BE":"\u25B8","tw");
   tr.onclick=e=>{if(e.target.closest("a,input"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
-  const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);
+  tr.onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&e.target===tr){e.preventDefault();pendingFocus=r.id;tr.click()}};
+  const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);cb.setAttribute("aria-label","Pick "+r.title+" at "+r.company);
   cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};pc.appendChild(cb);
   if(showV){const t=cell(tr,"","vcol");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag)}
   const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";sc.style.color=r.score>=7.5?"var(--apply)":r.score>=5.5?"var(--maybe)":"var(--mut)";
   const rc=cell(tr,r.title);let pend="";try{pend=(JSON.parse(localStorage.getItem("shortlist-pending")||"{}"))[r.id]||""}catch(e){}
  const stVal=(r.app&&r.app.status)||pend;if(stVal){const b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=stVal;b.title=r.app?"Application tracked":"Marked locally (paste copied prompt in chat to save)";rc.appendChild(b)}
   const cc=cell(tr,r.company);if(r.conns&&r.conns.count){const cb2=document.createElement("span");cb2.className="tag st Apply";cb2.textContent=r.conns.count+" conn";cb2.title=r.conns.list.slice(0,3).map(c=>c.name+(c.role?" ("+c.role+")":"")).join(" | ");cc.appendChild(cb2)}
-  cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.why,"n");
+  cell(tr,r.loc,"hide-sm");cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a","hide-sm");cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
-  body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
+  body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))});
+ if(!rows.length){const tr=el("tr"),td=el("td","No postings match these filters. ","empty");td.colSpan=cols.length+1;
+  const cl=el("button","Clear filters");cl.type="button";cl.onclick=()=>{filter="All";cf="All";q="";s.value="";render()};td.appendChild(cl);tr.appendChild(td);body.appendChild(tr)}
+ shown.textContent="Showing "+rows.length+" of "+DATA.rows.length+" postings";
+ if(pendingFocus){const f=body.querySelector('tr[data-id="'+pendingFocus+'"]');if(f)f.focus();pendingFocus=null}}
 filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
 render();
 // ---- Applications tab (data from track.py) ----
@@ -212,14 +235,21 @@ if(DATA.apps){const ab=document.getElementById("apbar");
  const s2=el("input");s2.placeholder="Search company, role, contact, notes";s2.oninput=e=>{aq=e.target.value.toLowerCase();arender()};ab.appendChild(s2);
  const ah=document.getElementById("aphead");acols.forEach(([n,k])=>{const th=el("th",n);th.onclick=()=>{ad=ak===k?-ad:1;ak=k;arender()};ah.appendChild(th)});
  if(APPS.some(a=>a.due))af="Due";arender()}
-// tabs: shortlist and/or applications
-(()=>{const hasS=DATA.rows.length>0,hasA=!!DATA.apps,sl=document.getElementById("sl"),ap=document.getElementById("ap"),sub=document.getElementById("sub");
- const show=w=>{sl.hidden=w!=="s";ap.hidden=w!=="a";sub.textContent=w==="s"?DATA.summary:asum();
+// tabs: shortlist, applications and one tab per prep page (each prep page loads when its tab is first opened)
+(()=>{const sub=document.getElementById("sub"),tabs=document.getElementById("tabs");
+ const secs={s:document.getElementById("sl"),a:document.getElementById("ap")},list=[];
+ if(DATA.rows.length)list.push(["s","Shortlist ("+DATA.rows.length+")"]);
+ if(DATA.apps)list.push(["a","Applications ("+APPS.length+")"]);
+ (DATA.preps||[]).forEach((p,i)=>{const k="p"+i,sec=el("section","","prep");sec.hidden=true;
+  sec.appendChild(el("iframe"));sec.querySelector("iframe").title=p.label;document.body.appendChild(sec);secs[k]=sec;list.push([k,p.label])});
+ const show=w=>{Object.entries(secs).forEach(([k,s])=>s.hidden=k!==w);
+  if(w[0]==="p"&&!secs[w].dataset.ready){secs[w].querySelector("iframe").srcdoc=DATA.preps[+w.slice(1)].html;secs[w].dataset.ready="1"}
+  sub.textContent=w==="s"?DATA.summary:w==="a"?asum():"";
   document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===w));try{localStorage.setItem("shortlist-tab",w)}catch(e){}};
- if(hasS&&hasA){const tabs=document.getElementById("tabs");tabs.hidden=false;
-  [["s","Shortlist ("+DATA.rows.length+")"],["a","Applications ("+APPS.length+")"]].forEach(([k,n])=>{const b=el("button",n);b.dataset.t=k;b.onclick=()=>show(k);tabs.appendChild(b)});
-  let w=null;try{w=localStorage.getItem("shortlist-tab")}catch(e){}show(location.search.includes("embed=1")?"s":(w==="a"?"a":"s"))}
- else show(hasA&&!hasS?"a":"s")})();
+ if(!list.length){show("s");return}
+ if(list.length>1){tabs.hidden=false;list.forEach(([k,n])=>{const b=el("button",n);b.dataset.t=k;b.onclick=()=>show(k);tabs.appendChild(b)})}
+ let w=null;try{w=localStorage.getItem("shortlist-tab")}catch(e){}
+ show(location.search.includes("embed=1")||!list.some(([k])=>k===w)?list[0][0]:w)})();
 </script></html>
 """
 
@@ -295,6 +325,15 @@ def load_connections(path, jobs_folder):
         return {}
 
 
+def read_prep(arg):
+    """'LABEL=PATH' -> {'label', 'html'}. The page is embedded as-is in an iframe (scripts run inside it, nothing else)."""
+    label, sep, path = arg.partition("=")
+    if not sep or not label.strip() or not path.strip():
+        sys.exit(f"--prep needs LABEL=PATH, got: {arg!r}")
+    with open(path, encoding="utf-8") as f:
+        return {"label": label.strip(), "html": f.read()}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefilter", help="prefilter.json of a triage run (optional with --applications)")
@@ -305,6 +344,8 @@ def main():
     ap.add_argument("--postings", help="folder of saved postings (default: postings/ next to prefilter.json; postings.jsonl or old .md files)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--title", default="Job search shortlist")
+    ap.add_argument("--prep", action="append", default=[], metavar="LABEL=PATH",
+                    help="an interview prep page (HTML) to show as a tab; repeatable. Keep it in the jobs folder, it is personal")
     a = ap.parse_args()
     refuse_inside_skill(a.out)
     if not a.prefilter and not a.applications:
@@ -351,6 +392,8 @@ def main():
                f"to rank {n('To rank')}, unread {n('Unread')}, in progress {n('In progress')}. "
                f"Read {pf['read']} files, {pf.get('reposts_merged', 0)} reposts merged.")
     payload = {"rows": rows, "summary": summary if a.prefilter else ""}
+    if a.prep:
+        payload["preps"] = [read_prep(x) for x in a.prep]
     if apps is not None:
         payload["apps"] = apps
     data = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")

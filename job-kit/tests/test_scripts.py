@@ -153,6 +153,23 @@ class PrefilterTest(unittest.TestCase):
         self.assertIn("Apply 1, Maybe 1, Skip 1", data["summary"])
         self.assertTrue(v["1000000001"]["desc"].startswith("About the role"), "page shows the posting text, not its header")
 
+    def test_result_page_with_prep_tab(self):
+        prep = os.path.join(self.tmp, "prep.html")
+        open(prep, "w", encoding="utf-8").write('<!doctype html><p dir="rtl">prep </script> text</p>')
+        page = os.path.join(self.tmp, "prep-page.html")
+        code, _, err = h.run_main(h.load("build_results_page"), [
+            "--prefilter", os.path.join(self.out, "prefilter.json"), "--postings", POSTINGS,
+            "--prep", "Interview=" + prep, "--out", page])
+        self.assertEqual(code, 0, err)
+        html = h.read(page)
+        self.assertEqual(h.network_loads(html), [])
+        _, data = h.page_data(html)
+        self.assertEqual(data["preps"], [{"label": "Interview", "html": '<!doctype html><p dir="rtl">prep </script> text</p>'}])
+        self.assertIn('"Interview"', html)
+        code, _, _ = h.run_main(h.load("build_results_page"), [
+            "--prefilter", os.path.join(self.out, "prefilter.json"), "--prep", "no-equals-sign", "--out", page])
+        self.assertNotEqual(code, 0)
+
     def test_result_page_refuses_skill_folder(self):
         code, _, _ = h.run_main(h.load("build_results_page"), [
             "--prefilter", os.path.join(self.out, "prefilter.json"), "--out", os.path.join(h.SKILL, "shortlist-test.html")])
