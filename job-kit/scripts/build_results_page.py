@@ -58,6 +58,29 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .tabs button.on{border-color:var(--line);background:var(--bg);font-weight:600}
 .st{margin-left:6px;font-weight:500}td.d{white-space:nowrap}.due{color:var(--due);font-weight:600}.mut{color:var(--mut)}
 .tl{list-style:none;padding-left:0!important}.tl li{padding:2px 0}.tl b{font-weight:600;display:inline-block;min-width:92px;color:var(--mut)}
+.stack-tags{display:flex;flex-wrap:wrap;gap:4px}.stack-tags span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut)}
+details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight:600}
+/* Phones: each row becomes a card, every cell carries its column name, the filter bar scrolls sideways. */
+@media(max-width:720px){
+ header{padding:12px 14px}#theme{position:static;margin-bottom:8px}h1{font-size:17px}
+ .bar{flex-wrap:nowrap;overflow-x:auto;padding:10px 14px;-webkit-overflow-scrolling:touch}
+ .bar button,.bar span{flex:none}.bar input{min-width:0;width:100%;flex:0 0 100%;order:-1}
+ .tabs{padding:8px 14px 0;overflow-x:auto}
+ .wrap{overflow:visible}
+ thead{display:none}
+ table,tbody,td{display:block;width:100%}
+ tr{display:block}
+ tr.row{border:1px solid var(--line);border-radius:10px;margin:10px 12px;padding:8px 12px;background:var(--bg)}
+ tr.row td{border:none;padding:2px 0;max-width:none}
+ tr.row td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+ tr.row td.tw{display:none}
+ tr.row td.d{white-space:normal}
+ tr.det{margin:-6px 12px 10px;border:1px solid var(--line);border-top:none;border-radius:0 0 10px 10px;background:var(--bg)}
+ tr.det>td{padding:6px 12px 14px}
+ .det dl{grid-template-columns:1fr}.det dd{margin-bottom:4px}
+ .desc{max-height:none}
+ .acts button{flex:1 1 auto}
+}
 </style>
 <header><button id="theme" type="button"></button><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
 <nav class="tabs" id="tabs" hidden></nav>
@@ -121,6 +144,8 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.leng
  td.appendChild(ab);
  section(td,"Role summary",shortDesc(r.desc));
  section(td,"Assessment",r.why);section(td,"Strengths",r.strengths);section(td,"Gaps",r.gaps);
+ section(td,"Requirements",r.requirements);section(td,"Nice to have",r.nice_to_have);
+ if(r.stack&&r.stack.length){td.appendChild(el("h3","Stack"));const st=el("div",null,"stack-tags");r.stack.forEach(t=>st.appendChild(el("span",t)));td.appendChild(st)}
  section(td,"Question for the recruiter",r.question,"q");section(td,"Notes",r.notes);
  td.appendChild(el("h3","Listing"));const dl=el("dl");
  [["Source",r.source],["Posted",r.posted],["Location",r.location],["Work mode",r.mode||"not stated"],["Years asked",r.years||"not stated"],["Level check",r.level],
@@ -135,7 +160,7 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.leng
   r.conns.list.forEach(c=>{const li=el("li");li.appendChild(document.createTextNode(c.name+(c.role?" — "+c.role:"")+" "));
    if(/^https:\/\/[^\s"'<>]+$/.test(c.url||"")){const a=el("a","LinkedIn");a.href=c.url;a.target="_blank";a.rel="noopener noreferrer";li.appendChild(a)}ul.appendChild(li)});td.appendChild(ul)}
  section(td,"Pre-filter hints",r.hints);
- td.appendChild(el("h3","Posting text"));td.appendChild(el("div",r.desc||"Posting text not available.","desc"));return tr}
+ const pt=el("details",null,"full");pt.appendChild(el("summary","Full posting text"));pt.appendChild(el("div",r.desc||"Posting text not available.","desc"));td.appendChild(pt);return tr}
 function render(){
  const showV=filter==="All";
  document.querySelectorAll("#head .vcol").forEach(th=>th.hidden=!showV);
@@ -156,7 +181,10 @@ function render(){
   const cc=cell(tr,r.company);if(r.conns&&r.conns.count){const cb2=document.createElement("span");cb2.className="tag st Apply";cb2.textContent=r.conns.count+" conn";cb2.title=r.conns.list.slice(0,3).map(c=>c.name+(c.role?" ("+c.role+")":"")).join(" | ");cc.appendChild(cb2)}
   cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
+  labelCells(tr,showV?["","Pick","Verdict","Score","Role","Company","Location / mode","Commute","Years asked","Why","Link"]:["","Pick","Score","Role","Company","Location / mode","Commute","Years asked","Why","Link"]);
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
+// Phones show each row as a card: the column name goes on every cell (CSS prints it).
+function labelCells(tr,names){[...tr.children].forEach((td,i)=>{td.dataset.label=names[i]||""})}
 filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
 render();
 // ---- Applications tab (data from track.py) ----
@@ -204,7 +232,7 @@ function arender(){
   cell(tr,a.role,"u");cell(tr,a.company,"u");cell(tr,a.applied||"-","d");cell(tr,a.channel||"-","u");cell(tr,a.contact||"-","u");
   const rc=cell(tr,"");if(a.resume)flink(rc,a.resumeName,a.resume.href);else rc.textContent="-";
   const nc=cell(tr,a.next?a.next.date+" "+a.next.action:a.stale?"no news for "+ageDays(a.last)+" days":"-","u");if(a.due)nc.className="u due";
-  cell(tr,a.last||"-","d");body.appendChild(tr);if(aopen.has(a.id))body.appendChild(adetail(a))})}
+  cell(tr,a.last||"-","d");labelCells(tr,["",...acols.map(c=>c[0])]);body.appendChild(tr);if(aopen.has(a.id))body.appendChild(adetail(a))})}
 const asum=()=>{const c=f=>APPS.filter(f).length;return APPS.length+" applications. Active "+c(a=>a.active)+", follow-up due "+c(a=>a.due)+", interviews "+c(a=>a.status==="interview")+", offers "+c(a=>a.status==="offer")+", closed "+c(a=>!a.active)+"."};
 if(DATA.apps){const ab=document.getElementById("apbar");
  [["Active","Active"],["Due","Follow-up due"],["Closed","Closed"],["All","All"]].forEach(([k,n])=>{const b=el("button");b.dataset.a=k;
@@ -336,6 +364,7 @@ def main():
                      "why": why, "link": r["link"], "id": r["id"], "posted": r.get("posted", ""),
                      "location": r["location"], "mode": r["mode"], "loccheck": r.get("location_check", ""), "commute": r.get("commute", ""), "source": r.get("source", ""),
                      "hints": r["reasons"] + r["hints"], "desc": desc(r["id"]),
+                     "requirements": r.get("requirements") or [], "nice_to_have": r.get("nice_to_have") or [], "stack": r.get("stack") or [],
                      **{k: v[k] for k in ("strengths", "gaps", "question", "notes", "office") if v.get(k)}})
         if r["id"] in by_job:
             x = by_job[r["id"]]

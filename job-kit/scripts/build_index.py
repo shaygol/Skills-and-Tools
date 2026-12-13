@@ -347,6 +347,23 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
 .docCard th,.docCard td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
 .docCard th{background:var(--bg);font-weight:600}
 .docCard a{color:var(--acc)}
+.docCard a.btn{display:inline-block;margin-top:8px;padding:6px 12px;border:1px solid var(--acc);border-radius:6px;text-decoration:none;font-weight:600}
+/* Phones: report tables become cards with the column name on each cell; the Fit column is left out (the shortlist keeps it). */
+@media(max-width:720px){
+  html,body{height:100dvh}
+  header{padding:8px 10px}
+  .subbar{flex-wrap:nowrap;overflow-x:auto;padding:6px 10px}
+  .subbar>*{flex:none}
+  #docPane{padding:10px}
+  .docCard{padding:14px 14px}
+  .docCard table,.docCard tbody,.docCard td{display:block;width:100%}
+  .docCard tr{display:block}
+  .docCard thead{display:none}
+  .docCard tr{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:4px 10px}
+  .docCard td{border:none;padding:3px 0}
+  .docCard td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+  .docCard td[data-k="fit"]{display:none}
+}
 </style>
 </head>
 <body>
@@ -418,9 +435,12 @@ function inlineMd(s) {
 
 function renderMd(md) {
   const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
-  let html = "", inUl = false, inCode = false, inTbl = false, tblHead = false;
+  let html = "", inUl = false, inCode = false, inTbl = false, tblHead = false, hdr = [];
+  // "Fit (required skills ...)" -> "Fit": the column's name, used as the mobile label and key.
+  const colName = c => String(c || "").replace(/\s*\(.*$/, "").trim();
+  const colKey = c => colName(c).split(/\s+/)[0].toLowerCase();
   const closeUl = () => { if (inUl) { html += "</ul>"; inUl = false; } };
-  const closeTbl = () => { if (inTbl) { html += "</tbody></table>"; inTbl = false; tblHead = false; } };
+  const closeTbl = () => { if (inTbl) { html += "</tbody></table>"; inTbl = false; tblHead = false; hdr = []; } };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (line.startsWith("```")) {
@@ -436,10 +456,11 @@ function renderMd(md) {
       const cells = line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
       if (cells.every(c => /^:?-{2,}:?$/.test(c))) { tblHead = true; continue; }
       if (!inTbl) {
-        html += "<table><thead><tr>" + cells.map(c => `<th>${inlineMd(c)}</th>`).join("") + "</tr></thead><tbody>";
+        hdr = cells.map(colName);
+        html += "<table><thead><tr>" + cells.map(c => `<th data-k="${esc(colKey(c))}">${inlineMd(c)}</th>`).join("") + "</tr></thead><tbody>";
         inTbl = true;
       } else {
-        html += "<tr>" + cells.map(c => `<td>${inlineMd(c)}</td>`).join("") + "</tr>";
+        html += "<tr>" + cells.map((c, j) => `<td data-label="${esc(hdr[j] || "")}" data-k="${esc(colKey(hdr[j]))}">${inlineMd(c)}</td>`).join("") + "</tr>";
       }
       continue;
     }
@@ -611,7 +632,12 @@ function render() {
     const doc = DATA.docs.find(d => d.id === state.docId) || DATA.docs[0];
     if (!doc) { state.view = "shortlist"; return render(); }
     popOut.href = encodeURI(doc.rel); popOut.hidden = false;
-    if (doc.kind === "pdf") {
+    if (doc.kind === "pdf" && matchMedia("(max-width: 720px)").matches) {
+      // Phones usually do not show a PDF inside a frame: offer the file itself.
+      frame.hidden = true;
+      docPane.hidden = false;
+      docCard.innerHTML = `<h1>${esc(doc.label)}</h1><p><a class="btn" href="${esc(encodeURI(doc.rel))}" target="_blank" rel="noopener">Open PDF</a></p>`;
+    } else if (doc.kind === "pdf") {
       docPane.hidden = true;
       frame.hidden = false;
       const target = encodeURI(doc.rel);
