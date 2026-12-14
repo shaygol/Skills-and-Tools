@@ -73,6 +73,11 @@ button.pin[aria-pressed="true"]{color:var(--maybe)}
 .acts button.pinact[aria-pressed="true"]{color:var(--maybe)}
 .stack-tags{display:flex;flex-wrap:wrap;gap:4px}.stack-tags span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut)}
 details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight:600}
+th[aria-sort]{cursor:pointer;white-space:nowrap}th[aria-sort="ascending"]::after{content:" \25B2"}th[aria-sort="descending"]::after{content:" \25BC"}
+/* Print: light colors, no controls, opened rows kept whole. */
+@media print{:root,:root[data-theme]{--bg:#fff!important;--fg:#000!important;--mut:#333!important;--line:#bbb!important;--other:#000!important}
+ #theme,#toast,.tabs,.bar,.acts,#pickBtn,button.pin,.pincol,td.pincell{display:none!important}
+ body{font-size:11px}tr.det{break-inside:avoid}.desc{max-height:none;overflow:visible}}
 /* Phones: each row is a card. The verdict is a pill, the title leads, filters stay in view. */
 @media(max-width:720px){
  *{box-sizing:border-box}
@@ -191,7 +196,7 @@ const sep=document.createElement("span");sep.textContent="Commute:";sep.style.ma
 const ss=document.createElement("select");ss.className="sortsel";ss.setAttribute("aria-label","Sort");
 [["Best match","rank",1],["Highest score","score",-1],["Company","company",1],["Role","title",1]].forEach(([n,k,d])=>{const o=document.createElement("option");o.textContent="Sort: "+n;o.value=k+"|"+d;ss.appendChild(o)});
 ss.onchange=()=>{const [k,d]=ss.value.split("|");sortKey=k;dir=Number(d);render()};
-const s=document.createElement("input");s.type="search";s.setAttribute("aria-label","Search");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};bar.appendChild(s);bar.appendChild(ss);
+const s=document.createElement("input");s.type="search";s.setAttribute("aria-label","Search");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};s.onkeydown=e=>{if(e.key==="Escape"&&s.value){e.preventDefault();s.value="";q="";render()}};bar.appendChild(s);bar.appendChild(ss);
 const pickBtn=document.createElement("button");pickBtn.id="pickBtn";pickBtn.style.marginLeft="auto";pickBtn.hidden=true;
 pickBtn.onclick=()=>{const items=DATA.rows.filter(r=>picked.has(r.id)).map(r=>r.title+" @ "+r.company+" ("+r.id+")");
  const txt="Build resumes for: "+items.join("; ");
@@ -200,7 +205,9 @@ pickBtn.onclick=()=>{const items=DATA.rows.filter(r=>picked.has(r.id)).map(r=>r.
 bar.appendChild(pickBtn);
 function updPick(){pickBtn.hidden=picked.size===0;pickBtn.textContent="Copy picked for Build ("+picked.size+")"}
 const head=document.getElementById("head");
-cols.forEach(([n,k,cls])=>{const th=document.createElement("th");th.textContent=n;if(cls)th.className=cls;if(k)th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};head.appendChild(th)});
+cols.forEach(([n,k,cls])=>{const th=document.createElement("th");th.textContent=n;if(cls)th.className=cls;
+ if(k){th.tabIndex=0;th.setAttribute("aria-sort","none");th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};th.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();th.click()}}}
+ head.appendChild(th)});
 function cell(tr,text,cls){const td=document.createElement("td");td.textContent=text;if(cls)td.className=cls;tr.appendChild(td);return td}
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 const list=x=>x==null||x===""?[]:Array.isArray(x)?x:[x];
@@ -263,6 +270,8 @@ function render(){
  document.querySelectorAll("#head .vcol").forEach(th=>th.hidden=!showV);
  document.querySelectorAll("#bar button[data-f]").forEach(b=>b.classList.toggle("on",b.dataset.f===filter));
  document.querySelectorAll("#bar button[data-c]").forEach(b=>b.classList.toggle("on",b.dataset.c===cf));
+ // head.children[0] is the empty expand column, so column i is cols[i-1].
+ [...head.children].forEach((th,i)=>{const c=cols[i-1];if(c&&c[1])th.setAttribute("aria-sort",c[1]===sortKey?(dir>0?"ascending":"descending"):"none")});
  const rows=DATA.rows.filter(fmatch);
  rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];return (x>y?1:x<y?-1:0)*dir});
  const body=document.getElementById("body");body.textContent="";

@@ -144,6 +144,9 @@ class PrefilterTest(unittest.TestCase):
         html = h.read(page)
         self.assertEqual(h.network_loads(html), [])
         self.assertNotIn("<b>1</b>", html)
+        # Sortable headers expose their state and take the keyboard; Esc clears search; print styles exist.
+        for needle in ('setAttribute("aria-sort"', 'th.tabIndex=0', 'e.key==="Escape"', "@media print"):
+            self.assertIn(needle, html)
         _, data = h.page_data(html)
         v = {r["id"]: r for r in data["rows"]}
         self.assertEqual((v["1000000001"]["v"], v["1000000003"]["v"], v["1000000004"]["v"]), ("Apply", "Maybe", "Skip"))
