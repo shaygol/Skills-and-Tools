@@ -109,8 +109,9 @@ def policy_address_for(policies, company, city):
 
 
 def maybe_rebuild_index(jobs_folder):
-    """Silently refresh <jobs_folder>/index.html if it already exists."""
-    if not jobs_folder or not os.path.isfile(os.path.join(jobs_folder, "index.html")):
+    """Silently build or refresh <jobs_folder>/index.html, the hub. It is always
+    created, so the hub is the one page the user opens; the other pages stay behind it."""
+    if not jobs_folder or not os.path.isdir(jobs_folder):
         return
     try:
         import build_index

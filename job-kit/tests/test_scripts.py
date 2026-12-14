@@ -150,7 +150,8 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual(v["1000000001"]["strengths"], ["C++", "DPDK"])
         self.assertEqual(v["1000000003"]["question"], "Is there a shuttle?")
         self.assertNotIn("9999999999", v)
-        self.assertIn("Apply 1, Maybe 1, Skip 1", data["summary"])
+        self.assertEqual([sum(1 for r in data["rows"] if r["v"] == k) for k in ("Apply", "Maybe", "Skip")], [1, 1, 1])
+        self.assertIn("10 postings", data["summary"])
         self.assertTrue(v["1000000001"]["desc"].startswith("About the role"), "page shows the posting text, not its header")
 
     def test_result_page_refuses_skill_folder(self):
@@ -1107,6 +1108,73 @@ class FetchCareersPhenomTest(Tmp):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("(outreach)", p.stdout)
         self.assertIn("2026-12-04", p.stdout)
+
+
+class PostingFieldsTest(unittest.TestCase):
+    """Requirements, nice-to-have and stack come from the pre-filter, so the page does not parse posting text."""
+    BODY = """About us
+We build fast storage.
+Requirements:
+- 5+ years of C++ experience
+- Strong Linux and multithreading skills
+Nice to have:
+- Rust or Golang
+- RDMA / DPDK
+We offer: free lunch"""
+
+    def test_extraction(self):
+        tp = h.load("triage_prefilter")
+        self.assertEqual(tp.requirements(self.BODY), ["5+ years of C++ experience", "Strong Linux and multithreading skills"])
+        self.assertEqual(tp.nice_to_have(self.BODY), ["Rust or Golang", "RDMA / DPDK"])
+        stack = tp.stack(self.BODY)
+        for t in ("C++", "Linux", "Multithreading", "Rust", "Golang", "RDMA", "DPDK"):
+            self.assertIn(t, stack)
+        self.assertNotIn("C", stack, "a bare C must not match inside other words")
+        self.assertEqual(tp.stack("Go to the office, we go fast"), [], "the verb Go must not count as the language")
+
+    def test_page_carries_fields(self):
+        tmp = tempfile.mkdtemp(prefix="jobkit-test-")
+        try:
+            out = os.path.join(tmp, "out")
+            pf = {"read": 1, "rows": [{"id": "1", "title": "Engineer", "company": "Acme", "location": "Tel Aviv",
+                                       "mode": "Hybrid", "link": "https://example.com/1", "years": "5+", "level": "ok",
+                                       "matched": 1, "required": 2, "commute": "near", "status": "review",
+                                       "reasons": [], "hints": [], "requirements": ["5+ years of C++"],
+                                       "nice_to_have": ["Rust"], "stack": ["C++", "Linux"]}]}
+            os.makedirs(out)
+            with open(os.path.join(out, "prefilter.json"), "w", encoding="utf-8") as f:
+                json.dump(pf, f)
+            postings_io.add(os.path.join(out, "postings"), {"id": "1", "title": "Engineer", "company": "Acme",
+                                                              "location": "Tel Aviv", "body": self.BODY})
+            page = os.path.join(tmp, "shortlist.html")
+            code, _, err = h.run_main(h.load("build_results_page"), ["--prefilter", os.path.join(out, "prefilter.json"), "--out", page])
+            self.assertEqual(code, 0, err)
+            html = h.read(page)
+            self.assertIn('#sl tr.row td[data-label="Verdict"]', html, "phone card rules must be scoped to the shortlist, not the Applications table")
+            self.assertIn("#ap tr.row", html)
+            self.assertIn("shortlist-pins", html, "pins are kept in the browser, not in any file")
+            self.assertIn('dataset.f="Pinned"', html)
+            _, data = h.page_data(html)
+            row = data["rows"][0]
+            self.assertEqual(row["stack"], ["C++", "Linux"])
+            self.assertEqual(row["requirements"], ["5+ years of C++"])
+            self.assertEqual(row["nice_to_have"], ["Rust"])
+            self.assertEqual(data["brief"], "1 posting", "summary does not repeat the filter chip counts")
+        finally:
+            shutil.rmtree(tmp, True)
+
+
+class HubAlwaysBuiltTest(unittest.TestCase):
+    def test_hub_is_created_when_missing(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            sys.path.insert(0, h.SCRIPTS) if h.SCRIPTS not in sys.path else None
+            from _common import maybe_rebuild_index
+            self.assertFalse(os.path.exists(os.path.join(tmp, "index.html")))
+            maybe_rebuild_index(tmp)
+            self.assertTrue(os.path.exists(os.path.join(tmp, "index.html")), "the hub is always built")
+        finally:
+            shutil.rmtree(tmp, True)
 
 
 if __name__ == "__main__":

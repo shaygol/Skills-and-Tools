@@ -94,6 +94,47 @@ def requirements(body):
     return out
 
 
+def nice_to_have(body):
+    """Bullets under a nice-to-have / preferred / bonus heading."""
+    out, on = [], False
+    for line in body.splitlines():
+        h = re.match(r"^#{1,4}\s*(.*)$", line)
+        if not h and line.strip() and len(line.strip()) < 70 and not re.match(r"^\s*[-*•]", line):
+            h = re.match(r"^(.*?):?\s*$", line.strip())
+        if h:
+            title = h.group(1).lower()
+            on = bool(re.search(r"nice|preferred|bonus|advantage|plus", title))
+            continue
+        if on and re.match(r"^\s*[-*•]\s+", line):
+            out.append(re.sub(r"^\s*[-*•]\s+", "", line).strip())
+    return out
+
+
+# Generic technology names. Shown as the posting's stack. Lives in the skill: it is not personal.
+TECH_TERMS = [
+    "C++", "C", "C#", "Rust", "Golang", "Python", "Java", "Kotlin", "Swift", "TypeScript", "JavaScript", "Bash",
+    "Linux", "Kernel", "RTOS", "FreeRTOS", "FPGA", "Verilog", "SystemVerilog", "VHDL",
+    "RDMA", "DPDK", "eBPF", "TCP/IP", "Ethernet", "BGP", "OSPF", "MPLS", "SONiC", "P4", "NVMe", "PCIe", "SPDK",
+    "Distributed systems", "Multithreading", "Concurrency", "Profiling", "gdb", "Valgrind",
+    "CMake", "Git", "Docker", "Kubernetes", "Terraform", "Ansible", "AWS", "Azure", "GCP",
+    "Kafka", "Redis", "PostgreSQL", "MySQL", "Elasticsearch", "Spark", "Hadoop", "Airflow",
+    "PyTorch", "TensorFlow", "CUDA", "Machine learning", "Deep learning", "LLM", "RAG", "Computer vision",
+    "Qt", "Android", "iOS", "React", "Node.js", "Django", "FastAPI", "gRPC",
+    "CI/CD", "Jenkins", "GitHub Actions", "Pytest", "GoogleTest",
+]
+_TECH_RE = [(t, re.compile(r"(?<![\w+#/.])" + re.escape(t) + r"(?![\w+#])", re.I if t not in ("C", "C++", "C#", "Go", "Make") else 0))
+            for t in sorted(TECH_TERMS, key=len, reverse=True)]
+
+
+def stack(body):
+    """Technology names that appear in the posting, in the order of TECH_TERMS, without duplicates."""
+    found = []
+    for name, rx in _TECH_RE:
+        if rx.search(body):
+            found.append(name)
+    return sorted(found, key=TECH_TERMS.index)
+
+
 YEARS_RE = re.compile(r"(\d+)\s*\+?\s*(?:-|to)?\s*(\d+)?\s*\+?\s*years", re.I)
 BOILERPLATE_YEARS = re.compile(
     r"(?:for\s+(?:over|more\s+than)\s+\d+\+?\s*years|\d+\+?\s*years?\s+(?:of\s+)?(?:innovation|history|in\s+business|serving|pioneering|transforming|leading\s+the))",
@@ -399,6 +440,7 @@ def main():
         rows.append({"id": d["id"], "title": d["title"], "company": d["company"], "location": d["location"],
                      "mode": d["mode"], "posted": d["posted"], "link": d["link"], "source": d["source"] or ("LinkedIn" if "linkedin.com" in d["link"] else ""), "years": ("" if not lo else f"{lo}+" if lo == hi else f"{lo}-{hi}"),
                      "level": level, "location_check": loc, "commute": commute, "required": len(reqs), "matched": matched,
+                     "requirements": reqs[:15], "nice_to_have": nice_to_have(d["body"])[:10], "stack": stack(d["body"]),
                      "gaps": gaps, "status": status, "reasons": reasons, "hints": hints, "file": d["file"]})
         seen_key[key] = rows[-1]
 
