@@ -5,7 +5,8 @@ Uses headless Edge/Chrome (or Playwright if installed), then verifies page count
 placeholders ([N], TODO), banned phrases (built-in + config), raw PDF text-stream
 reading order, and page/font/PNG checks via poppler-utils (pdfinfo, pdftotext,
 pdffonts, pdftoppm) with an automatic PyMuPDF (pymupdf / fitz) fallback on Windows
-or systems without Poppler.
+or systems without Poppler. It also warns, without failing, on a lone short last line
+of a bullet and on a default (random-suffix) LinkedIn URL.
 
 Usage:
     python render_and_check.py --html Resume.html [--out Resume.pdf]
@@ -141,6 +142,35 @@ def check_text_content(txt, banned_phrases):
     return issues
 
 
+END_PUNCT_RE = re.compile(r"[.!?][\"')\]]*$")
+LINKEDIN_RE = re.compile(r"linkedin\.com/in/([A-Za-z0-9_%-]+)", re.I)
+# LinkedIn's default profile slug ends in "-" plus a run of hex characters with at least one digit.
+DEFAULT_SLUG_RE = re.compile(r"-(?=[0-9a-f]*\d)[0-9a-f]{6,}$", re.I)
+
+
+def check_polish(layout_txt):
+    """Return warnings for visual slips a reader notices but that do not break the page.
+
+    - A lone short last line: a line of one or two words that ends a sentence, right after a
+      line that is long (40+ characters and most of the page width) and has no end
+      punctuation, so it is a wrap, not a heading or a short item.
+    - A default LinkedIn URL (slug ending in random hex) instead of the custom one.
+    """
+    warnings = []
+    lines = [ln.strip() for ln in (layout_txt or "").splitlines()]
+    widest = max((len(ln) for ln in lines), default=0)
+    for prev, cur in zip(lines, lines[1:]):
+        if not prev or not cur or len(cur.split()) > 2:
+            continue
+        is_wrap = len(prev) >= max(40, 0.6 * widest)
+        if is_wrap and END_PUNCT_RE.search(cur) and not END_PUNCT_RE.search(prev):
+            warnings.append(f"lone short last line: {cur!r} (after {prev[-40:]!r})")
+    for m in LINKEDIN_RE.finditer(layout_txt or ""):
+        if DEFAULT_SLUG_RE.search(m.group(1)):
+            warnings.append(f"default LinkedIn URL slug: {m.group(0)!r} (set a custom URL in the profile)")
+    return warnings
+
+
 def check_stream_order(layout_txt, raw_txt):
     """Verify raw PDF text stream order matches visual top-to-bottom layout order.
 
@@ -246,6 +276,7 @@ def check_pdf(pdf_path, page_limit, banned_phrases, make_png=False, html_path=No
             if not layout_txt.strip():
                 issues.append("no extractable text layer in PDF")
             issues.extend(check_text_content(layout_txt, banned_phrases))
+            info["warnings"] = check_polish(layout_txt)
             if raw_txt:
                 issues.extend(check_stream_order(layout_txt, raw_txt))
         elif get_fitz_doc() is not None:
@@ -257,6 +288,7 @@ def check_pdf(pdf_path, page_limit, banned_phrases, make_png=False, html_path=No
             if not layout_txt.strip():
                 issues.append("no extractable text layer in PDF")
             issues.extend(check_text_content(layout_txt, banned_phrases))
+            info["warnings"] = check_polish(layout_txt)
             issues.extend(check_stream_order(layout_txt, raw_txt))
         else:
             info["pdftotext"] = (
@@ -265,7 +297,10 @@ def check_pdf(pdf_path, page_limit, banned_phrases, make_png=False, html_path=No
                 else "not installed (skipped text-layer checks)"
             )
             if html_path and os.path.isfile(html_path):
-                issues.extend(check_text_content(html_plain_text(html_path), banned_phrases))
+                plain = html_plain_text(html_path)
+                issues.extend(check_text_content(plain, banned_phrases))
+                # Line breaks are lost in plain HTML text, so only the LinkedIn check applies here.
+                info["warnings"] = check_polish(plain)
 
         # 3. Fonts
         rc, fout, _ = run_tool(["pdffonts", pdf_path])
@@ -329,6 +364,10 @@ def main():
     for k in ("page_size", "text_chars", "text_source", "fonts_lines", "pdftotext", "png_prefix", "png"):
         if k in info:
             print(f"  {k}: {info[k]}")
+    if info.get("warnings"):
+        print("WARNINGS (do not fail the check; fix where it costs no content):")
+        for w in info["warnings"]:
+            print(f"  - {w}")
     if issues:
         print("ISSUES:")
         for i in issues:

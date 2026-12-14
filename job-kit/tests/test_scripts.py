@@ -691,6 +691,33 @@ class PostingsIOTest(Tmp):
         self.assertIsInstance(banned, list)
         self.assertIn(limit, (None, 1))
 
+    def test_render_and_check_polish_warnings(self):
+        rc = h.load("render_and_check")
+        self.assertEqual(rc.check_polish(""), [])
+        self.assertEqual(rc.check_polish(None), [])
+        page = "\n".join([
+            "                Dana Example",
+            "    dana@example.com | Springfield | linkedin.com/in/dana-example",
+            "Experience",
+            "Example Corp | Jan 2020 - Present",
+            "   Billing service: rebuilt the invoice pipeline in Go and moved nightly batch jobs to an event queue,",
+            "   cutting the close from five days to two.",
+            "   Reporting: added per-region revenue dashboards used by the finance team every week for planning",
+            "   and forecasts.",
+            "   Short bullet.",
+            "Skills",
+        ])
+        warnings = rc.check_polish(page)
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("and forecasts.", warnings[0])
+        # A two-word item after a short header line is a list item, not a wrap.
+        self.assertEqual(rc.check_polish("Skills\nGo, SQL.\n"), [])
+        hashed = rc.check_polish("contact | linkedin.com/in/dana-example-1a2b3c4d")
+        self.assertEqual(len(hashed), 1)
+        self.assertIn("default LinkedIn", hashed[0])
+        self.assertEqual(rc.check_polish("linkedin.com/in/dana-example"), [])
+        self.assertEqual(rc.check_polish("linkedin.com/in/example-decade"), [])  # hex letters, no digit
+
     def test_import_linkedin_zip(self):
         import zipfile
         il = h.load("import_linkedin")

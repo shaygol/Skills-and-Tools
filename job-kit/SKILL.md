@@ -53,12 +53,19 @@ A job posting (URL, text or file): optional for Review, preferred for Build, req
 1. **Page limit** from the config (default: one page) for the resume and the cover letter.
 2. **Plain, factual, straight to the point.** No marketing phrasing: "passionate", "results-driven", "spearheaded", "proven track record", "thrilled", "excited to", "I am writing to apply", "from design to production", "owns end to end", plus the config's banned phrases. Write like an engineer's design note.
 3. **Resume tailoring is subtle:** emphasis, order, bullet selection and keywords. No sentence aimed at the company. Only the cover letter addresses the company.
-4. **No inflated claims or forced counts.** Every statement traces to the master. Never conflate two items under one completion verb (e.g. never write "shipped X and Y" when only X shipped and Y was partially handed off). Prefer accurate, natural action verbs reflecting true scope over awkward Jira-style status tags (`(merged)`, `shipped`, `designing`, `submitted`); improving an existing system is not building it, and in-progress work stays accurate or stays out. Never invent a number — and never stuff granular inventory/maintenance counts (e.g. unit-test counts, PR comment counts, linter-fix counts) just to put digits on the page; include numbers only when they express real outcome, scale, or adoption.
+4. **No inflated claims or forced counts.** Every statement traces to the master. Never conflate two items under one completion verb (e.g. never write "shipped X and Y" when only X shipped and Y was partially handed off). Prefer accurate, natural action verbs reflecting true scope over awkward Jira-style status tags (`(merged)`, `shipped`, `designing`, `submitted`); improving an existing system is not building it, a verb is never stronger than the master's ("implemented" or "contributed to" is not "built"), and in-progress work stays accurate or stays out. Never invent a number — and never stuff granular inventory/maintenance counts (e.g. unit-test counts, PR comment counts, linter-fix counts) just to put digits on the page; include numbers only when they express real outcome, scale, or adoption.
 5. **Design:** keep the template's look. Never shrink fonts or margins to fit; cut content instead.
 6. **Personal data:** follow the market rules (section 7). By default: city only, no ID number, date of birth, marital status, photo or health information.
 7. **Language:** talk to the user in the language they write in. Documents in the posting's language unless asked otherwise. A version in another language is written fresh from the master facts, not translated line by line.
 8. **Verify before saying it's done** (section 6). Never report a file as ready without having looked at the rendered final copy.
 9. **Parallelism by default:** run independent work in parallel wherever safe — Intake (`fetch_careers.py` + `crawl_postings.py` into separate folders), catalog/ATS discovery (web research + `--detect` + LinkedIn discovery), Ranking (>20 postings in batches via `research` subagents), full Review (6-reviewer panel), and multi-company Build (via subagents into separate `<Company>/` folders). Serialize writes to shared files (`postings.jsonl`, `Applications/applications.json`).
+10. **Writing checks.** Build writes to them and every review scores them (part E):
+    - No table-stakes ending on a senior bullet ("with unit tests", "following best practices"); it makes the bullet read junior.
+    - No two adjacent bullets that make the same point.
+    - Employer-internal names, acronyms and tool jargon are spelled out or cut.
+    - Skills lines list tools, technologies and methods, not standalone textbook concepts ("data structures", "design patterns"), and no parenthetical that narrows a broad skill to one use ("Excel (pivot tables)").
+    - Qualifiers stay exact: "contributed to" is not "built", "open-source" means released publicly or upstreamed, a script that calls an AI model is not an AI system.
+    - No one- or two-word last line on a bullet where a small cut avoids it, and a LinkedIn URL with its custom slug, not the default one ending in random characters. `render_and_check.py` warns on both.
 
 ## 2. Domain hints (`domains:` in config)
 
@@ -76,12 +83,12 @@ Tailoring to a specific job is Build with a posting. Two layers: the domain prof
 4. **Write** into a copy of the template, `<Company>/Resume - <Name> - <Company>.html`:
    - Header: name, contact line per the market rules, headline from the profile adjusted to the posting.
    - Summary: 2 lines; years, domain, the 2–3 strengths this posting needs.
-   - Experience: reverse chronological; ATS-friendly `Role | Dates` headers (never `Dates: Role`) with start/end months whenever the master has them; the current title first and accurate; best-matching bullet first in each role; more bullets for recent roles, fewer for older ones. Bold lead-in per bullet. Each bullet follows Google's XYZ formula (accomplished X, measured by Y, by doing Z) as far as the master allows — without forcing granular artifact counts when real outcome metrics are absent. Replace or expand opaque employer-internal acronyms/jargon. 1–2 lines each, 3 at most.
+   - Experience: reverse chronological; ATS-friendly `Role | Dates` headers (never `Dates: Role`) with start/end months whenever the master has them; the current title first and accurate; best-matching bullet first in each role; more bullets for recent roles, fewer for older ones. Bold lead-in per bullet. Each bullet follows Google's XYZ formula (accomplished X, measured by Y, by doing Z) as far as the master allows — without forcing granular artifact counts when real outcome metrics are absent. Replace or expand opaque employer-internal acronyms/jargon. 1–2 lines each, 3 at most. Apply the writing checks (section 1, rule 10).
    - Skills: 4–5 category lines, ordered by the posting; bold **only** the category labels (not the values); separate languages/terms with commas instead of slashes (`C, C++`, not `C/C++`); include only skills backed by Experience or Education.
    - Education and other sections as in the general resume.
    - Use the posting's spelling of a term where it matches.
 5. **Render** (section 6). **Fit the page limit:** cut by the profile's "cut first" list, then the weakest older bullet, then words. **Use leftover space:** if more than about 8% of the page is empty, add the next-best master bullet.
-6. **Quick review** (Review parts C, D, F and the rules, no panel). Fix and re-render.
+6. **Quick review** (Review parts C, D, F, the writing checks and the rules, no panel). Fix and re-render.
 7. **Verify** (section 6). Deliver HTML, PDF and a Markdown copy in the company folder.
 8. **Track** (section 5b): add the application as `ready` with the resume just built (and `--triage`/`--job-id` when it came from a triage run), unless it is already tracked.
 
@@ -97,7 +104,7 @@ Run `python <skill folder>/scripts/render_and_check.py --check-only --out "<resu
 - **B. 6-second scan (15):** Ladders eye-tracking studies (2012, 2018): about 6–7 seconds, F pattern over name, current title and company, dates, previous role, education. The target title, current employer and title, years, and two or three strongest results must be visible in that time. Clear hierarchy (job titles bolded, clear spacing between sub-roles), 1–2 line bullets, older roles shorter, no large empty area.
 - **C. Impact, XYZ (25):** rate each bullet Strong (X+Y+Z), Medium (two) or Weak (duty or task list); report the ratio. `Y` (outcome) includes concrete engineering outcomes—shipped to production or silicon, cross-team adoption, failure class eliminated, spec conformance, or real scale/latency metrics—not just percentages. Never invent a number, never push vanity metrics (such as bugs caught by automation/linters, PR counts, or config constants), and only suggest a number from the master when it measures real outcome or scale rather than internal trivia.
 - **D. Relevance and keywords (20):** with a posting, mark posting terms Present / Buried (only in Skills) / Missing; report required-term match rate (70%+ competitive, under 50% weak); for each Missing term check the master (add if supported, call it a gap if not); flag stuffing (a term more than about 4 times); check seniority words and title against the posting's level. Without a posting (general resume), benchmark against the target domain's core keywords: headline claims (such as `C++` or `AI`) must be backed in Experience, whereas secondary tools in Skills (`Git`, `Jenkins`, build systems, protocols) belong in Skills on a one-page resume and must not be penalized as "unanchored".
-- **E. Writing (15):** specific verbs, consistent tense, no first person, filler or buzzwords, consistent punctuation and capitals, spell-checked, summary of 2–3 specific lines.
+- **E. Writing (15):** specific verbs, consistent tense, no first person, filler or buzzwords, consistent punctuation and capitals, spell-checked, summary of 2–3 specific lines; the writing checks (section 1, rule 10), each one that fails costing about a point.
 - **F. Accuracy and compliance (10):** check confidential names (below `private_marker`), banned phrases, market personal-data rules, internal date/title consistency, and clear claim inflation (such as claiming design-only work as shipped). Any real violation here is **Critical** (triggers max-70 cap). Minor wording differences or items newer than a stale master (for example, an item still marked "in progress" in an older master) are **Master drift**, not resume errors: deduct 0 points, never prescribe "as master said" rewrites, and ask once in Open Questions whether to update the master or tighten the resume.
 
 **Other professions (see Reviewer panel below):** the weights above stay the same; read the examples in C and D in the profession's own terms. Outcomes are things such as cost saved, close time cut, audit findings, safety record or projects delivered; keywords are things such as licences, standards, ERP systems and regulations.
@@ -111,10 +118,10 @@ A **full review** runs six reviewers as separate subagents, in parallel, each wi
 | Reviewer | Gets | Returns |
 |---|---|---|
 | 1. ATS parser | Visual + raw-stream PDF text + posting | Parsed fields per role, stream-order or nesting mis-parses, keyword match rate, missing and stuffed terms |
-| 2. Technical recruiter, 10 seconds | Page image only | Forward / maybe / reject; first thing noticed; what they couldn't find |
+| 2. Technical recruiter, 10 seconds | Page image only | Forward / maybe / reject; first thing noticed; what they couldn't find; visual polish slips (a one- or two-word last line on a bullet, a default LinkedIn URL) |
 | 3. Local-market recruiter | Resume text + posting + market rules | How a recruiter in the user's market reads it (for Israel: military service, institution, location and commute), any personal-data slip, language fit for the company |
-| 4. Hiring manager, 2 minutes | Resume text + posting | Interview / maybe / no; deciding factor; strongest and weakest bullet; **the first interview question** |
-| 5. Domain engineer | Resume text + posting + the matched `domains:` hints, with persona and probe questions derived from the posting (or target role) | Claims they'd probe, the follow-up for each, whether the resume supports headline claims; terms used loosely |
+| 4. Hiring manager, 2 minutes | Resume text + posting | Interview / maybe / no; deciding factor; strongest and weakest bullet; **the first interview question**; bullets that read junior for the level, and any writing check (section 1, rule 10) that hurts the read |
+| 5. Domain engineer | Resume text + posting + the matched `domains:` hints, with persona and probe questions derived from the posting (or target role) | Claims they'd probe, the follow-up for each, whether the resume supports headline claims; terms or qualifiers used loosely ("built" for work they contributed to, "open-source" for code never released, "AI system" for a script that calls a model) |
 | 6. Fact checker | Resume text + full master | Real violations (confidential leaks, banned phrases, clear inflation) separated from master-drift questions (newer/reworded items to confirm with the user, not force-rewrite) |
 
 **Other professions:** use the table as written when the posting's core requirements (or the resume's target role when reviewing without a posting) are building, designing, or testing software, firmware, or chip/electronics/hardware systems—including DevOps, data scientists who ship models, and managers of those teams (for example VP R&D or engineering manager). For any other profession—including roles that use SQL, BI, or light scripting without shipping production software or hardware (for example data analyst, IT/sysadmin, mechanical, civil, or power/building electrical engineer, operations executive, accountant, product manager)—keep all six slots with the same inputs and outputs and change only two personas:
@@ -122,13 +129,25 @@ A **full review** runs six reviewers as separate subagents, in parallel, each wi
 - Reviewer 2: a recruiter who fills roles in that profession, instead of a technical recruiter.
 - Reviewer 5: a practitioner of that profession who probes the claims, instead of a domain engineer. Examples: licences and standards for a mechanical or civil engineer; scope, budget and team size for an operations executive; certification and reporting scope for an accountant.
 
-Merge: the fact checker drives F (real violations only; master-drift items go to Open Questions), the ATS parser A and D, the recruiters B, the rest inform C–E. Filter out pedantic wording diffs, master micro-numbers, and vanity-metric nagging before writing Tiered Fixes—only include changes that genuinely improve how an ATS or hiring team reads the resume. One line per reviewer in the report. Where reviewers disagree (or clash with the config's design or phone rules), say so and judge.
+Merge: the fact checker drives F (real violations only; master-drift items go to Open Questions), the ATS parser A and D, the recruiters B, the rest inform C–E. Filter out pedantic wording diffs, master micro-numbers, and vanity-metric nagging before writing Tiered Fixes—only include changes that genuinely improve how an ATS or hiring team reads the resume. One line per reviewer in the report. Where reviewers disagree (or clash with the config's design or phone rules), say so and judge; when multiple reviewers flag a config-locked item (such as a parenthetical in `current_title_line`), surface it in Open Questions instead of silently dropping it. If a reviewer fails or returns nothing, its line in the report says so; never write a verdict for a reviewer that did not return one.
 
 ### Fixes and report
 
 Fixes in tiers by estimated points: **Tier 1** (2+, do these), **Tier 2** (about 1), **Tier 3** (polish). Each: quoted line → problem → rewrite → what to cut if it adds length.
 
-Report in the user's language, with quotes and rewrites in the resume's language: score table and verdict; critical issues ("None" if none); panel verdicts (with the first interview question); tiered fixes; section-by-section comments; keyword table; open questions. Specific, never generic. Save as `Resume Review - <resume name> - <YYYY-MM-DD>.md` next to the resume.
+**Check every rewrite against the master before saving.** The reviewers check the resume, not your rewrites, so a rewrite is where new inflation gets in. Trace each rewrite to the current master (rule 4): no stronger verb than the master's, and no scope the master does not state (ownership, adoption, "shared with the team", shipped, scale). A rewrite that needs a fact the master does not have goes to Open Questions as "confirm, then update the master", not into Tiered Fixes.
+
+Report in the user's language, with quotes and rewrites in the resume's language: a header with the resume file, the master file and its last-modified date, and the posting; score table and verdict, the verdict being the band's own label (**Bands** under Score); critical issues ("None" if none); panel verdicts (with the first interview question); tiered fixes; section-by-section comments; keyword table; open questions. Specific, never generic. Save as `Resume Review - <resume name> - <YYYY-MM-DD>.md` next to the resume.
+
+### Re-review (after fixes)
+
+When the user asks to check the resume again after applying fixes, run the same review, not a lighter one:
+
+- Run the full panel fresh. Reviewers do not get the earlier report or its score, so they are not anchored to it.
+- Give the fact checker the lines that changed since the last review (diff the resume's Markdown or text against the earlier report's quotes) and have it trace each one to the master. Changed lines are where the earlier rewrites landed.
+- Score from this pass's findings alone. Only then add a column with the change from the earlier score, and name the fixes behind each change.
+- Same report structure and language as the first review, and the verdict is still the band label: an 84 is "small fixes", not "ready to send".
+- Save as `Resume Review - <resume name> - <YYYY-MM-DD> (re-review N).md`, next to the earlier report.
 
 ## 5. Option: Recruit
 
@@ -289,7 +308,7 @@ Before reporting: run `list` and check the change is there as the user said it (
 **Verify every time:**
 1. Page count within the limit; page size matches the template (`pdfinfo` or `render_and_check.py`).
 2. Visual AND raw PDF stream text order (`pdftotext -layout` + `-raw`, or `pymupdf` `sort=True` + `sort=False` via `render_and_check.py`): header first, bullets attached to their sections; no `[N]`, "TODO", template placeholders or confidential names; nothing the market rules exclude.
-3. Render to PNG (`--png`) and look: design intact, nothing clipped, no lone word on a line where avoidable, bottom white space under about 8%.
+3. Render to PNG (`--png`) and look: design intact, nothing clipped, no lone word on a line where avoidable, bottom white space under about 8%. `render_and_check.py` prints `WARNINGS:` for one- or two-word last lines and a default LinkedIn URL; they do not fail the check, but fix each one unless the fix costs content.
 4. Every claim checked for inflation or confidential leaks one last time.
 5. Copy to the company folder, wait a few seconds, list the folder and check the file size matches the verified copy. Then report the paths.
 
