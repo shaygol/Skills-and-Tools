@@ -26,7 +26,7 @@ from _common import refuse_inside_skill
 PAGE = r"""<!doctype html><html lang="en"><meta charset="utf-8"><title>__TITLE__</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:#fff;--fg:#1b1f24;--mut:#59636e;--line:#d8dee4;--apply:#1a7f37;--maybe:#9a6700;--skip:#8c959f;--other:#0969da}
+:root{--bg:#fff;--fg:#1b1f24;--mut:#59636e;--line:#d8dee4;--apply:#1a7f37;--maybe:#9a6700;--skip:#6e7781;--other:#0969da}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--line:#30363d;--apply:#3fb950;--maybe:#d29922;--skip:#7d8590;--other:#58a6ff}}
 :root[data-theme="dark"]{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--line:#30363d;--apply:#3fb950;--maybe:#d29922;--skip:#7d8590;--other:#58a6ff}
 :root{--on:#fff}:root[data-theme="dark"]{--on:#0d1117}@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--on:#0d1117}}
@@ -39,12 +39,27 @@ header{padding:16px 20px;border-bottom:1px solid var(--line);position:relative}
 button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
 button.on{border-color:var(--fg);font-weight:600}input{min-width:220px}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{position:sticky;top:0;background:var(--bg);cursor:pointer;white-space:nowrap;font-size:12px;color:var(--mut)}
+th{position:sticky;top:0;z-index:1;background:var(--bg);box-shadow:inset 0 -1px var(--line);white-space:nowrap;font-size:12px;color:var(--mut)}
 .tag{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid currentColor;font-size:12px;font-weight:600;white-space:nowrap}
 .Apply{color:var(--apply)}.Apply-Pending{color:var(--apply);border-style:dashed}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
 td.n{max-width:520px;color:var(--mut)}a{color:var(--other)}.wrap{overflow-x:auto}
 tr.row{cursor:pointer}tr.row:hover td{background:color-mix(in srgb,var(--line) 20%,transparent)}
-td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18px 34px;background:color-mix(in srgb,var(--line) 18%,transparent)}
+td.tw{width:28px;padding:5px 0 0 8px}
+button.xp{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:28px;height:28px;padding:0;border:1px solid transparent;background:transparent;color:var(--mut);border-radius:6px;cursor:pointer}
+button.xp:hover{border-color:var(--line);color:var(--fg)}button.xp svg{flex:none;transition:transform .15s ease-out}button.xp[aria-expanded="true"] svg{transform:rotate(90deg)}button.xp .xl{display:none}
+@media(prefers-reduced-motion:reduce){button.xp svg{transition:none}}
+.why2{color:var(--mut);font-size:13px;margin-top:3px;max-width:62ch;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;unicode-bidi:plaintext}
+td.loc{max-width:240px}td.lnk{white-space:nowrap}
+.grp{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.gl{font-size:12px;color:var(--mut);margin-right:2px}
+.bar input[type=search]{width:320px}
+details.more{display:block}.morein{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+details.more>summary{cursor:pointer;list-style:none}details.more>summary::-webkit-details-marker{display:none}
+.count{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px}
+details.legend summary{cursor:pointer;color:var(--other)}details.legend[open]{flex-basis:100%}
+details.legend dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:8px 0 6px;max-width:820px;color:var(--fg)}details.legend dt{font-weight:600}details.legend dd{margin:0;color:var(--mut)}
+.tag.conn{color:var(--mut);font-weight:500}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+@media(min-width:721px){details.more>summary{display:none}}@media(min-width:1000px){.wrap{overflow:visible}}tr.det>td{padding:4px 20px 18px 34px;background:color-mix(in srgb,var(--line) 18%,transparent)}
 .det h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:14px 0 4px}
 .det ul{margin:0;padding-left:18px}.det dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px;margin:0}
 .det dt{color:var(--mut)}.det dd{margin:0}.desc.post p{margin:0 0 10px}.desc.post h4{margin:14px 0 4px;font-size:13px}.desc.post ul{margin:0 0 10px;padding-left:20px}.desc.post li{margin:2px 0}.desc{white-space:pre-wrap;max-width:900px;max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:4px}
@@ -59,7 +74,7 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .tabs button.on{border-color:var(--line);background:var(--bg);font-weight:600}
 .st{margin-left:6px;font-weight:500}td.d{white-space:nowrap}.due{color:var(--due);font-weight:600}.mut{color:var(--mut)}
 .tl{list-style:none;padding-left:0!important}.tl li{padding:2px 0}.tl b{font-weight:600;display:inline-block;min-width:92px;color:var(--mut)}
-.chips,.det-btn,.sortsel,.pk span,.sub .brief{display:none}.pk{display:inline-flex;align-items:center;gap:6px;min-height:20px;cursor:pointer}.count{padding:0 20px 6px;color:var(--mut);font-size:13px}
+.chips,.det-btn,.pk span,.sub .brief{display:none}.pk{display:inline-flex;align-items:center;gap:6px;min-height:20px;cursor:pointer}.count{padding:0 20px 6px;color:var(--mut);font-size:13px}
 :focus-visible{outline:2px solid var(--other);outline-offset:2px}
 [hidden]{display:none!important}td.vhide{display:none}
 @media(hover:none){tr.row:hover td{background:none}}
@@ -73,6 +88,13 @@ button.pin[aria-pressed="true"]{color:var(--maybe)}
 .acts button.pinact[aria-pressed="true"]{color:var(--maybe)}
 .stack-tags{display:flex;flex-wrap:wrap;gap:4px}.stack-tags span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut)}
 details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight:600}
+th[aria-sort]{cursor:pointer}th[aria-sort]:hover{color:var(--fg)}
+th[aria-sort="ascending"]::after,th[aria-sort="descending"]::after{content:"";display:inline-block;margin-left:6px;vertical-align:middle;border:4px solid transparent}
+th[aria-sort="ascending"]::after{border-bottom:5px solid currentColor;border-top:0}th[aria-sort="descending"]::after{border-top:5px solid currentColor;border-bottom:0}
+/* Print: light colors, no controls, opened rows kept whole. */
+@media print{:root,:root[data-theme]{--bg:#fff!important;--fg:#000!important;--mut:#333!important;--line:#bbb!important;--other:#000!important}
+ #theme,#toast,.tabs,.bar,.acts,#pickBtn,button.pin,.pincol,td.pincell,button.xp,details.legend{display:none!important}
+ body{font-size:11px}tr.det{break-inside:avoid}.desc{max-height:none;overflow:visible}}
 /* Phones: each row is a card. The verdict is a pill, the title leads, filters stay in view. */
 @media(max-width:720px){
  *{box-sizing:border-box}
@@ -82,10 +104,19 @@ details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight
  header .sub{order:3;flex:0 0 100%}
  .sub .full{display:none}.sub .brief{display:inline}
  .bar{flex-wrap:wrap;gap:8px;padding:10px 14px 4px}
- .bar input{order:-1;flex:1 1 100%;min-width:0;min-height:44px}
+ .bar input,.bar input[type=search]{order:-1;flex:1 1 100%;width:auto;min-width:0;min-height:44px}
  .bar button{min-height:44px;border-radius:999px;padding:6px 14px}
  .bar button.zero:not(.on){display:none}
- .bar select.sortsel{display:inline-block;min-height:44px;margin-left:auto}
+ .grp.v{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px 2px}
+ .grp.v::-webkit-scrollbar{display:none}.grp.v .gl{display:none}.grp.v button{flex:none}
+ details.more{flex:1 1 100%}
+ details.more>summary{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px}
+ details.more[open]>summary{border-color:var(--fg);font-weight:600}
+ .morein{flex-direction:column;align-items:flex-start;gap:10px;margin-top:10px}
+ .bar select.sortsel{min-height:44px}
+ .count{padding:4px 14px 6px}
+ details.legend dl{grid-template-columns:1fr}details.legend dd{margin-bottom:6px}
+ .why2{display:none}
  .tabs{padding:8px 14px 0;overflow-x:auto}
  .tabs button{min-height:44px}
  .wrap{overflow:visible}
@@ -121,8 +152,10 @@ details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight
  #sl tr.row td[data-label="Link"] a:empty{display:none}
  #ap tr.row{display:flex;flex-wrap:wrap;gap:4px 0}
  #ap tr.row td{width:100%;border:none;padding:0}
- #ap tr.row td.tw{display:none}
+ #ap tr.row td.tw{display:block;order:6;width:100%;margin-top:10px;padding:0}
+ #ap button.xp{width:auto;height:auto;min-height:44px;padding:0 16px;border-color:var(--line)}#ap button.xp .xl{display:inline}
  #ap tr.row td[data-label]::before{content:attr(data-label) ": ";color:var(--mut);font-weight:400}
+ #ap tr.row td.tw::before{content:none}
  #ap tr.row td[data-label="Status"]{order:1;width:auto}
  #ap tr.row td[data-label="Status"]::before,#ap tr.row td[data-label="Role"]::before,#ap tr.row td[data-label="Company"]::before{content:none}
  #ap tr.row td[data-label="Role"]{order:2;margin-top:6px;font-size:17px;font-weight:700;line-height:1.3}
@@ -147,9 +180,10 @@ details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight
 }
 </style>
 <header><button id="theme" type="button"></button><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
-<div id="toast" role="status" hidden></div>
-<nav class="tabs" id="tabs" hidden></nav>
-<section id="sl"><div class="bar" id="bar"></div><div class="count" id="count"></div>
+<div id="toast" hidden></div><div id="live" class="sr" role="status" aria-live="polite"></div>
+<nav class="tabs" id="tabs" aria-label="Views" hidden></nav>
+<section id="sl"><div class="bar" id="bar"></div>
+<div class="count" id="count"><span id="countText"></span><details class="legend"><summary>What the labels mean</summary><dl id="legendList"></dl></details></div>
 <div class="wrap"><table><thead><tr id="head"><th></th></tr></thead><tbody id="body"></tbody></table></div></section>
 <section id="ap" hidden><div class="bar" id="apbar"></div>
 <div class="wrap"><table><thead><tr id="aphead"><th></th></tr></thead><tbody id="apbody"></tbody></table></div></section>
@@ -169,7 +203,7 @@ const pins=new Set();try{JSON.parse(localStorage.getItem("shortlist-pins")||"[]"
 function savePins(){try{localStorage.setItem("shortlist-pins",JSON.stringify([...pins]))}catch(e){}}
 function starSvg(on){const NS="http://www.w3.org/2000/svg",v=document.createElementNS(NS,"svg");v.setAttribute("viewBox","0 0 24 24");v.setAttribute("width","20");v.setAttribute("height","20");v.setAttribute("aria-hidden","true");
  const p=document.createElementNS(NS,"path");p.setAttribute("d","M12 2.5l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 18.3l-6.2 3.3L7 14.7 2 9.8l6.9-1z");p.setAttribute("fill",on?"currentColor":"none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","2");p.setAttribute("stroke-linejoin","round");v.appendChild(p);return v}
-function pinBtn(r){const on=pins.has(r.id),b=document.createElement("button");b.type="button";b.className="pin";b.setAttribute("aria-pressed",on?"true":"false");b.setAttribute("aria-label",(on?"Unpin ":"Pin ")+r.title);b.title=on?"Unpin":"Pin";b.appendChild(starSvg(on));
+function pinBtn(r){const on=pins.has(r.id),b=document.createElement("button");b.type="button";b.className="pin";b.dataset.fk="p:"+r.id;b.setAttribute("aria-pressed",on?"true":"false");b.setAttribute("aria-label",(on?"Unpin ":"Pin ")+r.title);b.title=on?"Unpin":"Pin";b.appendChild(starSvg(on));
  b.onclick=e=>{e.stopPropagation();on?pins.delete(r.id):pins.add(r.id);savePins();render()};return b}
 const fmatch=r=>(filter==="All"||(filter==="Pinned"?pins.has(r.id):r.v===filter))&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q));
 let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
@@ -178,29 +212,68 @@ DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000-(r.score??0)*10+i*0.001;r.
 const cnt=v=>DATA.rows.filter(r=>r.v===v).length;
 setSub(DATA.summary,DATA.brief||DATA.summary);
 function setSub(f,b){const e=document.getElementById("sub");e.textContent="";e.appendChild(el("span",f,"full"));e.appendChild(el("span",b,"brief"))}
+// One definition per label: the legend and the chip tooltips both read it.
+const DEFS={"Apply":"Required skills match, the level fits, and the location and work mode are workable.",
+ "Apply-Pending":"Same as Apply, but the office days are not known yet.",
+ "Maybe":"One fixable gap, or a question for the recruiter would settle it.",
+ "To rank":"Sorted by the pre-filter only; not ranked yet.",
+ "Skip":"A dealbreaker, a gap in a core skill, a level far off, or outside the commute.",
+ "Unread":"The full posting text could not be read.",
+ "In progress":"Already tracked as an application.",
+ "Seen (Skip)":"Ranked Skip in an earlier run.",
+ "Score":"0 to 10: required skills matched (less for each gap), level, commute and work mode, and the verdict, unless the ranking set its own score.",
+ "Near, Train, Far":"Near: your city or a nearby one. Train: a city on your train list. Far: anything else. Unknown: not worked out.",
+ "Company policy":"The work mode comes from the company's general policy, not the posting; \"unconfirmed\" means it was read on the web.",
+ "Action buttons":"They copy a line for the agent. Paste it in the chat to save the change; until then a mark shows here as \"not saved\"."};
+{const dl=document.getElementById("legendList");Object.entries(DEFS).forEach(([k,v])=>{dl.appendChild(el("dt",k));dl.appendChild(el("dd",v))})}
 const bar=document.getElementById("bar");
-["All","Apply","Apply-Pending","Maybe","To rank","Skip","Unread","In progress","Seen (Skip)"].forEach(f=>{
- if((f==="Seen (Skip)"||f==="Apply-Pending")&&!cnt(f))return;
- const b=document.createElement("button");b.textContent=f+(f==="All"?" ("+DATA.rows.length+")":" ("+cnt(f)+")");
- b.onclick=()=>{filter=f;render()};b.dataset.f=f;if(f!=="All"&&!cnt(f))b.className="zero";bar.appendChild(b)});
-{const pb=document.createElement("button");pb.dataset.f="Pinned";pb.onclick=()=>{filter="Pinned";render()};bar.appendChild(pb)}
-const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM[r.commute]||"Far");
-const sep=document.createElement("span");sep.textContent="Commute:";sep.style.marginLeft="8px";sep.style.color="var(--mut)";bar.appendChild(sep);
-["All","Near","Train","Far"].forEach(f=>{const b=document.createElement("button");b.dataset.c=f;
- b.textContent=f+(f==="All"?"":" ("+DATA.rows.filter(r=>r.commute===f).length+")");if(f!=="All"&&!DATA.rows.some(r=>r.commute===f))b.className="zero";b.onclick=()=>{cf=f;render()};bar.appendChild(b)});
+const chip=(text,key,val,set,zero)=>{const b=el("button",text,zero?"zero":null);b.type="button";b.dataset[key]=val;if(DEFS[val])b.title=DEFS[val];b.onclick=()=>{set();render()};return b};
+const group=(id,label,cls)=>{const g=el("div",null,"grp"+(cls?" "+cls:""));g.setAttribute("role","group");g.setAttribute("aria-labelledby",id);const l=el("span",label,"gl");l.id=id;g.appendChild(l);return g};
+const s=document.createElement("input");s.type="search";s.setAttribute("aria-label","Search postings");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};s.onkeydown=e=>{if(e.key==="Escape"&&s.value){e.preventDefault();s.value="";q="";render()}};bar.appendChild(s);
+const gv=group("g-verdict","Verdict","v");
+["All","Apply","Apply-Pending","Maybe","To rank","Skip"].forEach(f=>{const n=f==="All"?DATA.rows.length:cnt(f);if(f==="Apply-Pending"&&!n)return;gv.appendChild(chip(f+" ("+n+")","f",f,()=>{filter=f},f!=="All"&&!n))});
+bar.appendChild(gv);
+// Lists, commute and sort: always open on desktop, a disclosure on phones.
+const more=el("details",null,"more"),msum=el("summary"),mi=el("div",null,"morein");more.appendChild(msum);more.appendChild(mi);
+const LISTS=["Unread","In progress","Seen (Skip)","Pinned"];
+const gl=group("g-lists","Lists");
+LISTS.forEach(f=>{if(f==="Pinned"){gl.appendChild(chip("Pinned","f",f,()=>{filter=f}));return}const n=cnt(f);if(f==="Seen (Skip)"&&!n)return;gl.appendChild(chip(f+" ("+n+")","f",f,()=>{filter=f},!n))});
+mi.appendChild(gl);
+const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM[r.commute]||"Unknown");
+const gc=group("g-commute","Commute");
+["All","Near","Train","Far","Unknown"].forEach(f=>{const n=DATA.rows.filter(r=>r.commute===f).length;if(f==="Unknown"&&!n)return;gc.appendChild(chip(f+(f==="All"?"":" ("+n+")"),"c",f,()=>{cf=f},f!=="All"&&!n))});
+mi.appendChild(gc);
 const ss=document.createElement("select");ss.className="sortsel";ss.setAttribute("aria-label","Sort");
 [["Best match","rank",1],["Highest score","score",-1],["Company","company",1],["Role","title",1]].forEach(([n,k,d])=>{const o=document.createElement("option");o.textContent="Sort: "+n;o.value=k+"|"+d;ss.appendChild(o)});
-ss.onchange=()=>{const [k,d]=ss.value.split("|");sortKey=k;dir=Number(d);render()};
-const s=document.createElement("input");s.type="search";s.setAttribute("aria-label","Search");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};bar.appendChild(s);bar.appendChild(ss);
+const ssCustom=document.createElement("option");ssCustom.value="custom";ssCustom.hidden=true;ss.appendChild(ssCustom);
+ss.onchange=()=>{if(ss.value==="custom")return;const [k,d]=ss.value.split("|");sortKey=k;dir=Number(d);render()};
+mi.appendChild(ss);bar.appendChild(more);
+{const mq=matchMedia("(min-width:721px)");more.open=mq.matches;mq.addEventListener("change",()=>{more.open=mq.matches})}
 const pickBtn=document.createElement("button");pickBtn.id="pickBtn";pickBtn.style.marginLeft="auto";pickBtn.hidden=true;
 pickBtn.onclick=()=>{const items=DATA.rows.filter(r=>picked.has(r.id)).map(r=>r.title+" @ "+r.company+" ("+r.id+")");
  const txt="Build resumes for: "+items.join("; ");
- if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>{pickBtn.textContent="Copied "+items.length+"!";setTimeout(()=>updPick(),1500)}).catch(()=>prompt("Copy for Build:",txt))}
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(()=>{pickBtn.textContent="Copied "+items.length+"!";announce("Copied. Paste it in the chat with the agent.");setTimeout(()=>updPick(),1500)}).catch(()=>prompt("Copy for Build:",txt))}
  else prompt("Copy for Build:",txt)};
 bar.appendChild(pickBtn);
 function updPick(){pickBtn.hidden=picked.size===0;pickBtn.textContent="Copy picked for Build ("+picked.size+")"}
 const head=document.getElementById("head");
-cols.forEach(([n,k,cls])=>{const th=document.createElement("th");th.textContent=n;if(cls)th.className=cls;if(k)th.onclick=()=>{dir=sortKey===k?-dir:1;sortKey=k;render()};head.appendChild(th)});
+// A sortable heading takes focus, sorts with Enter or Space, and says its state (aria-sort).
+function sortable(th,onSort){th.tabIndex=0;th.setAttribute("aria-sort","none");th.onclick=onSort;th.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onSort()}}}
+function showSort(headRow,keys,key,d){[...headRow.children].forEach((th,i)=>{const k=keys[i-1];if(k)th.setAttribute("aria-sort",k===key?(d>0?"ascending":"descending"):"none")})}
+// Numbers sort highest first on the first click; text sorts A to Z.
+const firstDir=k=>k==="score"?-1:1;
+cols.forEach(([n,k,cls])=>{const th=document.createElement("th");th.textContent=n;if(cls)th.className=cls;
+ if(k==="score")th.title=DEFS.Score;
+ if(k)sortable(th,()=>{dir=sortKey===k?-dir:firstDir(k);sortKey=k;render()});
+ head.appendChild(th)});
+// Keep keyboard focus on the same control when a re-render replaces it.
+function keepFocus(fn){const a=document.activeElement,k=a&&a.dataset?a.dataset.fk:null;fn();if(k){const e=[...document.querySelectorAll("[data-fk]")].find(x=>x.dataset.fk===k);if(e)e.focus()}}
+const CHEVRON='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function xpBtn(on,ctrl,fk,name,toggle){const b=document.createElement("button");b.type="button";b.className="xp";b.dataset.fk=fk;
+ b.setAttribute("aria-expanded",on?"true":"false");b.setAttribute("aria-controls",ctrl);b.setAttribute("aria-label",(on?"Hide details: ":"Show details: ")+name);
+ b.innerHTML=CHEVRON;b.appendChild(el("span",on?"Hide details":"Details","xl"));b.onclick=e=>{e.stopPropagation();toggle()};return b}
+const live=document.getElementById("live");
+function announce(m){live.textContent="";setTimeout(()=>{live.textContent=m},60)}
 function cell(tr,text,cls){const td=document.createElement("td");td.textContent=text;if(cls)td.className=cls;tr.appendChild(td);return td}
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 const list=x=>x==null||x===""?[]:Array.isArray(x)?x:[x];
@@ -209,12 +282,12 @@ function section(box,title,items,cls){items=list(items);if(!items.length)return;
 function copyAction(btn,txt,id,localTag){
  if(localTag){try{const m=JSON.parse(localStorage.getItem("shortlist-pending")||"{}");const prev=m[id];m[id]=localTag;localStorage.setItem("shortlist-pending",JSON.stringify(m));
   toast("Marked "+localTag.replace("*","")+" here. Paste the copied line in chat to save it.",()=>{try{const m2=JSON.parse(localStorage.getItem("shortlist-pending")||"{}");if(prev)m2[id]=prev;else delete m2[id];localStorage.setItem("shortlist-pending",JSON.stringify(m2))}catch(e){}render()})}catch(e){}}
- const done=()=>{const orig=btn.textContent;btn.textContent="Copied!";setTimeout(()=>{btn.textContent=orig;if(localTag)render()},900)};
+ const done=()=>{const orig=btn.textContent;btn.textContent="Copied!";if(!localTag)announce("Copied. Paste it in the chat with the agent.");setTimeout(()=>{btn.textContent=orig;if(localTag)render()},900)};
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done).catch(()=>prompt("Paste in chat:",txt))}
  else prompt("Paste in chat:",txt);
 }
 let toastTimer=null;
-function toast(msg,undo){const t=document.getElementById("toast");t.textContent="";t.appendChild(el("span",msg));const u=el("button","Undo");u.type="button";u.onclick=()=>{undo();t.hidden=true};t.appendChild(u);t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true},8000)}
+function toast(msg,undo){const t=document.getElementById("toast");t.textContent="";t.appendChild(el("span",msg));announce(msg);const u=el("button","Undo");u.type="button";u.onclick=()=>{undo();t.hidden=true};t.appendChild(u);t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true},8000)}
 function renderPosting(text,box){
  const lines=text.split(/\r?\n/).map(l=>l.trim());let ul=null,para=[];
  const flush=()=>{if(para.length){box.appendChild(el("p",para.join(" ")));para=[]}};
@@ -229,12 +302,12 @@ function renderPosting(text,box){
   para.push(l)});
  flush()}
 function shortDesc(desc){if(!desc)return "";const lines=desc.split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!/^(about the (role|job|team)|job description|overview|position summary):?$/i.test(s));const txt=lines.join(" ").replace(/\s+/g," ").trim();if(txt.length<=340)return txt;const cut=txt.slice(0,340).replace(/\s+\S*$/,"");return cut+"\u2026"}
-function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.dataset.v=r.v;td.colSpan=cols.length+1;tr.appendChild(td);
+function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.id="d-"+r.id;tr.dataset.v=r.v;td.colSpan=cols.length+1;tr.appendChild(td);
  const ab=el("div",null,"acts");
  const ref=r.title+" @ "+r.company+" ("+r.id+")";
  [["Build resume","Build a resume for: "+ref,null],["Mark Applied","Track: applied to "+ref,"applied*"],["Mark Screening","Track: screening for "+ref,"screening*"],["Mark Interview","Track: interview for "+ref,"interview*"],["Mark Rejected","Track: rejected for "+ref,"rejected*"]]
-  .forEach(([lbl,cmd,tag])=>{const b=el("button",lbl);b.type="button";if(lbl==="Mark Rejected")b.className="rej";b.onclick=e=>{e.stopPropagation();copyAction(b,cmd,r.id,tag)};ab.appendChild(b)});
- {const on=pins.has(r.id),pb=el("button",null,"pinact");pb.type="button";pb.setAttribute("aria-pressed",on?"true":"false");pb.appendChild(starSvg(on));pb.appendChild(document.createTextNode(on?"Unpin":"Pin"));pb.onclick=e=>{e.stopPropagation();on?pins.delete(r.id):pins.add(r.id);savePins();render()};ab.insertBefore(pb,ab.firstChild)}
+  .forEach(([lbl,cmd,tag])=>{const b=el("button",lbl);b.type="button";b.dataset.fk="a:"+lbl+":"+r.id;if(lbl==="Mark Rejected")b.className="rej";b.onclick=e=>{e.stopPropagation();copyAction(b,cmd,r.id,tag)};ab.appendChild(b)});
+ {const on=pins.has(r.id),pb=el("button",null,"pinact");pb.type="button";pb.dataset.fk="pa:"+r.id;pb.setAttribute("aria-pressed",on?"true":"false");pb.appendChild(starSvg(on));pb.appendChild(document.createTextNode(on?"Unpin":"Pin"));pb.onclick=e=>{e.stopPropagation();on?pins.delete(r.id):pins.add(r.id);savePins();render()};ab.insertBefore(pb,ab.firstChild)}
  td.appendChild(ab);
  if(!(r.requirements&&r.requirements.length))section(td,"Role summary",shortDesc(r.desc));
  const ph=matchMedia("(max-width:720px)").matches;
@@ -244,7 +317,7 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.dataset.v=r.v;td.
  section(td,"Question for the recruiter",r.question,"q");section(td,"Notes",r.notes);
  td.appendChild(el("h3","Listing"));const dl=el("dl");
  [["Source",r.source],["Posted",r.posted],["Level check",r.level==="ok"?"":r.level],
-  ["Location check",r.loccheck==="ok"?"":r.loccheck],...(ph?[]:[["Commute",r.commute]]),["Required lines matched",r.required?r.matched+" of "+r.required:"n/a"],["Job ID",r.id]].forEach(([k,v])=>{if(v){dl.appendChild(el("dt",k));dl.appendChild(el("dd",v))}});
+  ["Location check",r.loccheck==="ok"?"":r.loccheck],["Work mode",r.modenote],...(ph?[]:[["Commute",r.commute]]),["Required lines matched",r.required?r.matched+" of "+r.required:"n/a"],["Job ID",r.id]].forEach(([k,v])=>{if(v){dl.appendChild(el("dt",k));dl.appendChild(el("dd",v))}});
  td.appendChild(dl);
  if(r.office){const o=r.office;td.appendChild(el("h3","Office and train"));const d2=el("dl");
   [["Office",o.address||o.query],["Located by",o.source],["Nearest station",o.station],["Walk",o.walk_m!=null?o.walk_m+" m, about "+o.walk_min+" min ("+o.method+")":""],["Status",o.status==="ok"?"":o.status]]
@@ -256,32 +329,40 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.dataset.v=r.v;td.
    if(/^https:\/\/[^\s"'<>]+$/.test(c.url||"")){const a=el("a","LinkedIn");a.href=c.url;a.target="_blank";a.rel="noopener noreferrer";li.appendChild(a)}ul.appendChild(li)});td.appendChild(ul)}
  if(r.hints&&!(r.why||"").includes(r.hints))section(td,"Pre-filter hints",r.hints);
  const pt=el("details",null,"full");pt.appendChild(el("summary","Full posting text"));{const dv=el("div",null,"desc post");if(r.desc)renderPosting(r.desc,dv);else dv.textContent="Posting text not available.";pt.appendChild(dv)};td.appendChild(pt);return tr}
-function render(){
+function render(){keepFocus(renderRows)}
+function toggleRow(id){open.has(id)?open.delete(id):open.add(id);render()}
+function renderRows(){
  const showV=filter==="All"||filter==="Pinned";
  {const pb=document.querySelector('#bar button[data-f="Pinned"]'),n=DATA.rows.filter(r=>pins.has(r.id)).length;pb.textContent="Pinned ("+n+")";pb.classList.toggle("zero",!n)}
- document.getElementById("count").textContent="Showing "+DATA.rows.filter(fmatch).length+" of "+DATA.rows.length;
+ document.getElementById("countText").textContent="Showing "+DATA.rows.filter(fmatch).length+" of "+DATA.rows.length;
  document.querySelectorAll("#head .vcol").forEach(th=>th.hidden=!showV);
- document.querySelectorAll("#bar button[data-f]").forEach(b=>b.classList.toggle("on",b.dataset.f===filter));
- document.querySelectorAll("#bar button[data-c]").forEach(b=>b.classList.toggle("on",b.dataset.c===cf));
+ document.querySelectorAll("#bar button[data-f]").forEach(b=>{const on=b.dataset.f===filter;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false")});
+ document.querySelectorAll("#bar button[data-c]").forEach(b=>{const on=b.dataset.c===cf;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false")});
+ // head.children[0] is the empty expand column, so column i is cols[i-1].
+ showSort(head,cols.map(c=>c[1]),sortKey,dir);
+ {const v=sortKey+"|"+dir,hit=[...ss.options].some(o=>o.value===v);ssCustom.hidden=hit;
+  if(hit)ss.value=v;else{const c=cols.find(c=>c[1]===sortKey);ssCustom.textContent="Sort: "+(c?c[0]:sortKey)+(dir>0?", ascending":", descending");ss.value="custom"}}
+ {const n=(cf!=="All")+LISTS.includes(filter)+(sortKey!=="rank"||dir!==1);msum.textContent="Filters and sort"+(n?" ("+n+" on)":"")}
  const rows=DATA.rows.filter(fmatch);
  rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];return (x>y?1:x<y?-1:0)*dir});
  const body=document.getElementById("body");body.textContent="";
- if(!rows.length){const tr=el("tr"),td=el("td","No postings match these filters. ","mut");td.colSpan=cols.length+1;td.style.padding="16px 14px";const cb=el("button","Clear filters");cb.type="button";cb.style.minHeight="44px";cb.onclick=()=>{filter="All";cf="All";q="";s.value="";render()};td.appendChild(cb);tr.appendChild(td);body.appendChild(tr)}
+ if(!rows.length){const tr=el("tr"),td=el("td","No postings match these filters. ","mut");td.colSpan=cols.length+1;td.style.padding="16px 14px";const cb=el("button","Clear filters");cb.type="button";cb.style.minHeight="44px";cb.onclick=()=>{filter="All";cf="All";q="";s.value="";render();s.focus()};td.appendChild(cb);tr.appendChild(td);body.appendChild(tr)}
  rows.forEach(r=>{const tr=document.createElement("tr");tr.className="row"+(open.has(r.id)?" o":"");
-  cell(tr,open.has(r.id)?"\u25BE":"\u25B8","tw");
-  tr.onclick=e=>{if(e.target.closest("a,input"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
+  cell(tr,"","tw").appendChild(xpBtn(open.has(r.id),"d-"+r.id,"x:"+r.id,r.title+", "+r.company,()=>toggleRow(r.id)));
+  tr.onclick=e=>{if(e.target.closest("a,input,button,label"))return;toggleRow(r.id)};
   const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);
   cb.setAttribute("aria-label","Pick "+r.title);cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};const lb=el("label",null,"pk");lb.appendChild(cb);lb.appendChild(el("span","Pick"));pc.appendChild(lb);const pn=cell(tr,"","pincell");pn.appendChild(pinBtn(r));
   {const t=cell(tr,"","vcol");if(!showV)t.classList.add("vhide");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag)}
-  const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";sc.style.color=r.score>=7.5?"var(--apply)":r.score>=5.5?"var(--maybe)":"var(--mut)";
+  const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";
   tr.dataset.v=r.v;const rc=cell(tr,r.title);
   let pend="";try{pend=(JSON.parse(localStorage.getItem("shortlist-pending")||"{}"))[r.id]||""}catch(e){}
- const stVal=(r.app&&r.app.status)||pend;if(stVal){const b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=stVal;b.title=r.app?"Application tracked":"Marked locally (paste copied prompt in chat to save)";rc.appendChild(b)}
-  const cc=cell(tr,r.company);if(r.conns&&r.conns.count){const cb2=document.createElement("span");cb2.className="tag st Apply";cb2.textContent=r.conns.count+" conn";cb2.title=r.conns.list.slice(0,3).map(c=>c.name+(c.role?" ("+c.role+")":"")).join(" | ");cc.appendChild(cb2)}
+  const stVal=(r.app&&r.app.status)||pend;if(stVal){const local=!r.app&&stVal.endsWith("*"),b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=local?stVal.slice(0,-1)+", not saved":stVal;b.title=r.app?"Application tracked":"Marked in this browser only. Paste the copied line in the chat to save it.";rc.appendChild(b)}
+  if(r.why)rc.appendChild(el("div",r.why,"why2"));
+  const cc=cell(tr,r.company);if(r.conns&&r.conns.count){const n=r.conns.count,cb2=el("span",n+" connection"+(n===1?"":"s"),"tag st conn");cb2.title=r.conns.list.slice(0,3).map(c=>c.name+(c.role?" ("+c.role+")":"")).join(" | ");cc.appendChild(cb2)}
   if(r.stack&&r.stack.length){const ch=el("div",null,"chips");r.stack.slice(0,6).forEach(t=>ch.appendChild(el("span",t)));cc.appendChild(ch)}
-  cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""),"comcell");cell(tr,r.years||"n/a");cell(tr,r.why,"n whycell");
-  const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open job";l.appendChild(a)}
-  const db=el("button",open.has(r.id)?"Hide details":"Details","det-btn ctl");db.type="button";db.setAttribute("aria-expanded",open.has(r.id)?"true":"false");db.onclick=e=>{e.stopPropagation();open.has(r.id)?open.delete(r.id):open.add(r.id);render()};l.appendChild(db)
+  cell(tr,r.loc,"loc");cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""),"comcell");cell(tr,r.years||"n/a");cell(tr,r.why,"n whycell");
+  const l=cell(tr,"","lnk");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open job";l.appendChild(a)}
+  const db=el("button",open.has(r.id)?"Hide details":"Details","det-btn ctl");db.type="button";db.dataset.fk="d:"+r.id;db.setAttribute("aria-expanded",open.has(r.id)?"true":"false");db.setAttribute("aria-controls","d-"+r.id);db.onclick=e=>{e.stopPropagation();toggleRow(r.id)};l.appendChild(db)
   labelCells(tr,["","Pick","Pin","Verdict","Score","Role","Company","Location / mode","Commute","Years asked","Why","Link"]);
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
 // Phones show each row as a card: the column name goes on every cell (CSS prints it).
@@ -301,7 +382,7 @@ const acols=[["Status","status"],["Role","role"],["Company","company"],["Applied
 let af="Active",aq="",ak="nd",ad=1;const aopen=new Set();
 const safeFile=h=>typeof h==="string"&&h&&!/^[a-z][a-z0-9+.-]*:/i.test(h)&&!h.startsWith("//");
 function flink(parent,text,href){if(safeFile(href)){const a=el("a",text);a.href=href;a.target="_blank";a.rel="noopener";parent.appendChild(a)}else parent.appendChild(document.createTextNode(text))}
-function adetail(a){const tr=el("tr",null,"det"),td=el("td");td.colSpan=acols.length+1;tr.appendChild(td);
+function adetail(a){const tr=el("tr",null,"det"),td=el("td");tr.id="ad-"+a.id;td.colSpan=acols.length+1;tr.appendChild(td);
  if(a.next){td.appendChild(el("h3","Next step"));td.appendChild(el("div",a.next.date+"  "+a.next.action+(a.nd&&a.nd<TODAY?" (overdue "+ageDays(a.nd)+" days)":a.nd===TODAY?" (today)":""),a.due?"due":""))}
  else if(a.stale){td.appendChild(el("h3","Next step"))}
  if(a.stale)td.appendChild(el("div","No news for "+ageDays(a.last)+" days since the last update: follow up once more, or mark it no-response.","due"));
@@ -320,15 +401,18 @@ function adetail(a){const tr=el("tr",null,"det"),td=el("td");td.colSpan=acols.le
  const ev=(a.events||[]).slice().sort((x,y)=>x.date<y.date?1:x.date>y.date?-1:0);
  if(ev.length){td.appendChild(el("h3","Timeline"));const ul=el("ul",null,"tl");ev.forEach(e=>{const li=el("li");li.appendChild(el("b",e.date));li.appendChild(document.createTextNode(e.note||e.status||e.type));ul.appendChild(li)});td.appendChild(ul)}
  section(td,"Notes",a.notes);return tr}
-function arender(){
- document.querySelectorAll("#apbar button[data-a]").forEach(b=>b.classList.toggle("on",b.dataset.a===af));
+function arender(){keepFocus(arenderRows)}
+function toggleApp(id){aopen.has(id)?aopen.delete(id):aopen.add(id);arender()}
+function arenderRows(){
+ document.querySelectorAll("#apbar button[data-a]").forEach(b=>{const on=b.dataset.a===af;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false")});
+ showSort(document.getElementById("aphead"),acols.map(c=>c[1]),ak,ad);
  const rows=APPS.filter(a=>(af==="All"||(af==="Active"&&a.active)||(af==="Due"&&a.due)||(af==="Closed"&&!a.active))&&
   (!aq||[a.company,a.role,a.contact,a.channel,a.status,a.notes,...(a.events||[]).map(e=>e.note)].join(" ").toLowerCase().includes(aq)));
  rows.sort((x,y)=>{const p=x[ak]||"\uffff",q=y[ak]||"\uffff";return (p>q?1:p<q?-1:0)*ad});
  const body=document.getElementById("apbody");body.textContent="";
  if(!rows.length){const tr=el("tr"),td=el("td",APPS.length?"No applications in this view.":"No applications tracked yet.","mut");td.colSpan=acols.length+1;tr.appendChild(td);body.appendChild(tr)}
- rows.forEach(a=>{const tr=el("tr",null,"row");cell(tr,aopen.has(a.id)?"\u25BE":"\u25B8","tw");
-  tr.onclick=e=>{if(e.target.closest("a"))return;aopen.has(a.id)?aopen.delete(a.id):aopen.add(a.id);arender()};
+ rows.forEach(a=>{const tr=el("tr",null,"row");cell(tr,"","tw").appendChild(xpBtn(aopen.has(a.id),"ad-"+a.id,"ax:"+a.id,a.role+", "+a.company,()=>toggleApp(a.id)));
+  tr.onclick=e=>{if(e.target.closest("a,button"))return;toggleApp(a.id)};
   const t=cell(tr,"");const tag=el("span",a.status,"tag "+stCls(a.status));t.appendChild(tag);
   cell(tr,a.role,"u");cell(tr,a.company,"u");cell(tr,a.applied||"-","d");cell(tr,a.channel||"-","u");cell(tr,a.contact||"-","u");
   const rc=cell(tr,"");if(a.resume)flink(rc,a.resumeName,a.resume.href);else rc.textContent="-";
@@ -339,13 +423,14 @@ const asum=()=>{const c=f=>APPS.filter(f).length;return APPS.length+" applicatio
 if(DATA.apps){const ab=document.getElementById("apbar");
  [["Active","Active"],["Due","Follow-up due"],["Closed","Closed"],["All","All"]].forEach(([k,n])=>{const b=el("button");b.dataset.a=k;
   const c=k==="All"?APPS.length:APPS.filter(a=>k==="Active"?a.active:k==="Due"?a.due:!a.active).length;b.textContent=n+" ("+c+")";b.onclick=()=>{af=k;arender()};ab.appendChild(b)});
- const s2=el("input");s2.placeholder="Search company, role, contact, notes";s2.setAttribute("aria-label","Search applications");s2.oninput=e=>{aq=e.target.value.toLowerCase();arender()};ab.appendChild(s2);
- const ah=document.getElementById("aphead");acols.forEach(([n,k])=>{const th=el("th",n);th.onclick=()=>{ad=ak===k?-ad:1;ak=k;arender()};ah.appendChild(th)});
+ const s2=el("input");s2.type="search";s2.placeholder="Search company, role, contact, notes";s2.setAttribute("aria-label","Search applications");s2.oninput=e=>{aq=e.target.value.toLowerCase();arender()};
+ s2.onkeydown=e=>{if(e.key==="Escape"&&s2.value){e.preventDefault();s2.value="";aq="";arender()}};ab.appendChild(s2);
+ const ah=document.getElementById("aphead");acols.forEach(([n,k])=>{const th=el("th",n);sortable(th,()=>{ad=ak===k?-ad:1;ak=k;arender()});ah.appendChild(th)});
  if(APPS.some(a=>a.due))af="Due";arender()}
 // tabs: shortlist and/or applications
 (()=>{const hasS=DATA.rows.length>0,hasA=!!DATA.apps,sl=document.getElementById("sl"),ap=document.getElementById("ap"),sub=document.getElementById("sub");
  const show=w=>{sl.hidden=w!=="s";ap.hidden=w!=="a";w==="s"?setSub(DATA.summary,DATA.brief||DATA.summary):setSub(asum(),abrief());
-  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===w));try{localStorage.setItem("shortlist-tab",w)}catch(e){}};
+  document.querySelectorAll("#tabs button").forEach(b=>{const on=b.dataset.t===w;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false")});try{localStorage.setItem("shortlist-tab",w)}catch(e){}};
  if(hasS&&hasA){const tabs=document.getElementById("tabs");tabs.hidden=false;
   [["s","Shortlist ("+DATA.rows.length+")"],["a","Applications ("+APPS.length+")"]].forEach(([k,n])=>{const b=el("button",n);b.dataset.t=k;b.onclick=()=>show(k);tabs.appendChild(b)});
   let w=null;try{w=localStorage.getItem("shortlist-tab")}catch(e){}show(location.search.includes("embed=1")?"s":(w==="a"?"a":"s"))}
@@ -410,6 +495,31 @@ def weighted_score(r, v, verdict):
     return round(max(0.0, min(10.0, total)), 1)
 
 
+def mode_label(mode):
+    """Turn the pre-filter's work-mode string into (short text for the row, longer note for the details).
+
+    The pre-filter writes notes for the pipeline, such as "Hybrid, 3 days (web/policy; verify if 2 days
+    possible) (cached)": "(cached)" means the mode came from the company's policy file, not the posting,
+    and "web/policy" means that policy was read on the web and is not confirmed. The row gets the plain
+    mode and where it came from; the notes go to the details.
+    """
+    raw = (mode or "").strip()
+    if raw.lower() in ("", "unknown"):
+        return "Work mode not stated", ""
+    notes = re.findall(r"\(([^)]*)\)", raw)
+    base = re.sub(r"\s*\([^)]*\)", "", raw).strip(" ,;") or raw
+    base = re.sub(r"^on[- ]?site\b", "Onsite", base, flags=re.I)  # one spelling, as crawl_postings.py writes it
+    cached = any(n.strip().lower() == "cached" for n in notes)
+    unconfirmed = any("web/policy" in n.lower() for n in notes)
+    extra = [x.strip() for n in notes if n.strip().lower() != "cached" for x in n.split(";")
+             if x.strip() and x.strip().lower() != "web/policy"]
+    if not cached:
+        return (base, f"{base}. Posting notes: {'; '.join(extra)}" if extra else "")
+    source = "company policy, unconfirmed" if unconfirmed else "company policy"
+    note = f"{base}, from the {source}, not the posting" + (f". Notes: {'; '.join(extra)}" if extra else "")
+    return f"{base} ({source})", note
+
+
 def _norm_company(name):
     s = re.sub(r"\b(inc|ltd|corp|corporation|technologies|technology|networks|labs|group|co)\b", "", name or "", flags=re.I)
     return re.sub(r"[^a-z0-9]+", "", s.lower())
@@ -460,8 +570,9 @@ def main():
         v = ver.get(r["id"], {})
         verdict = v.get("verdict") or label.get(r["status"], "To rank")
         why = v.get("reason") or "; ".join(r["reasons"] + r["hints"])
+        mode_short, mode_note = mode_label(r["mode"])
         rows.append({"v": verdict, "score": weighted_score(r, v, verdict), "title": r["title"], "company": r["company"],
-                     "loc": f"{r['location']} / {r['mode'] or 'mode unknown'}", "years": r["years"],
+                     "loc": f"{r['location']} / {mode_short}", "modenote": mode_note, "years": r["years"],
                      "level": r["level"], "matched": r["matched"], "required": r["required"],
                      "why": why, "link": r["link"], "id": r["id"], "posted": r.get("posted", ""),
                      "location": r["location"], "mode": r["mode"], "loccheck": r.get("location_check", ""), "commute": r.get("commute", ""), "source": r.get("source", ""),

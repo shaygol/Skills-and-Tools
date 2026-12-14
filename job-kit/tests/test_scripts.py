@@ -144,6 +144,9 @@ class PrefilterTest(unittest.TestCase):
         html = h.read(page)
         self.assertEqual(h.network_loads(html), [])
         self.assertNotIn("<b>1</b>", html)
+        # Sortable headers expose their state and take the keyboard; Esc clears search; print styles exist.
+        for needle in ('setAttribute("aria-sort"', 'th.tabIndex=0', 'e.key==="Escape"', "@media print"):
+            self.assertIn(needle, html)
         _, data = h.page_data(html)
         v = {r["id"]: r for r in data["rows"]}
         self.assertEqual((v["1000000001"]["v"], v["1000000003"]["v"], v["1000000004"]["v"]), ("Apply", "Maybe", "Skip"))
@@ -153,6 +156,25 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual([sum(1 for r in data["rows"] if r["v"] == k) for k in ("Apply", "Maybe", "Skip")], [1, 1, 1])
         self.assertIn("10 postings", data["summary"])
         self.assertTrue(v["1000000001"]["desc"].startswith("About the role"), "page shows the posting text, not its header")
+
+    def test_mode_label(self):
+        ml = h.load("build_results_page").mode_label
+        self.assertEqual(ml(""), ("Work mode not stated", ""))
+        self.assertEqual(ml("unknown"), ("Work mode not stated", ""))
+        self.assertEqual(ml(None), ("Work mode not stated", ""))
+        self.assertEqual(ml("Hybrid"), ("Hybrid", ""))
+        for spelling in ("On-site", "on site", "Onsite", "onsite"):
+            self.assertEqual(ml(spelling)[0], "Onsite", spelling)
+        self.assertEqual(ml("On-site (cached)")[0], "Onsite (company policy)")
+        self.assertEqual(ml("Hybrid (cached)"), ("Hybrid (company policy)", "Hybrid, from the company policy, not the posting"))
+        short, note = ml("Hybrid, 3 days (web/policy; verify if 2 days possible) (cached)")
+        self.assertEqual(short, "Hybrid, 3 days (company policy, unconfirmed)")
+        self.assertIn("verify if 2 days possible", note)
+        self.assertNotIn("web/policy", short + note)
+        self.assertNotIn("cached", short + note)
+        short, note = ml("Hybrid, 2-3 days (team-driven)")
+        self.assertEqual(short, "Hybrid, 2-3 days")
+        self.assertIn("team-driven", note)
 
     def test_result_page_refuses_skill_folder(self):
         code, _, _ = h.run_main(h.load("build_results_page"), [
@@ -691,6 +713,33 @@ class PostingsIOTest(Tmp):
         self.assertIsInstance(banned, list)
         self.assertIn(limit, (None, 1))
 
+    def test_render_and_check_polish_warnings(self):
+        rc = h.load("render_and_check")
+        self.assertEqual(rc.check_polish(""), [])
+        self.assertEqual(rc.check_polish(None), [])
+        page = "\n".join([
+            "                Dana Example",
+            "    dana@example.com | Springfield | linkedin.com/in/dana-example",
+            "Experience",
+            "Example Corp | Jan 2020 - Present",
+            "   Billing service: rebuilt the invoice pipeline in Go and moved nightly batch jobs to an event queue,",
+            "   cutting the close from five days to two.",
+            "   Reporting: added per-region revenue dashboards used by the finance team every week for planning",
+            "   and forecasts.",
+            "   Short bullet.",
+            "Skills",
+        ])
+        warnings = rc.check_polish(page)
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("and forecasts.", warnings[0])
+        # A two-word item after a short header line is a list item, not a wrap.
+        self.assertEqual(rc.check_polish("Skills\nGo, SQL.\n"), [])
+        hashed = rc.check_polish("contact | linkedin.com/in/dana-example-1a2b3c4d")
+        self.assertEqual(len(hashed), 1)
+        self.assertIn("default LinkedIn", hashed[0])
+        self.assertEqual(rc.check_polish("linkedin.com/in/dana-example"), [])
+        self.assertEqual(rc.check_polish("linkedin.com/in/example-decade"), [])  # hex letters, no digit
+
     def test_import_linkedin_zip(self):
         import zipfile
         il = h.load("import_linkedin")
@@ -1153,7 +1202,7 @@ We offer: free lunch"""
             self.assertIn('#sl tr.row td[data-label="Verdict"]', html, "phone card rules must be scoped to the shortlist, not the Applications table")
             self.assertIn("#ap tr.row", html)
             self.assertIn("shortlist-pins", html, "pins are kept in the browser, not in any file")
-            self.assertIn('dataset.f="Pinned"', html)
+            self.assertIn('button[data-f="Pinned"]', html, "the Pinned list filter exists")
             _, data = h.page_data(html)
             row = data["rows"][0]
             self.assertEqual(row["stack"], ["C++", "Linux"])
