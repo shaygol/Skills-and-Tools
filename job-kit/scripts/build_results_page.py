@@ -437,7 +437,7 @@ def main():
         texts.setdefault(r["id"], r["body"])
 
     def desc(jid):
-        return texts.get(jid, "")[:20000]
+        return texts.get(jid, "")[:100000]
 
     label = {"review": "To rank", "skip-hint": "To rank", "unread": "Unread", "in-progress": "In progress", "seen-skip": "Seen (Skip)"}
     rows = []
