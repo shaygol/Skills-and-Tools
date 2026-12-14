@@ -47,7 +47,7 @@ tr.row{cursor:pointer}tr.row:hover td{background:color-mix(in srgb,var(--line) 3
 td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18px 34px;background:color-mix(in srgb,var(--line) 18%,transparent)}
 .det h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:14px 0 4px}
 .det ul{margin:0;padding-left:18px}.det dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px;margin:0}
-.det dt{color:var(--mut)}.det dd{margin:0}.desc{white-space:pre-wrap;max-width:900px;max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:4px}
+.det dt{color:var(--mut)}.det dd{margin:0}.desc.post p{margin:0 0 10px}.desc.post h4{margin:14px 0 4px;font-size:13px}.desc.post ul{margin:0 0 10px;padding-left:20px}.desc.post li{margin:2px 0}.desc{white-space:pre-wrap;max-width:900px;max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:4px}
 .q{border-left:3px solid var(--maybe);padding-left:8px}
 .acts{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
 .acts button{font-size:12px;padding:4px 9px;cursor:pointer}
@@ -213,6 +213,19 @@ function copyAction(btn,txt,id,localTag){
 }
 let toastTimer=null;
 function toast(msg,undo){const t=document.getElementById("toast");t.textContent="";t.appendChild(el("span",msg));const u=el("button","Undo");u.type="button";u.onclick=()=>{undo();t.hidden=true};t.appendChild(u);t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true},8000)}
+function renderPosting(text,box){
+ const lines=text.split(/\r?\n/).map(l=>l.trim());let ul=null,para=[];
+ const flush=()=>{if(para.length){box.appendChild(el("p",para.join(" ")));para=[]}};
+ const isHead=(l,i)=>l.length<=60&&/^[A-Z0-9]/.test(l)&&!/[.,;?!]$/.test(l)&&l.split(" ").length<=8&&!/^[-*\u2022]\s/.test(l)&&(i===0||!lines[i-1])&&lines.slice(i+1).some(Boolean);
+ lines.forEach((l,i)=>{
+  if(!l){flush();ul=null;return}
+  let m;
+  if((m=/^#{1,4}\s+(.*)$/.exec(l))){flush();ul=null;box.appendChild(el("h4",m[1]));return}
+  if((m=/^[-*\u2022]\s+(.*)$/.exec(l))){flush();if(!ul){ul=el("ul");box.appendChild(ul)}ul.appendChild(el("li",m[1]));return}
+  ul=null;
+  if(isHead(l,i)){flush();box.appendChild(el("h4",l.replace(/:$/,"")));return}
+  para.push(l)});
+ flush()}
 function shortDesc(desc){if(!desc)return "";const lines=desc.split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!/^(about the (role|job|team)|job description|overview|position summary):?$/i.test(s));const txt=lines.join(" ").replace(/\s+/g," ").trim();if(txt.length<=340)return txt;const cut=txt.slice(0,340).replace(/\s+\S*$/,"");return cut+"\u2026"}
 function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.dataset.v=r.v;td.colSpan=cols.length+1;tr.appendChild(td);
  const ab=el("div",null,"acts");
@@ -240,7 +253,7 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.dataset.v=r.v;td.
   r.conns.list.forEach(c=>{const li=el("li");li.appendChild(document.createTextNode(c.name+(c.role?" — "+c.role:"")+" "));
    if(/^https:\/\/[^\s"'<>]+$/.test(c.url||"")){const a=el("a","LinkedIn");a.href=c.url;a.target="_blank";a.rel="noopener noreferrer";li.appendChild(a)}ul.appendChild(li)});td.appendChild(ul)}
  if(r.hints!==r.why)section(td,"Pre-filter hints",r.hints);
- const pt=el("details",null,"full");pt.appendChild(el("summary","Full posting text"));pt.appendChild(el("div",r.desc||"Posting text not available.","desc"));td.appendChild(pt);return tr}
+ const pt=el("details",null,"full");pt.appendChild(el("summary","Full posting text"));{const dv=el("div",null,"desc post");if(r.desc)renderPosting(r.desc,dv);else dv.textContent="Posting text not available.";pt.appendChild(dv)};td.appendChild(pt);return tr}
 function render(){
  const showV=filter==="All"||filter==="Pinned";
  {const pb=document.querySelector('#bar button[data-f="Pinned"]'),n=DATA.rows.filter(r=>pins.has(r.id)).length;pb.textContent="Pinned ("+n+")";pb.classList.toggle("zero",!n)}
