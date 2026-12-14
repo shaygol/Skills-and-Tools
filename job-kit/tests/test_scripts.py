@@ -150,7 +150,8 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual(v["1000000001"]["strengths"], ["C++", "DPDK"])
         self.assertEqual(v["1000000003"]["question"], "Is there a shuttle?")
         self.assertNotIn("9999999999", v)
-        self.assertIn("Apply 1, Maybe 1, Skip 1", data["summary"])
+        self.assertEqual([sum(1 for r in data["rows"] if r["v"] == k) for k in ("Apply", "Maybe", "Skip")], [1, 1, 1])
+        self.assertIn("10 postings", data["summary"])
         self.assertTrue(v["1000000001"]["desc"].startswith("About the role"), "page shows the posting text, not its header")
 
     def test_result_page_refuses_skill_folder(self):
@@ -1158,7 +1159,7 @@ We offer: free lunch"""
             self.assertEqual(row["stack"], ["C++", "Linux"])
             self.assertEqual(row["requirements"], ["5+ years of C++"])
             self.assertEqual(row["nice_to_have"], ["Rust"])
-            self.assertEqual(data["brief"], "1 posting: 1 To rank", "short summary for phones: plural and non-zero counts only")
+            self.assertEqual(data["brief"], "1 posting", "summary does not repeat the filter chip counts")
         finally:
             shutil.rmtree(tmp, True)
 

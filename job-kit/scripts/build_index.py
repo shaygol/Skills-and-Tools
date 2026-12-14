@@ -326,7 +326,7 @@ button.ctl,a.ctl,select.ctl{padding:4px 10px;border:1px solid var(--line);border
 button.ctl:hover,a.ctl:hover{border-color:var(--acc);color:var(--acc)}
 .subbar{background:var(--bg);border-bottom:1px solid var(--line);padding:6px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
 .pills{display:flex;gap:6px;align-items:center;color:var(--mut)}
-.pill{padding:1px 7px;border-radius:10px;border:1px solid var(--line);font-size:11.5px;font-weight:600}
+.pill{padding:1px 7px;border-radius:10px;border:1px solid var(--line);font-size:12px;font-weight:600}
 .pill.apply{color:var(--apply);border-color:var(--apply)}
 .pill.maybe{color:var(--maybe);border-color:var(--maybe)}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -386,7 +386,7 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
   <div class="right">
     <select class="ctl" id="docSel" title="Open document in this tab"></select>
     <a class="ctl" id="popOut" href="#" target="_blank" rel="noopener" title="Open current view in a new tab"><span class="ico">&#8599;</span><span class="lbl">Open in new tab</span></a>
-    <span id="gen" style="font-size:11.5px;color:var(--mut)"></span>
+    <span id="gen" style="font-size:12px;color:var(--mut)"></span>
     <button class="ctl" id="themeBtn" type="button"></button>
   </div>
 </header>

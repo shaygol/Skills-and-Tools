@@ -43,7 +43,7 @@ th{position:sticky;top:0;background:var(--bg);cursor:pointer;white-space:nowrap;
 .tag{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid currentColor;font-size:12px;font-weight:600;white-space:nowrap}
 .Apply{color:var(--apply)}.Apply-Pending{color:var(--apply);border-style:dashed}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
 td.n{max-width:520px;color:var(--mut)}a{color:var(--other)}.wrap{overflow-x:auto}
-tr.row{cursor:pointer}tr.row:hover td{background:color-mix(in srgb,var(--line) 35%,transparent)}
+tr.row{cursor:pointer}tr.row:hover td{background:color-mix(in srgb,var(--line) 20%,transparent)}
 td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18px 34px;background:color-mix(in srgb,var(--line) 18%,transparent)}
 .det h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:14px 0 4px}
 .det ul{margin:0;padding-left:18px}.det dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px;margin:0}
@@ -142,6 +142,8 @@ details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight
  .acts button.rej{flex:1 1 100%;margin-top:10px}
  .det dl{grid-template-columns:1fr}.det dd{margin-bottom:4px}
  .desc{max-height:none}
+ details.full summary{min-height:44px;line-height:44px}
+ #sl tr.row td,#ap tr.row td{overflow-wrap:anywhere}
 }
 </style>
 <header><button id="theme" type="button"></button><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
@@ -241,8 +243,8 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.dataset.v=r.v;td.
  if(!ph&&r.stack&&r.stack.length){td.appendChild(el("h3","Stack"));const st=el("div",null,"stack-tags");r.stack.forEach(t=>st.appendChild(el("span",t)));td.appendChild(st)}
  section(td,"Question for the recruiter",r.question,"q");section(td,"Notes",r.notes);
  td.appendChild(el("h3","Listing"));const dl=el("dl");
- [["Source",r.source],["Posted",r.posted],["Level check",r.level],
-  ["Location check",r.loccheck],...(ph?[]:[["Commute",r.commute]]),["Required lines matched",r.required?r.matched+" of "+r.required:"n/a"],["Job ID",r.id]].forEach(([k,v])=>{if(v){dl.appendChild(el("dt",k));dl.appendChild(el("dd",v))}});
+ [["Source",r.source],["Posted",r.posted],["Level check",r.level==="ok"?"":r.level],
+  ["Location check",r.loccheck==="ok"?"":r.loccheck],...(ph?[]:[["Commute",r.commute]]),["Required lines matched",r.required?r.matched+" of "+r.required:"n/a"],["Job ID",r.id]].forEach(([k,v])=>{if(v){dl.appendChild(el("dt",k));dl.appendChild(el("dd",v))}});
  td.appendChild(dl);
  if(r.office){const o=r.office;td.appendChild(el("h3","Office and train"));const d2=el("dl");
   [["Office",o.address||o.query],["Located by",o.source],["Nearest station",o.station],["Walk",o.walk_m!=null?o.walk_m+" m, about "+o.walk_min+" min ("+o.method+")":""],["Status",o.status==="ok"?"":o.status]]
@@ -252,7 +254,7 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.dataset.v=r.v;td.
  if(r.conns&&r.conns.list&&r.conns.list.length){td.appendChild(el("h3","1st-degree connections ("+r.conns.count+")"));const ul=el("ul");
   r.conns.list.forEach(c=>{const li=el("li");li.appendChild(document.createTextNode(c.name+(c.role?" — "+c.role:"")+" "));
    if(/^https:\/\/[^\s"'<>]+$/.test(c.url||"")){const a=el("a","LinkedIn");a.href=c.url;a.target="_blank";a.rel="noopener noreferrer";li.appendChild(a)}ul.appendChild(li)});td.appendChild(ul)}
- if(r.hints!==r.why)section(td,"Pre-filter hints",r.hints);
+ if(r.hints&&!(r.why||"").includes(r.hints))section(td,"Pre-filter hints",r.hints);
  const pt=el("details",null,"full");pt.appendChild(el("summary","Full posting text"));{const dv=el("div",null,"desc post");if(r.desc)renderPosting(r.desc,dv);else dv.textContent="Posting text not available.";pt.appendChild(dv)};td.appendChild(pt);return tr}
 function render(){
  const showV=filter==="All"||filter==="Pinned";
@@ -337,7 +339,7 @@ const asum=()=>{const c=f=>APPS.filter(f).length;return APPS.length+" applicatio
 if(DATA.apps){const ab=document.getElementById("apbar");
  [["Active","Active"],["Due","Follow-up due"],["Closed","Closed"],["All","All"]].forEach(([k,n])=>{const b=el("button");b.dataset.a=k;
   const c=k==="All"?APPS.length:APPS.filter(a=>k==="Active"?a.active:k==="Due"?a.due:!a.active).length;b.textContent=n+" ("+c+")";b.onclick=()=>{af=k;arender()};ab.appendChild(b)});
- const s2=el("input");s2.placeholder="Search company, role, contact, notes";s2.oninput=e=>{aq=e.target.value.toLowerCase();arender()};ab.appendChild(s2);
+ const s2=el("input");s2.placeholder="Search company, role, contact, notes";s2.setAttribute("aria-label","Search applications");s2.oninput=e=>{aq=e.target.value.toLowerCase();arender()};ab.appendChild(s2);
  const ah=document.getElementById("aphead");acols.forEach(([n,k])=>{const th=el("th",n);th.onclick=()=>{ad=ak===k?-ad:1;ak=k;arender()};ah.appendChild(th)});
  if(APPS.some(a=>a.due))af="Due";arender()}
 // tabs: shortlist and/or applications
@@ -475,12 +477,9 @@ def main():
             if clist:
                 rows[-1]["conns"] = {"count": len(clist), "list": clist[:5]}
     n = lambda x: sum(1 for r in rows if r["v"] == x)
-    ap_note = f"Apply-Pending {n('Apply-Pending')}, " if n("Apply-Pending") else ""
-    summary = (f"{len(rows)} posting{'' if len(rows) == 1 else 's'}. Apply {n('Apply')}, {ap_note}Maybe {n('Maybe')}, Skip {n('Skip')}, "
-               f"to rank {n('To rank')}, unread {n('Unread')}, in progress {n('In progress')}. "
+    summary = (f"{len(rows)} posting{'' if len(rows) == 1 else 's'}. "
                f"Read {pf['read']} file{'' if pf['read'] == 1 else 's'}, {pf.get('reposts_merged', 0)} reposts merged.")
-    parts = [f"{n(k)} {k}" for k in ("Apply", "Apply-Pending", "Maybe", "To rank", "Unread", "In progress") if n(k)]
-    brief = f"{len(rows)} posting{'' if len(rows) == 1 else 's'}" + (": " + ", ".join(parts) if parts else "")
+    brief = f"{len(rows)} posting{'' if len(rows) == 1 else 's'}"
     payload = {"rows": rows, "summary": summary if a.prefilter else "", "brief": brief if a.prefilter else ""}
     if apps is not None:
         payload["apps"] = apps
