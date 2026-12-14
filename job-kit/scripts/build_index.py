@@ -363,6 +363,10 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
   .docCard td{border:none;padding:3px 0}
   .docCard td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
   .docCard td[data-k="fit"]{display:none}
+  /* Section tabs move to a bottom bar, where a thumb reaches them. */
+  nav.seg{position:fixed;left:8px;right:8px;bottom:8px;z-index:5;justify-content:space-around;flex-wrap:nowrap;background:var(--card);box-shadow:0 2px 12px rgba(0,0,0,.18);padding:4px}
+  nav.seg button{flex:1 1 0;padding:8px 4px;font-size:12.5px;text-align:center}
+  main{padding-bottom:64px}
 }
 </style>
 </head>

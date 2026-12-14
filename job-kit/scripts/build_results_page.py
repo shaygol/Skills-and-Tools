@@ -58,10 +58,12 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .tabs button.on{border-color:var(--line);background:var(--bg);font-weight:600}
 .st{margin-left:6px;font-weight:500}td.d{white-space:nowrap}.due{color:var(--due);font-weight:600}.mut{color:var(--mut)}
 .tl{list-style:none;padding-left:0!important}.tl li{padding:2px 0}.tl b{font-weight:600;display:inline-block;min-width:92px;color:var(--mut)}
+.chips,.det-btn{display:none}.count{padding:0 20px 6px;color:var(--mut);font-size:13px}
 .stack-tags{display:flex;flex-wrap:wrap;gap:4px}.stack-tags span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut)}
 details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight:600}
 /* Phones: each row becomes a card, every cell carries its column name, the filter bar scrolls sideways. */
 @media(max-width:720px){
+ *{box-sizing:border-box}
  header{padding:12px 14px}#theme{position:static;margin-bottom:8px}h1{font-size:17px}
  .bar{flex-wrap:nowrap;overflow-x:auto;padding:10px 14px;-webkit-overflow-scrolling:touch}
  .bar button,.bar span{flex:none}.bar input{min-width:0;width:100%;flex:0 0 100%;order:-1}
@@ -70,21 +72,42 @@ details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight
  thead{display:none}
  table,tbody,td{display:block;width:100%}
  tr{display:block}
- tr.row{border:1px solid var(--line);border-radius:10px;margin:10px 12px;padding:8px 12px;background:var(--bg)}
- tr.row td{border:none;padding:2px 0;max-width:none}
- tr.row td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+ tr.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 0;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;margin:12px 12px;padding:12px 14px;background:var(--bg)}
+ tr.row[data-v="Apply"],tr.row[data-v="Apply-Pending"]{border-left-color:var(--apply)}
+ tr.row[data-v="Maybe"]{border-left-color:var(--maybe)}
+ tr.row[data-v="Skip"]{opacity:.7}
+ tr.row td{border:none;padding:0;max-width:none;width:auto}
  tr.row td.tw{display:none}
- tr.row td.d{white-space:normal}
- tr.det{margin:-6px 12px 10px;border:1px solid var(--line);border-top:none;border-radius:0 0 10px 10px;background:var(--bg)}
- tr.det>td{padding:6px 12px 14px}
+ tr.row td[data-label]::before{content:none}
+ tr.row td[data-label="Verdict"]{order:1}
+ tr.row td[data-label="Commute"]{order:2;font-size:12px;color:var(--mut)}
+ tr.row td[data-label="Score"]{order:3;margin-left:6px;font-size:13px}
+ tr.row td[data-label="Pick"]{order:4;margin-left:auto}
+ tr.row td[data-label="Company"]{order:5;width:100%;margin-top:10px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--other)}
+ tr.row td[data-label="Role"]{order:6;width:100%;font-size:17px;font-weight:700;line-height:1.3}
+ tr.row td[data-label="Location / mode"]{order:7;width:100%;margin-top:6px;color:var(--mut)}
+ tr.row td[data-label="Years asked"]{order:8;width:100%;color:var(--mut)}
+ tr.row td[data-label="Years asked"]::before{content:"Years asked: ";display:inline}
+ tr.row td[data-label="Why"]{order:9;width:100%;margin-top:6px;color:var(--fg);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+ tr.row td[data-label="Link"]{order:10;width:100%;margin-top:12px;display:flex;gap:8px}
+ tr.row td[data-label="Link"] a{flex:1;text-align:center;background:var(--other);color:#fff;border-radius:8px;padding:9px 12px;font-weight:600;text-decoration:none}
+ tr.row td[data-label="Link"] a:empty{display:none}
+ .det-btn{display:inline-block}
+ .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+ .chips span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 8px;color:var(--mut)}
+ tr.det{margin:-6px 12px 12px;border:1px solid var(--line);border-top:none;border-radius:0 0 12px 12px;background:var(--bg)}
+ tr.det>td{padding:6px 14px 14px}
  .det dl{grid-template-columns:1fr}.det dd{margin-bottom:4px}
  .desc{max-height:none}
  .acts button{flex:1 1 auto}
+ .bar button{border-radius:999px;padding:6px 13px}
+ .count{padding:0 14px 6px}
+ .wrap{padding-bottom:70px}
 }
 </style>
 <header><button id="theme" type="button"></button><h1>__TITLE__</h1><div class="sub" id="sub"></div></header>
 <nav class="tabs" id="tabs" hidden></nav>
-<section id="sl"><div class="bar" id="bar"></div>
+<section id="sl"><div class="bar" id="bar"></div><div class="count" id="count"></div>
 <div class="wrap"><table><thead><tr id="head"><th></th></tr></thead><tbody id="body"></tbody></table></div></section>
 <section id="ap" hidden><div class="bar" id="apbar"></div>
 <div class="wrap"><table><thead><tr id="aphead"><th></th></tr></thead><tbody id="apbody"></tbody></table></div></section>
@@ -163,6 +186,7 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");td.colSpan=cols.leng
  const pt=el("details",null,"full");pt.appendChild(el("summary","Full posting text"));pt.appendChild(el("div",r.desc||"Posting text not available.","desc"));td.appendChild(pt);return tr}
 function render(){
  const showV=filter==="All";
+ document.getElementById("count").textContent="Showing "+DATA.rows.filter(r=>(filter==="All"||r.v===filter)&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q))).length+" of "+DATA.rows.length;
  document.querySelectorAll("#head .vcol").forEach(th=>th.hidden=!showV);
  document.querySelectorAll("#bar button[data-f]").forEach(b=>b.classList.toggle("on",b.dataset.f===filter));
  document.querySelectorAll("#bar button[data-c]").forEach(b=>b.classList.toggle("on",b.dataset.c===cf));
@@ -176,11 +200,13 @@ function render(){
   cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};pc.appendChild(cb);
   if(showV){const t=cell(tr,"","vcol");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag)}
   const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";sc.style.color=r.score>=7.5?"var(--apply)":r.score>=5.5?"var(--maybe)":"var(--mut)";
-  const rc=cell(tr,r.title);let pend="";try{pend=(JSON.parse(localStorage.getItem("shortlist-pending")||"{}"))[r.id]||""}catch(e){}
+  tr.dataset.v=r.v;const rc=cell(tr,r.title);
+  if(r.stack&&r.stack.length){const ch=el("div",null,"chips");r.stack.slice(0,6).forEach(t=>ch.appendChild(el("span",t)));rc.appendChild(ch)}let pend="";try{pend=(JSON.parse(localStorage.getItem("shortlist-pending")||"{}"))[r.id]||""}catch(e){}
  const stVal=(r.app&&r.app.status)||pend;if(stVal){const b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=stVal;b.title=r.app?"Application tracked":"Marked locally (paste copied prompt in chat to save)";rc.appendChild(b)}
   const cc=cell(tr,r.company);if(r.conns&&r.conns.count){const cb2=document.createElement("span");cb2.className="tag st Apply";cb2.textContent=r.conns.count+" conn";cb2.title=r.conns.list.slice(0,3).map(c=>c.name+(c.role?" ("+c.role+")":"")).join(" | ");cc.appendChild(cb2)}
   cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.why,"n");
-  const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open";l.appendChild(a)}
+  const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open job \u2197";l.appendChild(a)}
+  const db=el("button",open.has(r.id)?"Hide details":"Details","det-btn ctl");db.type="button";db.onclick=e=>{e.stopPropagation();open.has(r.id)?open.delete(r.id):open.add(r.id);render()};l.appendChild(db)
   labelCells(tr,showV?["","Pick","Verdict","Score","Role","Company","Location / mode","Commute","Years asked","Why","Link"]:["","Pick","Score","Role","Company","Location / mode","Commute","Years asked","Why","Link"]);
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
 // Phones show each row as a card: the column name goes on every cell (CSS prints it).
