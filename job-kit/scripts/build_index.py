@@ -574,7 +574,7 @@ function renderSubbar() {
     `<span class="pill">${c.Skip} Skip</span>`,
     c.seen_skip ? `<span class="pill">${c.seen_skip} seen-skip</span>` : ""
   ].filter(Boolean).join("");
-  subbar.innerHTML = `<span style="color:var(--mut)">Run:</span>${runPills}<div class="pills" style="margin-left:auto">${countsHtml}</div>`;
+  subbar.innerHTML = `<span style="color:var(--mut)">Run:</span>${runPills}${state.view === "shortlist" ? "" : `<div class="pills" style="margin-left:auto">${countsHtml}</div>`}`;
   subbar.querySelectorAll("button[data-r]").forEach(b => {
     b.onclick = () => { state.runIdx = Number(b.dataset.r); render(); };
   });
