@@ -66,6 +66,8 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 #toast{position:fixed;left:12px;right:12px;bottom:12px;z-index:9;display:flex;align-items:center;gap:12px;background:var(--fg);color:var(--bg);border-radius:10px;padding:8px 8px 8px 14px}
 #toast[hidden]{display:none}#toast button{margin-left:auto;background:transparent;color:inherit;border:1px solid currentColor;min-height:44px}
 .acts button.rej{color:var(--due)}
+button.pin{display:inline-flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;padding:4px;border:none;background:transparent;color:var(--mut);cursor:pointer}
+button.pin[aria-pressed="true"]{color:var(--maybe)}
 .stack-tags{display:flex;flex-wrap:wrap;gap:4px}.stack-tags span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut)}
 details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight:600}
 /* Phones: each row is a card. The verdict is a pill, the title leads, filters stay in view. */
@@ -101,6 +103,8 @@ details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight
  #sl tr.row td[data-label="Score"]::before{content:"Score ";display:inline;font-weight:400;color:var(--mut)}
  #sl tr.row td[data-label="Score"]::after{content:" / 10";font-weight:400;color:var(--mut)}
  #sl tr.row td[data-label="Pick"],#pickBtn{display:none!important}
+ #sl tr.row td[data-label="Pin"]{order:4;margin-left:auto}
+ button.pin{min-width:44px;min-height:44px}
  #sl tr.row td[data-label="Role"]{order:5;width:100%;margin-top:8px;font-size:17px;font-weight:700;line-height:1.3}
  #sl tr.row td[data-label="Company"]{order:6;width:100%;color:var(--mut);font-size:14px}
  #sl tr.row td[data-label="Location / mode"]{order:7;width:100%;margin-top:6px;color:var(--mut)}
@@ -152,7 +156,14 @@ if(location.search.includes("embed=1")){document.documentElement.classList.add("
  // Inside the jobs hub the hub's theme wins; it is not saved as this page's own choice.
  addEventListener("message",e=>{const d=e.data;if(e.source===parent&&d&&d.type==="jobs-hub-theme"&&(d.theme==="dark"||d.theme==="light")){t=d.theme;apply()}});
  if(parent!==window)parent.postMessage({type:"jobs-hub-theme-request"},"*")})();
-const cols=[["Pick",null],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Why","why"],["Link",null]];
+const cols=[["Pick",null],["Pin",null],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute"],["Years asked","years"],["Why","why"],["Link",null]];
+const pins=new Set();try{JSON.parse(localStorage.getItem("shortlist-pins")||"[]").forEach(x=>pins.add(x))}catch(e){}
+function savePins(){try{localStorage.setItem("shortlist-pins",JSON.stringify([...pins]))}catch(e){}}
+function starSvg(on){const NS="http://www.w3.org/2000/svg",v=document.createElementNS(NS,"svg");v.setAttribute("viewBox","0 0 24 24");v.setAttribute("width","20");v.setAttribute("height","20");v.setAttribute("aria-hidden","true");
+ const p=document.createElementNS(NS,"path");p.setAttribute("d","M12 2.5l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 18.3l-6.2 3.3L7 14.7 2 9.8l6.9-1z");p.setAttribute("fill",on?"currentColor":"none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","2");p.setAttribute("stroke-linejoin","round");v.appendChild(p);return v}
+function pinBtn(r){const on=pins.has(r.id),b=document.createElement("button");b.type="button";b.className="pin";b.setAttribute("aria-pressed",on?"true":"false");b.setAttribute("aria-label",(on?"Unpin ":"Pin ")+r.title);b.title=on?"Unpin":"Pin";b.appendChild(starSvg(on));
+ b.onclick=e=>{e.stopPropagation();on?pins.delete(r.id):pins.add(r.id);savePins();render()};return b}
+const fmatch=r=>(filter==="All"||(filter==="Pinned"?pins.has(r.id):r.v===filter))&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q));
 let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
 const order={Apply:0,"Apply-Pending":1,Maybe:2,Skip:4,"To rank":3,Unread:5,"In progress":6,"Seen (Skip)":7};
 DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000-(r.score??0)*10+i*0.001;r.m=r.required?r.matched/r.required:0;});
@@ -164,6 +175,7 @@ const bar=document.getElementById("bar");
  if((f==="Seen (Skip)"||f==="Apply-Pending")&&!cnt(f))return;
  const b=document.createElement("button");b.textContent=f+(f==="All"?" ("+DATA.rows.length+")":" ("+cnt(f)+")");
  b.onclick=()=>{filter=f;render()};b.dataset.f=f;if(f!=="All"&&!cnt(f))b.className="zero";bar.appendChild(b)});
+{const pb=document.createElement("button");pb.dataset.f="Pinned";pb.onclick=()=>{filter="Pinned";render()};bar.appendChild(pb)}
 const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM[r.commute]||"Far");
 const sep=document.createElement("span");sep.textContent="Commute:";sep.style.marginLeft="8px";sep.style.color="var(--mut)";bar.appendChild(sep);
 ["All","Near","Train","Far"].forEach(f=>{const b=document.createElement("button");b.dataset.c=f;
@@ -222,12 +234,13 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.dataset.v=r.v;td.
  section(td,"Pre-filter hints",r.hints);
  const pt=el("details",null,"full");pt.appendChild(el("summary","Full posting text"));pt.appendChild(el("div",r.desc||"Posting text not available.","desc"));td.appendChild(pt);return tr}
 function render(){
- const showV=filter==="All";
- document.getElementById("count").textContent="Showing "+DATA.rows.filter(r=>(filter==="All"||r.v===filter)&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q))).length+" of "+DATA.rows.length;
+ const showV=filter==="All"||filter==="Pinned";
+ {const pb=document.querySelector('#bar button[data-f="Pinned"]'),n=DATA.rows.filter(r=>pins.has(r.id)).length;pb.textContent="Pinned ("+n+")";pb.classList.toggle("zero",!n)}
+ document.getElementById("count").textContent="Showing "+DATA.rows.filter(fmatch).length+" of "+DATA.rows.length;
  document.querySelectorAll("#head .vcol").forEach(th=>th.hidden=!showV);
  document.querySelectorAll("#bar button[data-f]").forEach(b=>b.classList.toggle("on",b.dataset.f===filter));
  document.querySelectorAll("#bar button[data-c]").forEach(b=>b.classList.toggle("on",b.dataset.c===cf));
- const rows=DATA.rows.filter(r=>(filter==="All"||r.v===filter)&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q)));
+ const rows=DATA.rows.filter(fmatch);
  rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];return (x>y?1:x<y?-1:0)*dir});
  const body=document.getElementById("body");body.textContent="";
  if(!rows.length){const tr=el("tr"),td=el("td","No postings match these filters. ","mut");td.colSpan=cols.length+1;td.style.padding="16px 14px";const cb=el("button","Clear filters");cb.type="button";cb.style.minHeight="44px";cb.onclick=()=>{filter="All";cf="All";q="";s.value="";render()};td.appendChild(cb);tr.appendChild(td);body.appendChild(tr)}
@@ -235,7 +248,7 @@ function render(){
   cell(tr,open.has(r.id)?"\u25BE":"\u25B8","tw");
   tr.onclick=e=>{if(e.target.closest("a,input"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};
   const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);
-  cb.setAttribute("aria-label","Pick "+r.title);cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};const lb=el("label",null,"pk");lb.appendChild(cb);lb.appendChild(el("span","Pick"));pc.appendChild(lb);
+  cb.setAttribute("aria-label","Pick "+r.title);cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};const lb=el("label",null,"pk");lb.appendChild(cb);lb.appendChild(el("span","Pick"));pc.appendChild(lb);const pn=cell(tr,"");pn.appendChild(pinBtn(r));
   {const t=cell(tr,"","vcol");if(!showV)t.classList.add("vhide");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag)}
   const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";sc.style.color=r.score>=7.5?"var(--apply)":r.score>=5.5?"var(--maybe)":"var(--mut)";
   tr.dataset.v=r.v;const rc=cell(tr,r.title);
@@ -246,7 +259,7 @@ function render(){
   cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""));cell(tr,r.years||"n/a");cell(tr,r.why,"n");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open job";l.appendChild(a)}
   const db=el("button",open.has(r.id)?"Hide details":"Details","det-btn ctl");db.type="button";db.setAttribute("aria-expanded",open.has(r.id)?"true":"false");db.onclick=e=>{e.stopPropagation();open.has(r.id)?open.delete(r.id):open.add(r.id);render()};l.appendChild(db)
-  labelCells(tr,["","Pick","Verdict","Score","Role","Company","Location / mode","Commute","Years asked","Why","Link"]);
+  labelCells(tr,["","Pick","Pin","Verdict","Score","Role","Company","Location / mode","Commute","Years asked","Why","Link"]);
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
 // Phones show each row as a card: the column name goes on every cell (CSS prints it).
 function labelCells(tr,names){[...tr.children].forEach((td,i)=>{td.dataset.label=names[i]||""})}

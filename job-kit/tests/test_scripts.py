@@ -1151,6 +1151,8 @@ We offer: free lunch"""
             html = h.read(page)
             self.assertIn('#sl tr.row td[data-label="Verdict"]', html, "phone card rules must be scoped to the shortlist, not the Applications table")
             self.assertIn("#ap tr.row", html)
+            self.assertIn("shortlist-pins", html, "pins are kept in the browser, not in any file")
+            self.assertIn('dataset.f="Pinned"', html)
             _, data = h.page_data(html)
             row = data["rows"][0]
             self.assertEqual(row["stack"], ["C++", "Linux"])
