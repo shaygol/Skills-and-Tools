@@ -29,13 +29,14 @@ PAGE = r"""<!doctype html><html lang="en"><meta charset="utf-8"><title>__TITLE__
 :root{--bg:#fff;--fg:#1b1f24;--mut:#59636e;--line:#d8dee4;--apply:#1a7f37;--maybe:#9a6700;--skip:#8c959f;--other:#0969da}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--line:#30363d;--apply:#3fb950;--maybe:#d29922;--skip:#7d8590;--other:#58a6ff}}
 :root[data-theme="dark"]{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--line:#30363d;--apply:#3fb950;--maybe:#d29922;--skip:#7d8590;--other:#58a6ff}
+:root{--on:#fff}:root[data-theme="dark"]{--on:#0d1117}@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--on:#0d1117}}
 :root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
 body{font:14px/1.45 system-ui,sans-serif;margin:0;background:var(--bg);color:var(--fg)}
 header{padding:16px 20px;border-bottom:1px solid var(--line);position:relative}
 #theme{position:absolute;top:14px;right:20px}h1{font-size:18px;margin:0 0 4px}
 .sub{color:var(--mut);font-size:13px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px;align-items:center}
-button,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
+button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
 button.on{border-color:var(--fg);font-weight:600}input{min-width:220px}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{position:sticky;top:0;background:var(--bg);cursor:pointer;white-space:nowrap;font-size:12px;color:var(--mut)}
@@ -92,23 +93,33 @@ details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight
  tr.row:has(+tr.det){margin-bottom:0;border-radius:12px 12px 0 0;border-bottom-color:var(--line)}
  tr.row td{border:none;padding:0;max-width:none;width:auto}
  tr.row td.tw{display:none}
- tr.row td[data-label]::before{content:none}
- tr.row td[data-label="Verdict"]{order:1;display:block}
- tr.row td[data-label="Commute"]{order:2;margin-left:8px;font-size:13px;color:var(--mut)}
- tr.row td[data-label="Commute"]::before{content:"Commute: ";display:inline}
- tr.row td[data-label="Score"]{order:3;margin-left:8px;font-size:13px}
- tr.row td[data-label="Score"]::before{content:"Score ";display:inline;font-weight:400;color:var(--mut)}
- tr.row td[data-label="Score"]::after{content:" / 10";font-weight:400;color:var(--mut)}
- tr.row td[data-label="Pick"],#pickBtn{display:none!important}
- tr.row td[data-label="Role"]{order:5;width:100%;margin-top:8px;font-size:17px;font-weight:700;line-height:1.3}
- tr.row td[data-label="Company"]{order:6;width:100%;color:var(--mut);font-size:14px}
- tr.row td[data-label="Location / mode"]{order:7;width:100%;margin-top:6px;color:var(--mut)}
- tr.row td[data-label="Years asked"]{order:8;width:100%;color:var(--mut)}
- tr.row td[data-label="Years asked"]::before{content:"Years asked: ";display:inline}
- tr.row td[data-label="Why"]{order:9;width:100%;margin-top:6px;color:var(--fg);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
- tr.row td[data-label="Link"]{order:10;width:100%;margin-top:12px;display:flex;gap:8px}
- tr.row td[data-label="Link"] a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;background:var(--other);color:#fff;border-radius:8px;padding:0 12px;font-weight:600;text-decoration:none}
- tr.row td[data-label="Link"] a:empty{display:none}
+ #sl tr.row td[data-label]::before{content:none}
+ #sl tr.row td[data-label="Verdict"]{order:1;display:block}
+ #sl tr.row td[data-label="Commute"]{order:2;margin-left:8px;font-size:13px;color:var(--mut)}
+ #sl tr.row td[data-label="Commute"]::before{content:"Commute: ";display:inline}
+ #sl tr.row td[data-label="Score"]{order:3;margin-left:8px;font-size:13px}
+ #sl tr.row td[data-label="Score"]::before{content:"Score ";display:inline;font-weight:400;color:var(--mut)}
+ #sl tr.row td[data-label="Score"]::after{content:" / 10";font-weight:400;color:var(--mut)}
+ #sl tr.row td[data-label="Pick"],#pickBtn{display:none!important}
+ #sl tr.row td[data-label="Role"]{order:5;width:100%;margin-top:8px;font-size:17px;font-weight:700;line-height:1.3}
+ #sl tr.row td[data-label="Company"]{order:6;width:100%;color:var(--mut);font-size:14px}
+ #sl tr.row td[data-label="Location / mode"]{order:7;width:100%;margin-top:6px;color:var(--mut)}
+ #sl tr.row td[data-label="Years asked"]{order:8;width:100%;color:var(--mut)}
+ #sl tr.row td[data-label="Years asked"]::before{content:"Years asked: ";display:inline}
+ #sl tr.row td[data-label="Why"]{order:9;width:100%;margin-top:6px;color:var(--fg);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+ #sl tr.row td[data-label="Link"]{order:10;width:100%;margin-top:12px;display:flex;gap:8px}
+ #sl tr.row td[data-label="Link"] a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;background:var(--other);color:var(--on);border-radius:8px;padding:0 12px;font-weight:600;text-decoration:none}
+ #sl tr.row td[data-label="Link"] a:empty{display:none}
+ #ap tr.row{display:flex;flex-wrap:wrap;gap:4px 0}
+ #ap tr.row td{width:100%;border:none;padding:0}
+ #ap tr.row td.tw{display:none}
+ #ap tr.row td[data-label]::before{content:attr(data-label) ": ";color:var(--mut);font-weight:400}
+ #ap tr.row td[data-label="Status"]{order:1;width:auto}
+ #ap tr.row td[data-label="Status"]::before,#ap tr.row td[data-label="Role"]::before,#ap tr.row td[data-label="Company"]::before{content:none}
+ #ap tr.row td[data-label="Role"]{order:2;margin-top:6px;font-size:17px;font-weight:700;line-height:1.3}
+ #ap tr.row td[data-label="Company"]{order:3;color:var(--mut);font-size:14px}
+ #ap tr.row td[data-label="Next step"]{order:4;margin-top:8px}
+ #ap tr.row td[data-label="Applied"],#ap tr.row td[data-label="Sent via"],#ap tr.row td[data-label="To"],#ap tr.row td[data-label="Resume sent"],#ap tr.row td[data-label="Updated"]{order:5;color:var(--mut);font-size:13px}
  .det-btn{display:inline-block;flex:0 0 124px;min-height:44px}
  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
  .chips span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 8px;color:var(--mut)}
@@ -219,6 +230,7 @@ function render(){
  const rows=DATA.rows.filter(r=>(filter==="All"||r.v===filter)&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q)));
  rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];return (x>y?1:x<y?-1:0)*dir});
  const body=document.getElementById("body");body.textContent="";
+ if(!rows.length){const tr=el("tr"),td=el("td","No postings match these filters. ","mut");td.colSpan=cols.length+1;td.style.padding="16px 14px";const cb=el("button","Clear filters");cb.type="button";cb.style.minHeight="44px";cb.onclick=()=>{filter="All";cf="All";q="";s.value="";render()};td.appendChild(cb);tr.appendChild(td);body.appendChild(tr)}
  rows.forEach(r=>{const tr=document.createElement("tr");tr.className="row";
   cell(tr,open.has(r.id)?"\u25BE":"\u25B8","tw");
   tr.onclick=e=>{if(e.target.closest("a,input"))return;open.has(r.id)?open.delete(r.id):open.add(r.id);render()};

@@ -1148,7 +1148,10 @@ We offer: free lunch"""
             page = os.path.join(tmp, "shortlist.html")
             code, _, err = h.run_main(h.load("build_results_page"), ["--prefilter", os.path.join(out, "prefilter.json"), "--out", page])
             self.assertEqual(code, 0, err)
-            _, data = h.page_data(h.read(page))
+            html = h.read(page)
+            self.assertIn('#sl tr.row td[data-label="Verdict"]', html, "phone card rules must be scoped to the shortlist, not the Applications table")
+            self.assertIn("#ap tr.row", html)
+            _, data = h.page_data(html)
             row = data["rows"][0]
             self.assertEqual(row["stack"], ["C++", "Linux"])
             self.assertEqual(row["requirements"], ["5+ years of C++"])
