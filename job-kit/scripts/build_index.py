@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import parse_config, refuse_inside_skill
+from _common import parse_config, refuse_inside_skill, skill_version
 
 
 def parse_config_paths(config_path: Path | None) -> dict[str, str]:
@@ -277,6 +277,7 @@ def gather_docs(root: Path, config_path: Path | None) -> list[dict]:
 def gather_workspace(root: Path, config_path: Path | None) -> dict:
     return {
         "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "version": skill_version(),
         "triage_runs": gather_triage_runs(root),
         "applications": gather_applications(root),
         "prep": gather_prep(root),
@@ -317,6 +318,7 @@ body{display:flex;flex-direction:column}
 header{background:var(--card);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .left,.right,.seg{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 h1{margin:0 4px 0 0;font-size:16px;font-weight:700;letter-spacing:-.01em}
+.ver{font-size:11.5px;font-family:ui-monospace,Consolas,monospace;color:var(--mut);background:var(--tag-bg);padding:1px 7px;border-radius:10px;border:1px solid var(--line)}
 .seg{background:var(--bg);padding:3px;border-radius:8px;border:1px solid var(--line);gap:2px}
 .seg button{border:none;background:transparent;padding:4px 10px;border-radius:6px;font-size:13px;color:var(--mut);cursor:pointer;font-weight:500}
 .seg button:hover{color:var(--fg)}
@@ -381,6 +383,7 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
 <header>
   <div class="left">
     <h1>Jobs Hub</h1>
+    <span id="ver" class="ver" title="job-kit version" hidden></span>
     <nav class="seg" id="nav"></nav>
   </div>
   <div class="right">
@@ -431,6 +434,8 @@ themeBtn.onclick = () => {
 };
 applyTheme();
 document.getElementById("gen").textContent = DATA.generated_at;
+const verEl = document.getElementById("ver");
+if (DATA.version) { verEl.textContent = DATA.version; verEl.hidden = false; }
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));

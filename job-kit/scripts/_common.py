@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import subprocess
 import sys
 
 
@@ -106,6 +107,38 @@ def policy_address_for(policies, company, city):
     if cinfo and cinfo.get("address"):
         return cinfo["address"]
     return entry.get("address") if entry else None
+
+
+def skill_version(skill_dir=None):
+    """Return the installed job-kit version tag (YY-MM-DD-<4hex>) or ''.
+
+    Reads VERSION next to SKILL.md first (written by package_skill.py and
+    update_skill.py for non-git installs), otherwise queries git for the last
+    commit touching this skill folder.
+    """
+    base = os.path.realpath(skill_dir or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    ver_file = os.path.join(base, "VERSION")
+    if os.path.isfile(ver_file):
+        try:
+            with open(ver_file, encoding="utf-8") as f:
+                first = f.readline().strip()
+            if first:
+                return first.split()[0]
+        except OSError:
+            pass
+    try:
+        r = subprocess.run(
+            ["git", "-C", base, "log", "-1", "--date=format:%y-%m-%d", "--format=%cd-%H", "--", "."],
+            capture_output=True, text=True, timeout=5,
+        )
+        out = r.stdout.strip()
+        if r.returncode == 0 and "-" in out:
+            date_part, sha = out.rsplit("-", 1)
+            if re.fullmatch(r"\d{2}-\d{2}-\d{2}", date_part) and len(sha) >= 4:
+                return f"{date_part}-{sha[:4].lower()}"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
 
 
 def maybe_rebuild_index(jobs_folder):

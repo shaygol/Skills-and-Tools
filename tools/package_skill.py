@@ -27,15 +27,20 @@ def package(name, out_dir):
              if f and os.path.isfile(os.path.join(REPO, f)) and not SKIP_PARTS & set(f.split("/"))]
     if not files:
         sys.exit(f"{name}: no files")
-    commit = git("rev-parse", "--short", "HEAD").strip()
+    raw = git("log", "-1", "--date=format:%y-%m-%d", "--format=%cd-%H", "--", name).strip()
+    if "-" in raw:
+        date_part, sha = raw.rsplit("-", 1)
+        version = f"{date_part}-{sha[:4].lower()}"
+    else:
+        version = git("rev-parse", "--short=4", "HEAD").strip()
     dirty = " (with uncommitted changes)" if git("status", "--porcelain", "--", name).strip() else ""
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, f"{name}.zip")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
             z.write(os.path.join(REPO, f), f)
-        z.writestr(f"{name}/VERSION", f"{commit}{dirty}\n")
-    print(f"{path}: {len(files)} files, commit {commit}{dirty}")
+        z.writestr(f"{name}/VERSION", f"{version}{dirty}\n")
+    print(f"{path}: {len(files)} files, version {version}{dirty}")
 
 
 def main():
