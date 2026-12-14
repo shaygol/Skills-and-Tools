@@ -68,7 +68,7 @@ td.tw{width:14px;color:var(--mut);padding-right:0}tr.det>td{padding:4px 20px 18p
 .acts button.rej{color:var(--due)}
 button.pin{display:inline-flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;padding:4px;border:none;background:transparent;color:var(--mut);cursor:pointer}
 button.pin[aria-pressed="true"]{color:var(--maybe)}
-@media(min-width:721px){.pincol,td.pincell,.comcol,td.comcell{display:none}}
+@media(min-width:721px){.pincol,td.pincell,.comcol,td.comcell,.whycol,td.whycell{display:none}}
 .acts button.pinact{display:inline-flex;align-items:center;gap:6px}
 .acts button.pinact[aria-pressed="true"]{color:var(--maybe)}
 .stack-tags{display:flex;flex-wrap:wrap;gap:4px}.stack-tags span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut)}
@@ -160,7 +160,7 @@ if(location.search.includes("embed=1")){document.documentElement.classList.add("
  // Inside the jobs hub the hub's theme wins; it is not saved as this page's own choice.
  addEventListener("message",e=>{const d=e.data;if(e.source===parent&&d&&d.type==="jobs-hub-theme"&&(d.theme==="dark"||d.theme==="light")){t=d.theme;apply()}});
  if(parent!==window)parent.postMessage({type:"jobs-hub-theme-request"},"*")})();
-const cols=[["Pick",null],["Pin",null,"pincol"],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute","comcol"],["Years asked","years"],["Why","why"],["Link",null]];
+const cols=[["Pick",null],["Pin",null,"pincol"],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute","comcol"],["Years asked","years"],["Why","why","whycol"],["Link",null]];
 const pins=new Set();try{JSON.parse(localStorage.getItem("shortlist-pins")||"[]").forEach(x=>pins.add(x))}catch(e){}
 function savePins(){try{localStorage.setItem("shortlist-pins",JSON.stringify([...pins]))}catch(e){}}
 function starSvg(on){const NS="http://www.w3.org/2000/svg",v=document.createElementNS(NS,"svg");v.setAttribute("viewBox","0 0 24 24");v.setAttribute("width","20");v.setAttribute("height","20");v.setAttribute("aria-hidden","true");
@@ -261,7 +261,7 @@ function render(){
  const stVal=(r.app&&r.app.status)||pend;if(stVal){const b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=stVal;b.title=r.app?"Application tracked":"Marked locally (paste copied prompt in chat to save)";rc.appendChild(b)}
   const cc=cell(tr,r.company);if(r.conns&&r.conns.count){const cb2=document.createElement("span");cb2.className="tag st Apply";cb2.textContent=r.conns.count+" conn";cb2.title=r.conns.list.slice(0,3).map(c=>c.name+(c.role?" ("+c.role+")":"")).join(" | ");cc.appendChild(cb2)}
   if(r.stack&&r.stack.length){const ch=el("div",null,"chips");r.stack.slice(0,6).forEach(t=>ch.appendChild(el("span",t)));cc.appendChild(ch)}
-  cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""),"comcell");cell(tr,r.years||"n/a");cell(tr,r.why,"n");
+  cell(tr,r.loc);cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""),"comcell");cell(tr,r.years||"n/a");cell(tr,r.why,"n whycell");
   const l=cell(tr,"");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open job";l.appendChild(a)}
   const db=el("button",open.has(r.id)?"Hide details":"Details","det-btn ctl");db.type="button";db.setAttribute("aria-expanded",open.has(r.id)?"true":"false");db.onclick=e=>{e.stopPropagation();open.has(r.id)?open.delete(r.id):open.add(r.id);render()};l.appendChild(db)
   labelCells(tr,["","Pick","Pin","Verdict","Score","Role","Company","Location / mode","Commute","Years asked","Why","Link"]);
