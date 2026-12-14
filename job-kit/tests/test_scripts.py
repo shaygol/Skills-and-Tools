@@ -157,6 +157,25 @@ class PrefilterTest(unittest.TestCase):
         self.assertIn("10 postings", data["summary"])
         self.assertTrue(v["1000000001"]["desc"].startswith("About the role"), "page shows the posting text, not its header")
 
+    def test_mode_label(self):
+        ml = h.load("build_results_page").mode_label
+        self.assertEqual(ml(""), ("Work mode not stated", ""))
+        self.assertEqual(ml("unknown"), ("Work mode not stated", ""))
+        self.assertEqual(ml(None), ("Work mode not stated", ""))
+        self.assertEqual(ml("Hybrid"), ("Hybrid", ""))
+        for spelling in ("On-site", "on site", "Onsite", "onsite"):
+            self.assertEqual(ml(spelling)[0], "Onsite", spelling)
+        self.assertEqual(ml("On-site (cached)")[0], "Onsite (company policy)")
+        self.assertEqual(ml("Hybrid (cached)"), ("Hybrid (company policy)", "Hybrid, from the company policy, not the posting"))
+        short, note = ml("Hybrid, 3 days (web/policy; verify if 2 days possible) (cached)")
+        self.assertEqual(short, "Hybrid, 3 days (company policy, unconfirmed)")
+        self.assertIn("verify if 2 days possible", note)
+        self.assertNotIn("web/policy", short + note)
+        self.assertNotIn("cached", short + note)
+        short, note = ml("Hybrid, 2-3 days (team-driven)")
+        self.assertEqual(short, "Hybrid, 2-3 days")
+        self.assertIn("team-driven", note)
+
     def test_result_page_refuses_skill_folder(self):
         code, _, _ = h.run_main(h.load("build_results_page"), [
             "--prefilter", os.path.join(self.out, "prefilter.json"), "--out", os.path.join(h.SKILL, "shortlist-test.html")])
@@ -1183,7 +1202,7 @@ We offer: free lunch"""
             self.assertIn('#sl tr.row td[data-label="Verdict"]', html, "phone card rules must be scoped to the shortlist, not the Applications table")
             self.assertIn("#ap tr.row", html)
             self.assertIn("shortlist-pins", html, "pins are kept in the browser, not in any file")
-            self.assertIn('dataset.f="Pinned"', html)
+            self.assertIn('button[data-f="Pinned"]', html, "the Pinned list filter exists")
             _, data = h.page_data(html)
             row = data["rows"][0]
             self.assertEqual(row["stack"], ["C++", "Linux"])
