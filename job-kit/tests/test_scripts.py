@@ -1164,5 +1164,18 @@ We offer: free lunch"""
             shutil.rmtree(tmp, True)
 
 
+class HubAlwaysBuiltTest(unittest.TestCase):
+    def test_hub_is_created_when_missing(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            sys.path.insert(0, h.SCRIPTS) if h.SCRIPTS not in sys.path else None
+            from _common import maybe_rebuild_index
+            self.assertFalse(os.path.exists(os.path.join(tmp, "index.html")))
+            maybe_rebuild_index(tmp)
+            self.assertTrue(os.path.exists(os.path.join(tmp, "index.html")), "the hub is always built")
+        finally:
+            shutil.rmtree(tmp, True)
+
+
 if __name__ == "__main__":
     unittest.main()
