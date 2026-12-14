@@ -1153,6 +1153,7 @@ We offer: free lunch"""
             self.assertEqual(row["stack"], ["C++", "Linux"])
             self.assertEqual(row["requirements"], ["5+ years of C++"])
             self.assertEqual(row["nice_to_have"], ["Rust"])
+            self.assertEqual(data["brief"], "1 posting: 1 To rank", "short summary for phones: plural and non-zero counts only")
         finally:
             shutil.rmtree(tmp, True)
 

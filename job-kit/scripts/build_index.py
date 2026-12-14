@@ -347,6 +347,7 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
 .docCard th,.docCard td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
 .docCard th{background:var(--bg);font-weight:600}
 .docCard a{color:var(--acc)}
+.lbl{display:none}
 .docCard a.btn{display:inline-block;margin-top:8px;padding:6px 12px;border:1px solid var(--acc);border-radius:6px;text-decoration:none;font-weight:600}
 /* Phones: report tables become cards with the column name on each cell; the Fit column is left out (the shortlist keeps it). */
 @media(max-width:720px){
@@ -364,8 +365,14 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
   .docCard td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
   .docCard td[data-k="fit"]{display:none}
   /* Section tabs move to a bottom bar, where a thumb reaches them. */
-  nav.seg{position:fixed;left:8px;right:8px;bottom:8px;z-index:5;justify-content:space-around;flex-wrap:nowrap;background:var(--card);box-shadow:0 2px 12px rgba(0,0,0,.18);padding:4px}
-  nav.seg button{flex:1 1 0;padding:8px 4px;font-size:12.5px;text-align:center}
+  nav.seg{position:fixed;left:8px;right:8px;bottom:8px;z-index:5;justify-content:space-around;flex-wrap:nowrap;background:var(--card);padding:4px}
+  nav.seg button{flex:1 1 0;min-height:44px;padding:8px 4px;font-size:13px;text-align:center}
+  .ico{display:none}.lbl{display:inline}
+  #gen{display:none}
+  select.ctl,a.ctl,button.ctl{min-height:44px}
+  select#docSel{max-width:48%}
+  .pill{border-color:transparent;background:var(--tag-bg)}
+  .subbar .ctl{min-height:44px}
   main{padding-bottom:64px}
 }
 </style>
@@ -378,7 +385,7 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
   </div>
   <div class="right">
     <select class="ctl" id="docSel" title="Open document in this tab"></select>
-    <a class="ctl" id="popOut" href="#" target="_blank" rel="noopener" title="Open current view in a new tab">&#8599;</a>
+    <a class="ctl" id="popOut" href="#" target="_blank" rel="noopener" title="Open current view in a new tab"><span class="ico">&#8599;</span><span class="lbl">Open in new tab</span></a>
     <span id="gen" style="font-size:11.5px;color:var(--mut)"></span>
     <button class="ctl" id="themeBtn" type="button"></button>
   </div>
