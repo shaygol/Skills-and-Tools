@@ -99,7 +99,7 @@ details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight
  tr.row td[data-label="Score"]{order:3;margin-left:8px;font-size:13px}
  tr.row td[data-label="Score"]::before{content:"Score ";display:inline;font-weight:400;color:var(--mut)}
  tr.row td[data-label="Score"]::after{content:" / 10";font-weight:400;color:var(--mut)}
- tr.row td[data-label="Pick"]{order:4;margin-left:auto}
+ tr.row td[data-label="Pick"],#pickBtn{display:none!important}
  tr.row td[data-label="Role"]{order:5;width:100%;margin-top:8px;font-size:17px;font-weight:700;line-height:1.3}
  tr.row td[data-label="Company"]{order:6;width:100%;color:var(--mut);font-size:14px}
  tr.row td[data-label="Location / mode"]{order:7;width:100%;margin-top:6px;color:var(--mut)}
@@ -110,9 +110,6 @@ details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight
  tr.row td[data-label="Link"] a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;background:var(--other);color:#fff;border-radius:8px;padding:0 12px;font-weight:600;text-decoration:none}
  tr.row td[data-label="Link"] a:empty{display:none}
  .det-btn{display:inline-block;flex:0 0 124px;min-height:44px}
- .pk{min-height:44px;padding:0 4px}
- .pk span{display:inline}
- .pk input{width:22px;height:22px}
  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
  .chips span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 8px;color:var(--mut)}
  tr.det{margin:0 12px 12px;border:1px solid var(--line);border-top:none;border-radius:0 0 12px 12px;background:var(--bg)}
