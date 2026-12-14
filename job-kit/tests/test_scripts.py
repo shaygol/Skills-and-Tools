@@ -1169,12 +1169,90 @@ class HubAlwaysBuiltTest(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         try:
             sys.path.insert(0, h.SCRIPTS) if h.SCRIPTS not in sys.path else None
-            from _common import maybe_rebuild_index
+            from _common import maybe_rebuild_index, skill_version
             self.assertFalse(os.path.exists(os.path.join(tmp, "index.html")))
             maybe_rebuild_index(tmp)
-            self.assertTrue(os.path.exists(os.path.join(tmp, "index.html")), "the hub is always built")
+            hub = os.path.join(tmp, "index.html")
+            self.assertTrue(os.path.exists(hub), "the hub is always built")
+            html = h.read(hub)
+            self.assertIn('id="ver"', html)
+            ver = skill_version()
+            if ver:
+                self.assertRegex(ver, r"^\d{2}-\d{2}-\d{2}-[0-9a-f]{4}$")
+                self.assertIn(f'"version": "{ver}"', html)
         finally:
             shutil.rmtree(tmp, True)
+
+
+class UpdateSkillTest(Tmp):
+    def _make_tarball(self, files):
+        import io, tarfile
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for name, content in files.items():
+                data = content.encode("utf-8")
+                ti = tarfile.TarInfo(name=name)
+                ti.size = len(data)
+                tf.addfile(ti, io.BytesIO(data))
+        return buf.getvalue()
+
+    def test_version_file_and_standalone_update(self):
+        sys.path.insert(0, h.SCRIPTS) if h.SCRIPTS not in sys.path else None
+        from _common import skill_version
+        us = h.load("update_skill")
+
+        skill_dir = os.path.join(self.tmp, "job-kit")
+        os.makedirs(os.path.join(skill_dir, "private"), exist_ok=True)
+        with open(os.path.join(skill_dir, "SKILL.md"), "w", encoding="utf-8") as f:
+            f.write("# old\n")
+        with open(os.path.join(skill_dir, "VERSION"), "w", encoding="utf-8") as f:
+            f.write("26-12-01-aaaa\n")
+        with open(os.path.join(skill_dir, "stale.txt"), "w", encoding="utf-8") as f:
+            f.write("remove me\n")
+        with open(os.path.join(skill_dir, "private", "keep.txt"), "w", encoding="utf-8") as f:
+            f.write("secret\n")
+
+        self.assertEqual(skill_version(skill_dir), "26-12-01-aaaa")
+        self.assertEqual(us.format_version("2026-12-14T10:00:00Z", "67a7e530000"), "26-12-14-67a7")
+
+        tar_bytes = self._make_tarball({
+            "Skills-and-Tools-main/job-kit/SKILL.md": "# new\n",
+            "Skills-and-Tools-main/job-kit/scripts/helper.py": "# ok\n",
+            "Skills-and-Tools-main/job-kit/tests/skip.py": "# ignored\n",
+            "Skills-and-Tools-main/other-skill/SKILL.md": "# other\n",
+            "Skills-and-Tools-main/job-kit/../../escape.txt": "bad\n",
+        })
+        commits = [
+            {"sha": "67a7e5300000", "commit": {"committer": {"date": "2026-12-14T10:00:00Z"}, "message": "new feature\n\nbody"}},
+            {"sha": "aaaa11110000", "commit": {"committer": {"date": "2026-12-01T10:00:00Z"}, "message": "old commit"}},
+        ]
+
+        def handler(method, path, q, body):
+            if path.endswith("/commits"):
+                return 200, "application/json", json.dumps(commits)
+            if path == "/archive.tar.gz":
+                return 200, "application/gzip", tar_bytes
+            return 404, "text/plain", "not found"
+
+        with h.MockServer(handler) as s:
+            code, out, err = h.run_main(us, ["--check", "--skill-dir", skill_dir, "--api-base", s.url])
+            self.assertEqual(code, 0, err)
+            self.assertIn("current: 26-12-01-aaaa", out)
+            self.assertIn("latest: 26-12-14-67a7", out)
+            self.assertIn("1 new commit(s) available", out)
+
+            code, out, err = h.run_main(
+                us, ["--apply", "--skill-dir", skill_dir, "--api-base", s.url, "--tarball-url", f"{s.url}/archive.tar.gz"]
+            )
+            self.assertEqual(code, 0, err)
+            self.assertIn("26-12-01-aaaa -> 26-12-14-67a7", out)
+            self.assertEqual(h.read(os.path.join(skill_dir, "SKILL.md")), "# new\n")
+            self.assertEqual(skill_version(skill_dir), "26-12-14-67a7")
+            self.assertTrue(os.path.isfile(os.path.join(skill_dir, "scripts", "helper.py")))
+            self.assertFalse(os.path.exists(os.path.join(skill_dir, "stale.txt")))
+            self.assertFalse(os.path.exists(os.path.join(skill_dir, "tests")))
+            self.assertFalse(os.path.exists(os.path.join(self.tmp, "escape.txt")))
+            self.assertEqual(h.read(os.path.join(skill_dir, "private", "keep.txt")), "secret\n")
 
 
 if __name__ == "__main__":

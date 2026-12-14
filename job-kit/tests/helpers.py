@@ -258,7 +258,7 @@ class MockServer:
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
                 outer.requests.append((method, u.path, q, self.headers.get("User-Agent", "")))
                 status, ctype, text = outer.handler(method, u.path, q, body)
-                data = text.encode("utf-8")
+                data = text if isinstance(text, bytes) else text.encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(data)))

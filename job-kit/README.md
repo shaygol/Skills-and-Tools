@@ -27,6 +27,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `scripts/office_distance.py` | Office location and walking distance to the nearest train station, with OpenStreetMap |
 | `scripts/rail_stations.py` | Maintenance: adds station coordinates to `data/israel-rail.md` (generic, committed) |
 | `scripts/verify_companies.py` | Maintenance: verifies live ATS endpoints in `data/israel-companies.json` and reports dead/zero-Israel boards |
+| `scripts/update_skill.py` | Maintenance: checks for and applies `job-kit` updates (git fast-forward for clones, or tarball update + `VERSION` stamp for URL/standalone installs) |
 | `scripts/rail_reach.py` | One-time setup: cities reachable from home by a direct train, from `data/israel-rail.md` |
 | `data/israel-rail.md` | Generic Israel Railways stations and lines (no personal data) |
 | `data/israel-companies.json` | Generic catalog of Israeli tech company office addresses, public hybrid notes, and live-verified ATS endpoints |
