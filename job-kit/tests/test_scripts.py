@@ -1224,7 +1224,7 @@ class HubAlwaysBuiltTest(unittest.TestCase):
             hub = os.path.join(tmp, "index.html")
             self.assertTrue(os.path.exists(hub), "the hub is always built")
             html = h.read(hub)
-            self.assertIn('id="ver"', html)
+            self.assertIn('id="hubTitle"', html)
             ver = skill_version()
             if ver:
                 self.assertRegex(ver, r"^\d{2}-\d{2}-\d{2}-[0-9a-f]{4}$")

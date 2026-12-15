@@ -246,6 +246,16 @@ def prior_verdicts(jobs_folder, out_dir):
             for jid, info in data.items():
                 if isinstance(info, dict) and info.get("verdict"):
                     out[str(jid)] = {"verdict": info["verdict"], "reason": info.get("reason", ""), "run": name}
+    dp = os.path.join(triage_dir, "dismissed.json")
+    if os.path.isfile(dp):
+        try:
+            ddata = json.load(open(dp, encoding="utf-8"))
+            if isinstance(ddata, dict):
+                for jid, info in ddata.items():
+                    reason = (info.get("reason") if isinstance(info, dict) else "") or "Dismissed by user"
+                    out[str(jid)] = {"verdict": "Skip", "reason": reason, "run": "dismissed"}
+        except (OSError, ValueError):
+            pass
     return out
 
 
