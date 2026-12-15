@@ -31,18 +31,22 @@ PAGE = r"""<!doctype html><html lang="en"><meta charset="utf-8"><title>__TITLE__
 :root[data-theme="dark"]{--bg:#0d1117;--fg:#e6edf3;--mut:#9198a1;--line:#30363d;--apply:#3fb950;--maybe:#d29922;--skip:#7d8590;--other:#58a6ff}
 :root{--on:#fff}:root[data-theme="dark"]{--on:#0d1117}@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--on:#0d1117}}
 :root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
-body{font:14px/1.45 system-ui,sans-serif;margin:0;background:var(--bg);color:var(--fg)}
+body{font:14px/1.45 system-ui,sans-serif;margin:0;background:var(--bg);color:var(--fg);scrollbar-color:var(--line) transparent;accent-color:var(--other)}
+::selection{background:color-mix(in srgb,var(--other) 28%,transparent);color:var(--fg)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 header{padding:16px 20px;border-bottom:1px solid var(--line);position:relative}
 #theme{position:absolute;top:14px;right:20px}h1{font-size:18px;margin:0 0 4px}
 .sub{color:var(--mut);font-size:13px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px;align-items:center}
-button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
+button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 10px;min-height:32px;box-sizing:border-box;transition:border-color .12s ease,color .12s ease,background .12s ease}
+button,select{cursor:pointer}button:hover,select:hover{border-color:var(--other)}
 button.on{border-color:var(--fg);font-weight:600}input{min-width:220px}
+.bar button,.count,td.d,td[data-label="Years asked"]{font-variant-numeric:tabular-nums}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{position:sticky;top:0;z-index:1;background:var(--bg);box-shadow:inset 0 -1px var(--line);white-space:nowrap;font-size:12px;color:var(--mut)}
 .tag{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid currentColor;font-size:12px;font-weight:600;white-space:nowrap}
 .Apply{color:var(--apply)}.Apply-Pending{color:var(--apply);border-style:dashed}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
-td.n{max-width:520px;color:var(--mut)}a{color:var(--other)}.wrap{overflow-x:auto}
+td.n{max-width:520px;color:var(--mut)}a{color:var(--other);text-underline-offset:3px;text-decoration-thickness:1px}.wrap{overflow-x:auto}
 tr.row{cursor:pointer}tr.row:hover td{background:color-mix(in srgb,var(--line) 20%,transparent)}
 td.tw{width:28px;padding:5px 0 0 8px}
 button.xp{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:28px;height:28px;padding:0;border:1px solid transparent;background:transparent;color:var(--mut);border-radius:6px;cursor:pointer}
@@ -52,14 +56,15 @@ button.xp:hover{border-color:var(--line);color:var(--fg)}button.xp svg{flex:none
 td.loc{max-width:240px}td.lnk{white-space:nowrap}
 .grp{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.gl{font-size:12px;color:var(--mut);margin-right:2px}
 .bar input[type=search]{width:320px}
-details.more{display:block}.morein{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
-details.more>summary{cursor:pointer;list-style:none}details.more>summary::-webkit-details-marker{display:none}
+.morebtn{padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;color:var(--fg);cursor:pointer;white-space:nowrap}
+.morebtn::after{content:" ▾";color:var(--mut)}.morebtn[aria-expanded="true"]::after{content:" ▴"}
+.morein{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding-top:4px}
 .count{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px}
 details.legend summary{cursor:pointer;color:var(--other)}details.legend[open]{flex-basis:100%}
 details.legend dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:8px 0 6px;max-width:820px;color:var(--fg)}details.legend dt{font-weight:600}details.legend dd{margin:0;color:var(--mut)}
 .tag.conn{color:var(--mut);font-weight:500}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
-@media(min-width:721px){details.more>summary{display:none}}@media(min-width:1000px){.wrap{overflow:visible}}tr.det>td{padding:4px 20px 18px 34px;background:color-mix(in srgb,var(--line) 18%,transparent)}
+@media(min-width:1000px){.wrap{overflow:visible}}tr.det>td{padding:4px 20px 18px 34px;background:color-mix(in srgb,var(--line) 18%,transparent)}
 .det h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:14px 0 4px}
 .det ul{margin:0;padding-left:18px}.det dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px;margin:0}
 .det dt{color:var(--mut)}.det dd{margin:0}.desc.post p{margin:0 0 10px}.desc.post h4{margin:14px 0 4px;font-size:13px}.desc.post ul{margin:0 0 10px;padding-left:20px}.desc.post li{margin:2px 0}.desc{white-space:pre-wrap;max-width:900px;max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:4px}
@@ -131,16 +136,14 @@ th[aria-sort="ascending"]::after{border-bottom:5px solid currentColor;border-top
  tr.row td.tw{display:none}
  #sl tr.row td[data-label]::before{content:none}
  #sl tr.row td[data-label="Verdict"]{order:1;display:block}
- #sl tr.row td[data-label="Commute"]{order:2;margin-left:8px;font-size:13px;color:var(--mut)}
- #sl tr.row td[data-label="Commute"]::before{content:"Commute: ";display:inline}
- #sl tr.row td[data-label="Score"]{order:3;margin-left:8px;font-size:13px}
- #sl tr.row td[data-label="Score"]::before{content:"Score ";display:inline;font-weight:400;color:var(--mut)}
- #sl tr.row td[data-label="Score"]::after{content:" / 10";font-weight:400;color:var(--mut)}
+ #sl tr.row td[data-label="Commute"]{order:2;margin-left:8px;font-size:12.5px;color:var(--mut)}
+ #sl tr.row td[data-label="Score"]{order:3;margin-left:8px;font-size:12.5px;font-variant-numeric:tabular-nums}
+ #sl tr.row td[data-label="Score"]::after{content:"/10";font-weight:400;color:var(--mut)}
  #sl tr.row td[data-label="Pick"],#pickBtn{display:none!important}
  #sl tr.row td[data-label="Pin"]{order:4;margin-left:auto}
  .acts button.pinact{display:none}
- button.pin{min-width:44px;min-height:44px}
- #sl tr.row td[data-label="Role"]{order:5;width:100%;margin-top:8px;font-size:17px;font-weight:700;line-height:1.3}
+ button.pin{min-width:36px;min-height:36px}
+ #sl tr.row td[data-label="Role"]{order:5;width:100%;margin-top:4px;font-size:17px;font-weight:700;line-height:1.3}
  #sl tr.row td[data-label="Company"]{order:6;width:100%;color:var(--mut);font-size:14px}
  #sl tr.row td[data-label="Location / mode"]{order:7;width:100%;margin-top:6px;color:var(--mut)}
  #sl tr.row td[data-label="Years asked"]{order:8;width:100%;color:var(--mut)}
@@ -198,18 +201,24 @@ if(location.search.includes("embed=1")){document.documentElement.classList.add("
  // Inside the jobs hub the hub's theme wins; it is not saved as this page's own choice.
  addEventListener("message",e=>{const d=e.data;if(e.source===parent&&d&&d.type==="jobs-hub-theme"&&(d.theme==="dark"||d.theme==="light")){t=d.theme;apply()}});
  if(parent!==window)parent.postMessage({type:"jobs-hub-theme-request"},"*")})();
+const LIVE=window.__JOBKIT_LIVE__||null;
+const IS_LIVE=Boolean(LIVE&&typeof LIVE.post==="function");
+if(IS_LIVE&&parent===window&&typeof LIVE.connect==="function"){try{LIVE.connect()}catch(e){}}
 const cols=[["Pick",null],["Pin",null,"pincol"],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute","comcol"],["Years asked","years"],["Why","why","whycol"],["Link",null]];
 const pins=new Set();try{JSON.parse(localStorage.getItem("shortlist-pins")||"[]").forEach(x=>pins.add(x))}catch(e){}
 function savePins(){try{localStorage.setItem("shortlist-pins",JSON.stringify([...pins]))}catch(e){}}
+const localDismissed=new Set();if(!IS_LIVE){try{JSON.parse(localStorage.getItem("shortlist-dismissed")||"[]").forEach(x=>localDismissed.add(x))}catch(e){}}
+function saveLocalDismissed(){try{localStorage.setItem("shortlist-dismissed",JSON.stringify([...localDismissed]))}catch(e){}}
+DATA.rows.forEach(r=>{if(!IS_LIVE&&localDismissed.has(r.id)&&r.v!=="Dismissed"){r.orig_v=r.v;r.v="Dismissed"}});
 function starSvg(on){const NS="http://www.w3.org/2000/svg",v=document.createElementNS(NS,"svg");v.setAttribute("viewBox","0 0 24 24");v.setAttribute("width","20");v.setAttribute("height","20");v.setAttribute("aria-hidden","true");
  const p=document.createElementNS(NS,"path");p.setAttribute("d","M12 2.5l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 18.3l-6.2 3.3L7 14.7 2 9.8l6.9-1z");p.setAttribute("fill",on?"currentColor":"none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","2");p.setAttribute("stroke-linejoin","round");v.appendChild(p);return v}
 function pinBtn(r){const on=pins.has(r.id),b=document.createElement("button");b.type="button";b.className="pin";b.dataset.fk="p:"+r.id;b.setAttribute("aria-pressed",on?"true":"false");b.setAttribute("aria-label",(on?"Unpin ":"Pin ")+r.title);b.title=on?"Unpin":"Pin";b.appendChild(starSvg(on));
  b.onclick=e=>{e.stopPropagation();on?pins.delete(r.id):pins.add(r.id);savePins();render()};return b}
-const fmatch=r=>(filter==="All"||(filter==="Pinned"?pins.has(r.id):r.v===filter))&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q));
+const fmatch=r=>(filter==="All"?r.v!=="Dismissed":(filter==="Pinned"?pins.has(r.id)&&r.v!=="Dismissed":r.v===filter))&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q));
 let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
-const order={Apply:0,"Apply-Pending":1,Maybe:2,Skip:4,"To rank":3,Unread:5,"In progress":6,"Seen (Skip)":7};
+const order={Apply:0,"Apply-Pending":1,Maybe:2,Skip:4,"To rank":3,Unread:5,"In progress":6,"Seen (Skip)":7,Dismissed:8};
 DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000-(r.score??0)*10+i*0.001;r.m=r.required?r.matched/r.required:0;});
-const cnt=v=>DATA.rows.filter(r=>r.v===v).length;
+const cnt=v=>v==="All"?DATA.rows.filter(r=>r.v!=="Dismissed").length:DATA.rows.filter(r=>r.v===v).length;
 setSub(DATA.summary,DATA.brief||DATA.summary);
 function setSub(f,b){const e=document.getElementById("sub");e.textContent="";e.appendChild(el("span",f,"full"));e.appendChild(el("span",b,"brief"))}
 // One definition per label: the legend and the chip tooltips both read it.
@@ -221,34 +230,37 @@ const DEFS={"Apply":"Required skills match, the level fits, and the location and
  "Unread":"The full posting text could not be read.",
  "In progress":"Already tracked as an application.",
  "Seen (Skip)":"Ranked Skip in an earlier run.",
+ "Dismissed":"Dismissed by you (hidden from All and skipped in future triage runs).",
  "Score":"0 to 10: required skills matched (less for each gap), level, commute and work mode, and the verdict, unless the ranking set its own score.",
  "Near, Train, Far":"Near: your city or a nearby one. Train: a city on your train list. Far: anything else. Unknown: not worked out.",
  "Company policy":"The work mode comes from the company's general policy, not the posting; \"unconfirmed\" means it was read on the web.",
- "Action buttons":"They copy a line for the agent. Paste it in the chat to save the change; until then a mark shows here as \"not saved\"."};
+ "Action buttons":"When opened via the local dashboard server (Live), buttons save directly to disk. On file:// they copy a line for the agent and mark it \"not saved\" until pasted."};
 {const dl=document.getElementById("legendList");Object.entries(DEFS).forEach(([k,v])=>{dl.appendChild(el("dt",k));dl.appendChild(el("dd",v))})}
 const bar=document.getElementById("bar");
 const chip=(text,key,val,set,zero)=>{const b=el("button",text,zero?"zero":null);b.type="button";b.dataset[key]=val;if(DEFS[val])b.title=DEFS[val];b.onclick=()=>{set();render()};return b};
 const group=(id,label,cls)=>{const g=el("div",null,"grp"+(cls?" "+cls:""));g.setAttribute("role","group");g.setAttribute("aria-labelledby",id);const l=el("span",label,"gl");l.id=id;g.appendChild(l);return g};
 const s=document.createElement("input");s.type="search";s.setAttribute("aria-label","Search postings");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};s.onkeydown=e=>{if(e.key==="Escape"&&s.value){e.preventDefault();s.value="";q="";render()}};bar.appendChild(s);
 const gv=group("g-verdict","Verdict","v");
-["All","Apply","Apply-Pending","Maybe","To rank","Skip"].forEach(f=>{const n=f==="All"?DATA.rows.length:cnt(f);if(f==="Apply-Pending"&&!n)return;gv.appendChild(chip(f+" ("+n+")","f",f,()=>{filter=f},f!=="All"&&!n))});
+["All","Apply","Apply-Pending","Maybe","To rank","Skip"].forEach(f=>{const n=cnt(f);if((f==="Apply-Pending"||f==="To rank")&&!n)return;gv.appendChild(chip(f+" ("+n+")","f",f,()=>{filter=f},f!=="All"&&!n))});
 bar.appendChild(gv);
-// Lists, commute and sort: always open on desktop, a disclosure on phones.
-const more=el("details",null,"more"),msum=el("summary"),mi=el("div",null,"morein");more.appendChild(msum);more.appendChild(mi);
-const LISTS=["Unread","In progress","Seen (Skip)","Pinned"];
+const ss=document.createElement("select");ss.className="sortsel";ss.setAttribute("aria-label","Sort");
+[["Best match","rank",1],["Highest score","score",-1],["Company","company",1],["Role","title",1]].forEach(([n,k,d])=>{const o=document.createElement("option");o.textContent="Sort: "+n;o.value=k+"|"+d;ss.appendChild(o)});
+const ssCustom=document.createElement("option");ssCustom.value="custom";ssCustom.hidden=true;ss.appendChild(ssCustom);
+ss.onchange=()=>{if(ss.value==="custom")return;const [k,d]=ss.value.split("|");sortKey=k;dir=Number(d);render()};
+bar.appendChild(ss);
+// Secondary filters (Lists + Commute): toggle button stays in place, panel opens below.
+const msum=el("button","More filters","morebtn");msum.type="button";msum.setAttribute("aria-expanded","false");msum.setAttribute("aria-controls","morePane");
+const mi=el("div",null,"morein");mi.id="morePane";mi.hidden=true;
+msum.onclick=()=>{const on=mi.hidden;mi.hidden=!on;msum.setAttribute("aria-expanded",on?"true":"false")};
+const LISTS=["Unread","In progress","Seen (Skip)","Pinned","Dismissed"];
 const gl=group("g-lists","Lists");
-LISTS.forEach(f=>{if(f==="Pinned"){gl.appendChild(chip("Pinned","f",f,()=>{filter=f}));return}const n=cnt(f);if(f==="Seen (Skip)"&&!n)return;gl.appendChild(chip(f+" ("+n+")","f",f,()=>{filter=f},!n))});
+LISTS.forEach(f=>{if(f==="Pinned"){gl.appendChild(chip("Pinned","f",f,()=>{filter=f}));return}if(f==="Dismissed"){gl.appendChild(chip("Dismissed ("+cnt(f)+")","f",f,()=>{filter=f},!cnt(f)));return}const n=cnt(f);if(f==="Seen (Skip)"&&!n)return;gl.appendChild(chip(f+" ("+n+")","f",f,()=>{filter=f},!n))});
 mi.appendChild(gl);
 const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM[r.commute]||"Unknown");
 const gc=group("g-commute","Commute");
 ["All","Near","Train","Far","Unknown"].forEach(f=>{const n=DATA.rows.filter(r=>r.commute===f).length;if(f==="Unknown"&&!n)return;gc.appendChild(chip(f+(f==="All"?"":" ("+n+")"),"c",f,()=>{cf=f},f!=="All"&&!n))});
 mi.appendChild(gc);
-const ss=document.createElement("select");ss.className="sortsel";ss.setAttribute("aria-label","Sort");
-[["Best match","rank",1],["Highest score","score",-1],["Company","company",1],["Role","title",1]].forEach(([n,k,d])=>{const o=document.createElement("option");o.textContent="Sort: "+n;o.value=k+"|"+d;ss.appendChild(o)});
-const ssCustom=document.createElement("option");ssCustom.value="custom";ssCustom.hidden=true;ss.appendChild(ssCustom);
-ss.onchange=()=>{if(ss.value==="custom")return;const [k,d]=ss.value.split("|");sortKey=k;dir=Number(d);render()};
-mi.appendChild(ss);bar.appendChild(more);
-{const mq=matchMedia("(min-width:721px)");more.open=mq.matches;mq.addEventListener("change",()=>{more.open=mq.matches})}
+bar.appendChild(msum);bar.appendChild(mi);
 const pickBtn=document.createElement("button");pickBtn.id="pickBtn";pickBtn.style.marginLeft="auto";pickBtn.hidden=true;
 pickBtn.onclick=()=>{const items=DATA.rows.filter(r=>picked.has(r.id)).map(r=>r.title+" @ "+r.company+" ("+r.id+")");
  const txt="Build resumes for: "+items.join("; ");
@@ -302,11 +314,43 @@ function renderPosting(text,box){
   para.push(l)});
  flush()}
 function shortDesc(desc){if(!desc)return "";const lines=desc.split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!/^(about the (role|job|team)|job description|overview|position summary):?$/i.test(s));const txt=lines.join(" ").replace(/\s+/g," ").trim();if(txt.length<=340)return txt;const cut=txt.slice(0,340).replace(/\s+\S*$/,"");return cut+"\u2026"}
+function livePost(path,body){return LIVE.post(path,body)}
+function setDismiss(r,restore){
+ const prevV=r.v;
+ if(restore){r.v=r.orig_v||"Maybe";delete r.orig_v}else{r.orig_v=r.v;r.v="Dismissed";open.delete(r.id);picked.delete(r.id);updPick()}
+ r.rank=(order[r.v]??9)*1000-(r.score??0)*10;
+ if(IS_LIVE){
+  render();
+  livePost("/api/dismiss",{id:r.id,title:r.title,company:r.company,restore})
+   .then(()=>{toast(restore?"Restored (saved).":"Dismissed (saved to Triage/dismissed.json).",()=>setDismiss(r,!restore))})
+   .catch(()=>{r.v=prevV;render();toast("Local server offline — refresh or paste in chat.",()=>{})});
+ }else{
+  if(restore)localDismissed.delete(r.id);else localDismissed.add(r.id);
+  saveLocalDismissed();render();
+  const cmd=(restore?"Restore: ":"Dismiss: ")+r.title+" @ "+r.company+" ("+r.id+")";
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(cmd).catch(()=>{});
+  toast(restore?"Restored here.":"Dismissed here (paste copied line in chat to save for future runs).",()=>setDismiss(r,!restore));
+ }
+}
+function trackAction(btn,r,status,fallbackCmd,fallbackTag){
+ if(!IS_LIVE){copyAction(btn,fallbackCmd,r.id,fallbackTag);return}
+ const orig=btn.textContent;btn.disabled=true;btn.textContent="Saving...";
+ livePost("/api/track",{id:r.id,title:r.title,company:r.company,link:r.link,status})
+  .then(()=>{
+   r.app={status,applied:status==="applied"?TODAY:(r.app&&r.app.applied)||"",next:(r.app&&r.app.next)||null};
+   try{const m=JSON.parse(localStorage.getItem("shortlist-pending")||"{}");if(m[r.id]){delete m[r.id];localStorage.setItem("shortlist-pending",JSON.stringify(m))}}catch(e){}
+   btn.disabled=false;btn.textContent="Saved!";announce("Saved as "+status);
+   setTimeout(()=>{btn.textContent=orig;render()},600);
+  })
+  .catch(()=>{btn.disabled=false;btn.textContent=orig;copyAction(btn,fallbackCmd,r.id,fallbackTag)});
+}
 function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.id="d-"+r.id;tr.dataset.v=r.v;td.colSpan=cols.length+1;tr.appendChild(td);
  const ab=el("div",null,"acts");
  const ref=r.title+" @ "+r.company+" ("+r.id+")";
- [["Build resume","Build a resume for: "+ref,null],["Mark Applied","Track: applied to "+ref,"applied*"],["Mark Screening","Track: screening for "+ref,"screening*"],["Mark Interview","Track: interview for "+ref,"interview*"],["Mark Rejected","Track: rejected for "+ref,"rejected*"]]
-  .forEach(([lbl,cmd,tag])=>{const b=el("button",lbl);b.type="button";b.dataset.fk="a:"+lbl+":"+r.id;if(lbl==="Mark Rejected")b.className="rej";b.onclick=e=>{e.stopPropagation();copyAction(b,cmd,r.id,tag)};ab.appendChild(b)});
+ {const b=el("button","Build resume");b.type="button";b.dataset.fk="a:Build resume:"+r.id;b.onclick=e=>{e.stopPropagation();copyAction(b,"Build a resume for: "+ref,r.id,null)};ab.appendChild(b)}
+ [["Mark Applied","applied","Track: applied to "+ref,"applied*"],["Mark Screening","screening","Track: screening for "+ref,"screening*"],["Mark Interview","interview","Track: interview for "+ref,"interview*"],["Mark Rejected","rejected","Track: rejected for "+ref,"rejected*"]]
+  .forEach(([lbl,st,cmd,tag])=>{const b=el("button",lbl);b.type="button";b.dataset.fk="a:"+lbl+":"+r.id;if(lbl==="Mark Rejected")b.className="rej";b.onclick=e=>{e.stopPropagation();trackAction(b,r,st,cmd,tag)};ab.appendChild(b)});
+ {const isDis=r.v==="Dismissed",db=el("button",isDis?"Restore":"Dismiss");db.type="button";db.dataset.fk="a:dismiss:"+r.id;if(!isDis)db.className="rej";db.title=isDis?"Restore this posting to the shortlist":"Hide this posting and skip it in future runs";db.onclick=e=>{e.stopPropagation();setDismiss(r,isDis)};ab.appendChild(db)}
  {const on=pins.has(r.id),pb=el("button",null,"pinact");pb.type="button";pb.dataset.fk="pa:"+r.id;pb.setAttribute("aria-pressed",on?"true":"false");pb.appendChild(starSvg(on));pb.appendChild(document.createTextNode(on?"Unpin":"Pin"));pb.onclick=e=>{e.stopPropagation();on?pins.delete(r.id):pins.add(r.id);savePins();render()};ab.insertBefore(pb,ab.firstChild)}
  td.appendChild(ab);
  if(!(r.requirements&&r.requirements.length))section(td,"Role summary",shortDesc(r.desc));
@@ -333,8 +377,9 @@ function render(){keepFocus(renderRows)}
 function toggleRow(id){open.has(id)?open.delete(id):open.add(id);render()}
 function renderRows(){
  const showV=filter==="All"||filter==="Pinned";
- {const pb=document.querySelector('#bar button[data-f="Pinned"]'),n=DATA.rows.filter(r=>pins.has(r.id)).length;pb.textContent="Pinned ("+n+")";pb.classList.toggle("zero",!n)}
- document.getElementById("countText").textContent="Showing "+DATA.rows.filter(fmatch).length+" of "+DATA.rows.length;
+ ["All","Apply","Apply-Pending","Maybe","To rank","Skip","Unread","In progress","Seen (Skip)","Dismissed"].forEach(f=>{const b=document.querySelector('#bar button[data-f="'+f+'"]');if(!b)return;const n=cnt(f);b.textContent=f+" ("+n+")";b.classList.toggle("zero",f!=="All"&&!n)});
+ {const pb=document.querySelector('#bar button[data-f="Pinned"]'),n=DATA.rows.filter(r=>pins.has(r.id)&&r.v!=="Dismissed").length;pb.textContent="Pinned ("+n+")";pb.classList.toggle("zero",!n)}
+ document.getElementById("countText").textContent="Showing "+DATA.rows.filter(fmatch).length+" of "+cnt("All");
  document.querySelectorAll("#head .vcol").forEach(th=>th.hidden=!showV);
  document.querySelectorAll("#bar button[data-f]").forEach(b=>{const on=b.dataset.f===filter;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false")});
  document.querySelectorAll("#bar button[data-c]").forEach(b=>{const on=b.dataset.c===cf;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false")});
@@ -342,7 +387,7 @@ function renderRows(){
  showSort(head,cols.map(c=>c[1]),sortKey,dir);
  {const v=sortKey+"|"+dir,hit=[...ss.options].some(o=>o.value===v);ssCustom.hidden=hit;
   if(hit)ss.value=v;else{const c=cols.find(c=>c[1]===sortKey);ssCustom.textContent="Sort: "+(c?c[0]:sortKey)+(dir>0?", ascending":", descending");ss.value="custom"}}
- {const n=(cf!=="All")+LISTS.includes(filter)+(sortKey!=="rank"||dir!==1);msum.textContent="Filters and sort"+(n?" ("+n+" on)":"")}
+ {const n=(cf!=="All")+LISTS.includes(filter);msum.textContent="More filters"+(n?" ("+n+")":"")}
  const rows=DATA.rows.filter(fmatch);
  rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];return (x>y?1:x<y?-1:0)*dir});
  const body=document.getElementById("body");body.textContent="";
@@ -556,6 +601,16 @@ def main():
     apps = load_apps(a.applications, a.jobs_folder, a.out) if a.applications else None
     conns_by_co = load_connections(a.connections, inferred_jobs)
     by_job = {x["job_id"]: x for x in (apps or []) if x.get("job_id")}
+    dismissed = {}
+    if inferred_jobs:
+        dp = os.path.join(inferred_jobs, "Triage", "dismissed.json")
+        if os.path.isfile(dp):
+            try:
+                raw_d = json.load(open(dp, encoding="utf-8"))
+                if isinstance(raw_d, dict):
+                    dismissed = raw_d
+            except (OSError, ValueError):
+                dismissed = {}
 
     texts = {}
     for r in postings_io.load(pdir):
@@ -568,17 +623,22 @@ def main():
     rows = []
     for r in pf["rows"]:
         v = ver.get(r["id"], {})
-        verdict = v.get("verdict") or label.get(r["status"], "To rank")
+        orig_verdict = v.get("verdict") or label.get(r["status"], "To rank")
+        is_dismissed = r["id"] in dismissed
+        verdict = "Dismissed" if is_dismissed else orig_verdict
         why = v.get("reason") or "; ".join(r["reasons"] + r["hints"])
         mode_short, mode_note = mode_label(r["mode"])
-        rows.append({"v": verdict, "score": weighted_score(r, v, verdict), "title": r["title"], "company": r["company"],
-                     "loc": f"{r['location']} / {mode_short}", "modenote": mode_note, "years": r["years"],
-                     "level": r["level"], "matched": r["matched"], "required": r["required"],
-                     "why": why, "link": r["link"], "id": r["id"], "posted": r.get("posted", ""),
-                     "location": r["location"], "mode": r["mode"], "loccheck": r.get("location_check", ""), "commute": r.get("commute", ""), "source": r.get("source", ""),
-                     "hints": r["reasons"] + r["hints"], "desc": desc(r["id"]),
-                     "requirements": r.get("requirements") or [], "nice_to_have": r.get("nice_to_have") or [], "stack": r.get("stack") or [],
-                     **{k: v[k] for k in ("strengths", "gaps", "question", "notes", "office") if v.get(k)}})
+        row_obj = {"v": verdict, "score": weighted_score(r, v, orig_verdict), "title": r["title"], "company": r["company"],
+                   "loc": f"{r['location']} / {mode_short}", "modenote": mode_note, "years": r["years"],
+                   "level": r["level"], "matched": r["matched"], "required": r["required"],
+                   "why": why, "link": r["link"], "id": r["id"], "posted": r.get("posted", ""),
+                   "location": r["location"], "mode": r["mode"], "loccheck": r.get("location_check", ""), "commute": r.get("commute", ""), "source": r.get("source", ""),
+                   "hints": r["reasons"] + r["hints"], "desc": desc(r["id"]),
+                   "requirements": r.get("requirements") or [], "nice_to_have": r.get("nice_to_have") or [], "stack": r.get("stack") or [],
+                   **{k: v[k] for k in ("strengths", "gaps", "question", "notes", "office") if v.get(k)}}
+        if is_dismissed:
+            row_obj["orig_v"] = orig_verdict
+        rows.append(row_obj)
         if r["id"] in by_job:
             x = by_job[r["id"]]
             rows[-1]["app"] = {"status": x.get("status", ""), "applied": x.get("applied", ""), "next": x.get("next")}

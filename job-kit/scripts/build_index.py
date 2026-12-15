@@ -290,7 +290,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jobs Hub</title>
+<title>Job Dashboard</title>
 <style>
 :root{
   --bg:#f6f8fa;--card:#ffffff;--fg:#1f2328;--mut:#59636e;--line:#d0d7de;
@@ -313,19 +313,21 @@ HTML_TEMPLATE = r"""<!doctype html>
   color-scheme:dark;
 }
 *{box-sizing:border-box}
-html,body{height:100%;margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+html,body{height:100%;margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);scrollbar-color:var(--line) transparent;accent-color:var(--acc)}
+::selection{background:color-mix(in srgb,var(--acc) 28%,transparent);color:var(--fg)}
 body{display:flex;flex-direction:column}
 header{background:var(--card);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .left,.right,.seg{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-h1{margin:0 4px 0 0;font-size:16px;font-weight:700;letter-spacing:-.01em}
+h1{margin:0 4px 0 0;font-size:16px;font-weight:700;letter-spacing:-.015em}
 .ver{font-size:11.5px;font-family:ui-monospace,Consolas,monospace;color:var(--mut);background:var(--tag-bg);padding:1px 7px;border-radius:10px;border:1px solid var(--line)}
 .seg{background:var(--bg);padding:3px;border-radius:8px;border:1px solid var(--line);gap:2px}
-.seg button{border:none;background:transparent;padding:4px 10px;border-radius:6px;font-size:13px;color:var(--mut);cursor:pointer;font-weight:500}
+.seg button{border:none;background:transparent;padding:4px 10px;border-radius:6px;font-size:13px;color:var(--mut);cursor:pointer;font-weight:500;transition:color .12s ease,background .12s ease}
 .seg button:hover{color:var(--fg)}
 .seg button.active{background:var(--card);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.cnt{font-size:11px;background:var(--tag-bg);color:var(--mut);padding:0 6px;border-radius:9px;margin-left:4px}
-button.ctl,a.ctl,select.ctl{padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:inherit;font-size:12.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
-button.ctl:hover,a.ctl:hover{border-color:var(--acc);color:var(--acc)}
+.cnt{font-size:11px;font-variant-numeric:tabular-nums;background:var(--tag-bg);color:var(--fg);padding:0 6px;border-radius:9px;margin-left:4px;opacity:.85}
+button.ctl,a.ctl,select.ctl{padding:4px 10px;min-height:30px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:inherit;font-size:12.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:border-color .12s ease,color .12s ease}
+button.ctl:hover,a.ctl:hover,select.ctl:hover{border-color:var(--acc);color:var(--acc)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .subbar{background:var(--bg);border-bottom:1px solid var(--line);padding:6px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
 .pills{display:flex;gap:6px;align-items:center;color:var(--mut)}
 .pill{padding:1px 7px;border-radius:10px;border:1px solid var(--line);font-size:12px;font-weight:600}
@@ -369,10 +371,11 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
   /* Section tabs move to a bottom bar, where a thumb reaches them. */
   nav.seg{position:fixed;left:8px;right:8px;bottom:8px;z-index:5;justify-content:space-around;flex-wrap:nowrap;background:var(--card);padding:4px}
   nav.seg button{flex:1 1 0;min-height:44px;padding:8px 4px;font-size:13px;text-align:center}
-  .ico{display:none}.lbl{display:inline}
+  .ico{display:inline}.lbl{display:none}
   #gen{display:none}
   select.ctl,a.ctl,button.ctl{min-height:44px}
-  select#docSel{max-width:48%}
+  select#docSel{flex:1 1 auto;min-width:0}
+  .right{flex:1 1 100%;justify-content:space-between}
   .pill{border-color:transparent;background:var(--tag-bg)}
   .subbar .ctl{min-height:44px}
   main{padding-bottom:64px}
@@ -382,14 +385,14 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
 <body>
 <header>
   <div class="left">
-    <h1>Jobs Hub</h1>
-    <span id="ver" class="ver" title="job-kit version" hidden></span>
+    <h1 id="hubTitle">Job Dashboard</h1>
+    <span id="liveBadge" style="width:8px;height:8px;border-radius:50%;background:var(--ok,#1a7f37);display:inline-block" title="Live local server — changes save directly to disk" hidden></span>
     <nav class="seg" id="nav"></nav>
+    <select class="ctl" id="runSel" aria-label="Select triage run" title="Select triage run" hidden></select>
   </div>
   <div class="right">
     <select class="ctl" id="docSel" title="Open document in this tab"></select>
     <a class="ctl" id="popOut" href="#" target="_blank" rel="noopener" title="Open current view in a new tab"><span class="ico">&#8599;</span><span class="lbl">Open in new tab</span></a>
-    <span id="gen" style="font-size:12px;color:var(--mut)"></span>
     <button class="ctl" id="themeBtn" type="button"></button>
   </div>
 </header>
@@ -433,9 +436,20 @@ themeBtn.onclick = () => {
   applyTheme();
 };
 applyTheme();
-document.getElementById("gen").textContent = DATA.generated_at;
-const verEl = document.getElementById("ver");
-if (DATA.version) { verEl.textContent = DATA.version; verEl.hidden = false; }
+{
+  const meta = [DATA.version ? "job-kit " + DATA.version : "", DATA.generated_at ? "updated " + DATA.generated_at : ""].filter(Boolean).join(" · ");
+  if (meta) document.getElementById("hubTitle").title = meta;
+}
+// Live local-server connection (injected in memory by serve_dashboard.py on 127.0.0.1 only)
+(() => {
+  const live = window.__JOBKIT_LIVE__;
+  const badge = document.getElementById("liveBadge");
+  if (!live || typeof live.connect !== "function") return;
+  live.connect(
+    () => { if (badge) badge.hidden = false; },
+    () => { if (badge) badge.hidden = true; }
+  );
+})();
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -518,7 +532,14 @@ const frame = document.getElementById("frame");
 const docPane = document.getElementById("docPane");
 const docCard = document.getElementById("docCard");
 const docSel = document.getElementById("docSel");
+const runSel = document.getElementById("runSel");
 const popOut = document.getElementById("popOut");
+
+// Populate runs dropdown
+if (DATA.triage_runs.length) {
+  runSel.innerHTML = DATA.triage_runs.map((r, i) => `<option value="${i}">${esc(r.name)}</option>`).join("");
+  runSel.onchange = () => { state.runIdx = Number(runSel.value); render(); };
+}
 
 // Populate docs dropdown
 docSel.innerHTML = '<option value="">Documents...</option>' +
@@ -546,6 +567,10 @@ function renderNav() {
 }
 
 function renderSubbar() {
+  const showRun = (state.view === "shortlist" || state.view === "report") && DATA.triage_runs.length > 0;
+  runSel.hidden = !showRun;
+  if (showRun) runSel.value = String(state.runIdx);
+
   if (state.view === "prep") {
     const cur = currentPrep();
     subbar.hidden = false;
@@ -557,32 +582,25 @@ function renderSubbar() {
     });
     return;
   }
-  if (state.view !== "shortlist" && state.view !== "report") {
-    subbar.hidden = true;
-    return;
-  }
-  if (!DATA.triage_runs.length) {
+  if ((state.view === "shortlist" || state.view === "report") && !DATA.triage_runs.length) {
     subbar.hidden = false;
     subbar.innerHTML = "<span>No triage runs found yet.</span>";
     return;
   }
-  subbar.hidden = false;
-  const run = DATA.triage_runs[state.runIdx];
-  const c = run.counts;
-  const runPills = DATA.triage_runs.map((r, i) =>
-    `<button type="button" class="ctl" style="${i === state.runIdx ? "border-color:var(--acc);color:var(--acc);font-weight:600" : ""}" data-r="${i}">${esc(r.name)}</button>`
-  ).join("");
-  const countsHtml = [
-    c.Apply ? `<span class="pill apply">${c.Apply} Apply</span>` : "",
-    c["Apply-Pending"] ? `<span class="pill apply" style="border-style:dashed">${c["Apply-Pending"]} Apply-Pending</span>` : "",
-    c.Maybe ? `<span class="pill maybe">${c.Maybe} Maybe</span>` : "",
-    `<span class="pill">${c.Skip} Skip</span>`,
-    c.seen_skip ? `<span class="pill">${c.seen_skip} seen-skip</span>` : ""
-  ].filter(Boolean).join("");
-  subbar.innerHTML = `<span style="color:var(--mut)">Run:</span>${runPills}${state.view === "shortlist" ? "" : `<div class="pills" style="margin-left:auto">${countsHtml}</div>`}`;
-  subbar.querySelectorAll("button[data-r]").forEach(b => {
-    b.onclick = () => { state.runIdx = Number(b.dataset.r); render(); };
-  });
+  if (state.view === "report" && DATA.triage_runs.length) {
+    const c = DATA.triage_runs[state.runIdx].counts;
+    const countsHtml = [
+      c.Apply ? `<span class="pill apply">${c.Apply} Apply</span>` : "",
+      c["Apply-Pending"] ? `<span class="pill apply" style="border-style:dashed">${c["Apply-Pending"]} Apply-Pending</span>` : "",
+      c.Maybe ? `<span class="pill maybe">${c.Maybe} Maybe</span>` : "",
+      `<span class="pill">${c.Skip} Skip</span>`,
+      c.seen_skip ? `<span class="pill">${c.seen_skip} seen-skip</span>` : ""
+    ].filter(Boolean).join("");
+    subbar.hidden = false;
+    subbar.innerHTML = `<div class="pills">${countsHtml}</div>`;
+    return;
+  }
+  subbar.hidden = true;
 }
 
 // What the frame holds. Not frame.src: that goes stale when a link inside the frame navigates it.
