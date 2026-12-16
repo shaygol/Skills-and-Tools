@@ -11,14 +11,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
-import shutil
-import subprocess
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import curl_fallback  # noqa: E402
 
 UA = "job-kit-triage/1.0 (personal job search)"
 SKILL_DATA = Path(__file__).resolve().parent.parent / "data"
@@ -47,27 +50,13 @@ def load_city_matchers(companies: dict) -> tuple[re.Pattern, list[tuple[re.Patte
     return israel_re, city_map
 
 
-def _curl_fallback(req: urllib.request.Request, timeout: int) -> str | None:
-    curl = shutil.which("curl.exe") or shutil.which("curl")
-    if not curl:
-        return None
-    cmd = [curl, "-4", "-L", "-s", "-S", "--max-time", str(timeout)]
-    for k, v in req.header_items():
-        cmd.extend(["-H", f"{k}: {v}"])
-    if req.data is not None:
-        cmd.extend(["-X", req.get_method() or "POST", "--data-raw", req.data.decode("utf-8", "replace")])
-    cmd.append(req.full_url)
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    return proc.stdout if proc.returncode == 0 and proc.stdout else None
-
-
 def get_json(url: str, timeout: int = 12):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8", errors="replace"))
     except (urllib.error.URLError, OSError):
-        fb = _curl_fallback(req, timeout)
+        fb = curl_fallback(req, timeout)
         if fb is not None:
             return json.loads(fb)
         raise
@@ -85,7 +74,7 @@ def post_json(url: str, payload: dict, timeout: int = 12):
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8", errors="replace"))
     except (urllib.error.URLError, OSError):
-        fb = _curl_fallback(req, timeout)
+        fb = curl_fallback(req, timeout)
         if fb is not None:
             return json.loads(fb)
         raise
@@ -200,7 +189,7 @@ def check_board(
                     if resp.status == 200:
                         return name, "ok", 1, 1, []
             except (urllib.error.URLError, OSError):
-                fb = _curl_fallback(req, 12)
+                fb = curl_fallback(req, 12)
                 if fb and len(fb) > 200:
                     return name, "ok", 1, 1, []
                 raise

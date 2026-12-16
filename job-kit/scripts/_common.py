@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -82,17 +83,24 @@ def load_policies(path_or_jobs_folder):
 
 
 def _city_entry(policies, company, city):
+    """The company's entry and the office entry for a posting's city.
+
+    The posting's city may be longer than the office name ("Tel Aviv-Yafo, Israel" for "Tel Aviv"):
+    the longest office name it starts with wins, so "Haifa Bay" beats "Haifa". It may also be shorter
+    ("Tel Aviv" for "Tel Aviv-Yafo"): that counts only when one office name fits, so a short name such
+    as "Ramat" never guesses between two offices. No match gives (entry, None)."""
     entry = policies.get((company or "").lower())
     if not entry:
         return None, None
-    cities = entry.get("cities") or {}
     cn = place(city)
-    for cname, cinfo in cities.items():
-        if isinstance(cinfo, dict):
-            pn = place(cname)
-            if pn == cn or (cn and (cn.startswith(pn) or pn.startswith(cn))):
-                return entry, cinfo
-    return entry, None
+    if not cn:
+        return entry, None
+    offices = [(place(n), info) for n, info in (entry.get("cities") or {}).items() if isinstance(info, dict)]
+    within = [(pn, info) for pn, info in offices if pn and cn.startswith(pn)]
+    if within:
+        return entry, max(within, key=lambda o: len(o[0]))[1]
+    wider = [info for pn, info in offices if pn.startswith(cn)]
+    return entry, (wider[0] if len(wider) == 1 else None)
 
 
 def policy_mode_for(policies, company, city):
@@ -156,3 +164,19 @@ def maybe_rebuild_index(jobs_folder):
             sys.argv = argv_bak
     except (OSError, SystemExit, ValueError):
         pass
+
+
+def curl_fallback(req, timeout):
+    """Send a urllib Request again through IPv4 curl, for when Windows Python's urllib hits ISP IPv6/TLS
+    connection resets. Returns the body, or None when curl is missing or fails."""
+    curl = shutil.which("curl.exe") or shutil.which("curl")
+    if not curl:
+        return None
+    cmd = [curl, "-4", "-L", "-s", "-S", "--max-time", str(timeout)]
+    for k, v in req.header_items():
+        cmd.extend(["-H", f"{k}: {v}"])
+    if req.data is not None:
+        cmd.extend(["-X", req.get_method() or "POST", "--data-raw", req.data.decode("utf-8", "replace")])
+    cmd.append(req.full_url)
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return proc.stdout if proc.returncode == 0 and proc.stdout else None
