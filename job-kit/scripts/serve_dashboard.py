@@ -311,12 +311,26 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _discard_body(self) -> None:
+        """Read and drop a request body the reply does not use. Left unread, it is parsed as the next
+        request on this keep-alive connection, and closing a socket with unread data makes Windows
+        reset it, so the client can lose the reply (WinError 10053)."""
+        try:
+            n = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            n = -1
+        if 0 < n <= 65536:
+            self.rfile.read(n)
+        elif n != 0:
+            self.close_connection = True
+
     def _read_json(self) -> dict:
         try:
             n = int(self.headers.get("Content-Length") or "0")
         except ValueError:
             raise ValueError("invalid content-length")
         if n < 0 or n > 65536:
+            self.close_connection = True  # the body stays unread, so this connection cannot carry another request
             raise ValueError("payload too large")
         raw = self.rfile.read(n) if n else b"{}"
         obj = json.loads(raw.decode("utf-8"))
@@ -409,12 +423,14 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         if not self._valid_host() or not self._valid_origin():
+            self._discard_body()
             self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "forbidden origin/host"})
             return
         parsed = urllib.parse.urlsplit(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
         qtok = (qs.get("token") or [""])[0]
         if not self._valid_token(qtok):
+            self._discard_body()
             self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "invalid token"})
             return
         self.server.touch()
@@ -444,11 +460,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/shutdown":
+            self._discard_body()
             self._send_json(HTTPStatus.OK, {"ok": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             self.server.stop_event.set()
             return
 
+        self._discard_body()
         self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "unknown endpoint"})
 
 
