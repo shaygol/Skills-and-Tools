@@ -139,6 +139,28 @@ class TestDashboardServer(unittest.TestCase):
             self._req("/.dashboard-server.json")
         self.assertEqual(ctx.exception.code, 403)
 
+    def test_rejected_post_body_does_not_break_the_connection(self) -> None:
+        # A refused POST must still consume its body: left unread, it becomes the next "request" on
+        # the keep-alive connection, and on Windows the server's close resets the client (WinError 10053).
+        import http.client
+        body = json.dumps({"id": "job-101", "pad": "x" * 2000})
+        cases = [("/api/dismiss", {}),                                          # no token
+                 ("/api/dismiss", {"X-JobKit-Token": self.srv.token, "Origin": "https://evil.example"}),
+                 ("/api/nowhere", {"X-JobKit-Token": self.srv.token})]           # unknown endpoint
+        for path, extra in cases:
+            with self.subTest(path=path, headers=sorted(extra)):
+                conn = http.client.HTTPConnection("127.0.0.1", self.srv.port, timeout=5.0)
+                try:
+                    conn.request("POST", path, body=body, headers={"Content-Type": "application/json", **extra})
+                    first = conn.getresponse()
+                    first.read()
+                    self.assertIn(first.status, (403, 404))
+                    conn.request("GET", "/api/ping")
+                    second = conn.getresponse()
+                    self.assertEqual((second.status, json.loads(second.read())), (200, {"ok": True, "mode": "live"}))
+                finally:
+                    conn.close()
+
     def test_dismiss_restore_and_prefilter_integration(self) -> None:
         hdrs = {"X-JobKit-Token": self.srv.token}
         # Dismiss job-101

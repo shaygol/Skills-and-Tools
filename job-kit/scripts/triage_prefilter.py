@@ -40,28 +40,6 @@ def read(path):
         return f.read()
 
 
-def parse_config(text):
-    cfg, key = {}, None
-    for raw in text.splitlines():
-        line = raw.split("  #")[0].rstrip()
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        m = re.match(r"^([A-Za-z_]+):\s*(.*)$", line)
-        if m and not line.startswith(" "):
-            key, val = m.group(1), m.group(2).strip()
-            if val.startswith("[") and val.endswith("]"):
-                cfg[key] = [v.strip().strip("\"'") for v in val[1:-1].split(",") if v.strip()]
-            elif val in ("|", ""):
-                cfg[key] = [] if val == "" else ""
-            else:
-                cfg[key] = val.strip("\"'")
-        elif key and line.lstrip().startswith("- "):
-            if not isinstance(cfg.get(key), list):
-                cfg[key] = []
-            cfg[key].append(line.lstrip()[2:].strip().strip("\"'"))
-    return cfg
-
-
 def parse_posting(path):
     """One saved posting as the pre-filter reads it (an old .md file; JSONL records come from postings_io.load)."""
     return finish(postings_io.parse_md(path))
@@ -177,11 +155,6 @@ def office_days(mode):
     return None
 
 
-def place(s):
-    """Lower-case a place name and drop punctuation, so Ra'anana, Raanana and Tel Aviv-Yafo compare."""
-    return re.sub(r"[^a-z\u0590-\u05ff]+", "", (s or "").lower())
-
-
 def in_list(city, names):
     c = place(city)
     return bool(c) and any(n and (c == n or c.startswith(n)) for n in names)
@@ -259,19 +232,6 @@ def prior_verdicts(jobs_folder, out_dir):
     return out
 
 
-def policy_mode_for(policies, company, loc_city):
-    entry = policies.get((company or "").lower())
-    if not entry:
-        return ""
-    cities = entry.get("cities") or {}
-    c_norm = place(loc_city)
-    for cname, cinfo in cities.items():
-        if place(cname) == c_norm or (c_norm and c_norm.startswith(place(cname))):
-            if isinstance(cinfo, dict) and cinfo.get("mode"):
-                return cinfo["mode"]
-    return entry.get("default_mode", "")
-
-
 def folder_mentions(folder, job):
     """True when a text file in the company folder names this job's ID or exact title."""
     needle_title = re.sub(r"\s+", " ", job["title"].lower()).strip()
@@ -293,14 +253,6 @@ def folder_mentions(folder, job):
 def norm_key(job):
     n = lambda s: re.sub(r"[^a-z0-9֐-׿]+", " ", s.lower()).strip()
     return (n(job["company"]), n(job["title"]), n(job["location"]))
-
-
-def refuse_inside_skill(path):
-    """Personal data and results must live in the user's jobs folder, never in this (public) skill folder."""
-    skill = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    p = os.path.realpath(path)
-    if (p == skill or p.startswith(skill + os.sep)) and not p.startswith(os.path.join(skill, "private") + os.sep):
-        sys.exit(f"refusing to write inside the skill folder ({p}); use your jobs folder or a 'private/' folder")
 
 
 def main():

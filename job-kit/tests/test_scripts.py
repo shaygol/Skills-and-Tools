@@ -317,6 +317,77 @@ def detail(desc, closed=False):
             '<li><h3>Seniority level</h3><span class="description__job-criteria-text">Mid-Senior level</span></li>')
 
 
+class SharedHelpersTest(unittest.TestCase):
+    """Helpers used by more than one script live in _common.py, and the scripts use that copy."""
+
+    POLICIES = {"acme": {"default_mode": "onsite", "address": "1 Main St, Petah Tikva", "cities": {
+        "Tel Aviv-Yafo": {"mode": "hybrid", "address": "5 Sea Rd, Tel Aviv-Yafo"},
+        "Haifa": {"mode": "onsite", "address": "2 Port St, Haifa"},
+        "Haifa Bay": {"mode": "remote", "address": "9 Bay Rd, Haifa"},
+        "Ramat Gan": {"mode": "hybrid", "address": "3 Tower Ave, Ramat Gan"},
+        "Ramat HaSharon": {"mode": "remote", "address": "4 Park Rd, Ramat HaSharon"},
+        "Jerusalem": {"address": "7 Hill St, Jerusalem"}}}}
+
+    def setUp(self):
+        self.common = h.load("_common")
+        self.tp = h.load("triage_prefilter")
+
+    def mode_and_address(self, mod, city, company="Acme"):
+        return mod.policy_mode_for(self.POLICIES, company, city), self.common.policy_address_for(self.POLICIES, company, city)
+
+    def test_city_matching(self):
+        cases = [
+            ("Haifa", ("onsite", "2 Port St, Haifa")),                        # exact name
+            ("Haifa Bay, Israel", ("remote", "9 Bay Rd, Haifa")),             # the most specific office wins
+            ("Tel Aviv", ("hybrid", "5 Sea Rd, Tel Aviv-Yafo")),              # shorter than the only office it fits
+            ("Ramat", ("onsite", "1 Main St, Petah Tikva")),                  # fits two offices: no guess
+            ("Jerusalem", ("onsite", "7 Hill St, Jerusalem")),                # office without a mode: company default
+            ("", ("onsite", "1 Main St, Petah Tikva")),                       # no city: company defaults
+            ("Eilat", ("onsite", "1 Main St, Petah Tikva")),                  # no such office
+        ]
+        for city, want in cases:
+            with self.subTest(city=city):
+                self.assertEqual(self.mode_and_address(self.common, city), want)
+                self.assertEqual(self.mode_and_address(self.tp, city), want)   # Triage gets the same answer
+        self.assertEqual(self.mode_and_address(self.common, "Haifa", company="Nobody"), ("", None))
+
+    def test_scripts_use_the_shared_copies(self):
+        uses = {"triage_prefilter": ["parse_config", "place", "policy_mode_for", "refuse_inside_skill"],
+                "fetch_careers": ["curl_fallback", "parse_config", "refuse_inside_skill"],
+                "verify_companies": ["curl_fallback"]}
+        for script, names in uses.items():
+            mod = h.load(script)
+            for name in names:
+                with self.subTest(script=script, name=name):
+                    self.assertEqual(getattr(mod, name).__module__, "_common", f"{script}.py defines its own {name}")
+
+    def test_config_comment_after_one_space(self):
+        cfg = self.tp.parse_config("city: Haifa # home\nmax_commute: 60 min  # door to door\n")
+        self.assertEqual((cfg["city"], cfg["max_commute"]), ("Haifa", "60 min"))
+
+    def test_curl_fallback(self):
+        import urllib.request
+        req = urllib.request.Request("https://example.com/api", data=b'{"q": 1}', method="POST",
+                                     headers={"Accept": "application/json"})
+        seen = {}
+        def fake_run(cmd, **kw):
+            seen["cmd"] = cmd
+            return types.SimpleNamespace(returncode=0, stdout='{"ok": true}')
+        self.common.shutil = types.SimpleNamespace(which=lambda name: "curl")
+        self.common.subprocess = types.SimpleNamespace(run=fake_run)
+        self.assertEqual(self.common.curl_fallback(req, 7), '{"ok": true}')
+        cmd = seen["cmd"]
+        self.assertEqual(cmd[-1], "https://example.com/api")
+        self.assertIn("-4", cmd)
+        self.assertEqual(cmd[cmd.index("--max-time") + 1], "7")
+        self.assertEqual(cmd[cmd.index("--data-raw") + 1], '{"q": 1}')
+        self.assertIn("Accept: application/json", cmd)
+        self.common.subprocess = types.SimpleNamespace(run=lambda cmd, **kw: types.SimpleNamespace(returncode=6, stdout=""))
+        self.assertIsNone(self.common.curl_fallback(req, 7))
+        self.common.shutil = types.SimpleNamespace(which=lambda name: None)
+        self.assertIsNone(self.common.curl_fallback(req, 7))
+
+
 class LinkedIn:
     def __init__(self, block=False):
         self.block = block

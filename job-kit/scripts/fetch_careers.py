@@ -43,33 +43,15 @@ nearby_cities, train_cities), and, if keywords are set (per company, or `careers
 all), when the title contains one of them. Job IDs are prefixed by system ("gh-123") so they never
 clash with LinkedIn IDs. Rerunning skips IDs already saved.
 """
-import argparse, html, json, os, re, shutil, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
-from _common import load_policies, parse_config, refuse_inside_skill
+from _common import curl_fallback, load_policies, parse_config, refuse_inside_skill
 
 UA = "job-kit-triage/1.0 (personal job search)"
 PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or", "phenom": "ph"}
 BACKOFF = (4, 10, 16, 22)  # seconds to wait after a 429 / challenge page, one wait per retry
-
-
-def _curl_fallback(req, timeout):
-    """Fallback to IPv4 curl when Windows Python urllib hits ISP IPv6/TLS connection resets."""
-    curl = shutil.which("curl.exe") or shutil.which("curl")
-    if not curl:
-        return None
-    cmd = [curl, "-4", "-L", "-s", "-S", "--max-time", str(timeout)]
-    for k, v in req.header_items():
-        cmd.extend(["-H", f"{k}: {v}"])
-    if req.data is not None:
-        cmd.extend(["-X", req.get_method() or "POST", "--data-raw", req.data.decode("utf-8", "replace")])
-    cmd.append(req.full_url)
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if proc.returncode != 0 or not proc.stdout:
-        return None
-    time.sleep(1.0)
-    return proc.stdout
 
 
 def _send(req, timeout):
@@ -89,8 +71,9 @@ def _send(req, timeout):
             time.sleep(wait)
         except (urllib.error.URLError, OSError):
             if req.full_url.startswith("https://"):
-                fb = _curl_fallback(req, timeout)
+                fb = curl_fallback(req, timeout)
                 if fb is not None:
+                    time.sleep(1.0)
                     return fb
             raise
 
