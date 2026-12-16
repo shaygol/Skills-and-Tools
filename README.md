@@ -32,6 +32,7 @@ flowchart LR
   PR["private/rules/"] -->|"lessons upload"| L
   L -->|"lessons download (all rules)"| A["Agent rules folders"]
   PR -->|"lessons download"| A
+  A -->|"lessons download (adopts rule files it did not write)"| PR
   S["Skill folders"] -->|"tools/link-skills"| AS["Agent skills folders"]
   PS["private/skills/"] -->|"tools/link-skills"| AS
   PS -->|"lessons upload"| S
