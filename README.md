@@ -32,6 +32,7 @@ flowchart LR
   PR["private/rules/"] -->|"lessons upload"| L
   L -->|"lessons download (all rules)"| A["Agent rules folders"]
   PR -->|"lessons download"| A
+  A -->|"lessons download (adopts rule files it did not write)"| PR
   S["Skill folders"] -->|"tools/link-skills"| AS["Agent skills folders"]
   PS["private/skills/"] -->|"tools/link-skills"| AS
   PS -->|"lessons upload"| S
@@ -71,4 +72,4 @@ Personal settings go in a config file outside this repository; see each skill's 
 
 ## Privacy check
 
-The repository is public. `python tests/run_tests.py` scans every published file for emails, phone numbers, profile links and home-folder paths, and for the terms in your local private terms file (one per line, kept outside the repository: `private-terms.txt` next to your clone or `~/.config/skills-and-tools/private-terms.txt`). `private/` is not scanned: git ignores it, so it is never published. CI runs the generic part on every pull request. `--skills` also runs each skill's own tests.
+The repository is public. `python tests/run_tests.py` scans every published file for emails, phone numbers, profile links and home-folder paths, and for the terms in your local private terms file (one per line, kept outside the repository: `private-terms.txt` next to your clone or `~/.config/skills-and-tools/private-terms.txt`). `private/` is not scanned: git ignores it, so it is never published. Public reference data that lists organizations by name (`PUBLIC_DATA_FILES` in `tests/test_privacy.py`) skips the private-terms check only. CI runs the generic part on every pull request. `--skills` also runs each skill's own tests.

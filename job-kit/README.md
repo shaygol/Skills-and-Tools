@@ -83,9 +83,6 @@ flowchart LR
   classDef human fill:#e6f6ec,stroke:#1a7f37,color:#1b1f24
   classDef store fill:#fff8e1,stroke:#9a6700,color:#1b1f24
 
-  AUTO["Daily Automation 08:30"]:::ai --> S52["5.2 track.py due"]:::py
-  AUTO --> S1["1. INTAKE"]
-
   subgraph S0["0. SETUP (once)"]
     S01["0.1 Config"]:::ai
     S02["0.2 rail_reach.py"]:::py
@@ -130,7 +127,9 @@ flowchart LR
 
   subgraph S5["5. TRACK"]
     S51["5.1 track.py add / update"]:::py
+    S52["5.2 track.py due"]:::py
     S53["5.3 applications.html"]:::py
+    S51 --> S52
     S51 --> S53
   end
 
@@ -146,10 +145,14 @@ flowchart TD
   classDef store fill:#fff8e1,stroke:#9a6700,color:#1b1f24
 
   CFG[("job-kit.config.md + Master")]:::store
-  POL[("company_policies.json")]:::store
+  CAT[("data/israel-companies.json<br/>public catalog, read-only")]:::store
+  POL[("company_policies.json or companies.json<br/>jobs folder, private")]:::store
   VER[("prior verdicts.json")]:::store
   APP[("applications.json")]:::store
 
+  LP["load_policies: catalog + overrides"]:::py
+  S11["1.1 crawl_postings.py"]:::py
+  S12["1.2 fetch_careers.py"]:::py
   S21["2.1 triage_prefilter.py"]:::py
   S22["2.2 Ranking (AI)"]:::ai
   S23["2.3 office_distance.py"]:::py
@@ -162,8 +165,12 @@ flowchart TD
   CFG --> S41
 
   S22 -- "new address / mode" --> POL
-  POL -- "cached mode" --> S21
-  POL -- "cached address" --> S23
+  CAT --> LP
+  POL -- "overrides" --> LP
+  LP -- "catalog companies" --> S11
+  LP -- "ATS ids" --> S12
+  LP -- "work mode" --> S21
+  LP -- "office address" --> S23
 
   S22 -- "prior Skip -> seen-skip (Delta Triage)" --> VER
   VER --> S21
@@ -173,6 +180,8 @@ flowchart TD
   APP -- "tracked job -> in-progress" --> S21
   APP -- "status badge + Applications tab" --> S31
 ```
+
+The company catalog ships with the skill and no run writes to it; only the maintenance script `verify_companies.py` rewrites it, and only with `--out`. What a run learns about a company goes to the jobs folder, whose entries override the catalog's.
 
 ## Markets
 

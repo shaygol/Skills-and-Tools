@@ -16,8 +16,11 @@ Data moves in three directions, one command each. The user may name the command 
 
 ```
 project --add--> private/playbook.md --upload--> rules/ (public PR)
-                 private/rules/      <--download-- rules/ (all)
-                        \--download--> ~/.claude/rules, ~/.gemini/config/rules
+                 private/rules/      --upload--> rules/ (public PR)
+                 private/skills/     --upload--> <skill>/ (public PR)
+
+rules/ (all) + private/rules/ --download--> ~/.claude/rules, ~/.gemini/config/rules
+private/rules/ <--download (adopt)-- other rule files found in those folders
 ```
 
 If `private/` does not exist, the user has not set up a private repository yet: say so, point to [README.md](README.md), and stop. To keep the playbook somewhere else, `~/.config/skills-and-tools/lessons.config.md` may hold a line `playbook: <path>`, which overrides `private/playbook.md`.
