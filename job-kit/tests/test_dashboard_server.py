@@ -119,6 +119,16 @@ class TestDashboardServer(unittest.TestCase):
         disk_html = (self.root / "index.html").read_text(encoding="utf-8")
         self.assertNotIn(self.srv.token, disk_html)
 
+    def test_live_badge_stays_hidden_without_live_server(self) -> None:
+        disk_html = (self.root / "index.html").read_text(encoding="utf-8")
+        self.assertIn("[hidden]{display:none!important}", disk_html)
+        self.assertIn('<span id="liveBadge" title="Live local server', disk_html)
+        # Inline display style on #liveBadge would override the hidden attribute on file://
+        for line in disk_html.splitlines():
+            if 'id="liveBadge"' in line:
+                self.assertIn("hidden", line)
+                self.assertNotIn("display:", line)
+
     def test_security_rejects_missing_token_bad_origin_and_dotfiles(self) -> None:
         # Missing token -> 403
         with self.assertRaises(urllib.error.HTTPError) as ctx:

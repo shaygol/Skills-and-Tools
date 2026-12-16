@@ -313,6 +313,8 @@ HTML_TEMPLATE = r"""<!doctype html>
   color-scheme:dark;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
+#liveBadge{width:8px;height:8px;border-radius:50%;background:var(--ok,#1a7f37);display:inline-block}
 html,body{height:100%;margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);scrollbar-color:var(--line) transparent;accent-color:var(--acc)}
 ::selection{background:color-mix(in srgb,var(--acc) 28%,transparent);color:var(--fg)}
 body{display:flex;flex-direction:column}
@@ -386,7 +388,7 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
 <header>
   <div class="left">
     <h1 id="hubTitle">Job Dashboard</h1>
-    <span id="liveBadge" style="width:8px;height:8px;border-radius:50%;background:var(--ok,#1a7f37);display:inline-block" title="Live local server — changes save directly to disk" hidden></span>
+    <span id="liveBadge" title="Live local server — changes save directly to disk" hidden></span>
     <nav class="seg" id="nav"></nav>
     <select class="ctl" id="runSel" aria-label="Select triage run" title="Select triage run" hidden></select>
   </div>
