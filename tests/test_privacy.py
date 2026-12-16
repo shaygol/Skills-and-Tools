@@ -30,6 +30,11 @@ USER_PATH = re.compile(r"(?:[A-Za-z]:[\\/]+Users[\\/]+|/home/|/Users/)([A-Za-z0-
 PRIVATE_NAMES = [r"private-terms.*\.txt", r".*\.config\.md", r"\.env(\..*)?", r".*\.(pem|key)"]
 ALLOWED_PRIVATE_NAMES = {"config.example.md"}
 
+# Public reference data that lists organizations by name, unrelated to the owner. A private term that
+# names an organization (a past employer, say) matches there without revealing any link to the owner,
+# so these files skip the private-terms check only. The generic checks still run on them.
+PUBLIC_DATA_FILES = {"job-kit/data/israel-companies.json"}
+
 
 def mask(value):
     v = str(value)
@@ -170,13 +175,31 @@ class PrivateTermsTest(unittest.TestCase):
             self.skipTest("no private terms file (set PRIVATE_TERMS to check one)")
         terms = private_terms(p)
         self.assertTrue(terms, "the private terms file is empty")
-        hits = []
-        for rel, text in texts():
-            for term, rx in terms:
-                m = rx.search(text)
-                if m:
-                    hits.append(f"{rel}:{line_of(text, m.start())} has a private term {mask(term)}")
-        self.assertEqual(hits, [])
+        self.assertEqual(term_hits(texts(), terms), [])
+
+    def test_public_data_files_skip_only_this_check(self):
+        terms = [("Example Org", term_pattern("Example Org"))]
+        files = [("job-kit/data/israel-companies.json", '{"name": "Example Org"}'),
+                 ("job-kit/SKILL.md", "I worked at Example Org.")]
+        self.assertEqual(term_hits(files, terms), ["job-kit/SKILL.md:1 has a private term Ex*** (11 chars)"])
+
+    def test_public_data_files_exist(self):
+        """An exemption for a file that was moved or deleted would silently cover a new file later."""
+        missing = sorted(PUBLIC_DATA_FILES - set(published_files()))
+        self.assertEqual(missing, [], "remove these from PUBLIC_DATA_FILES or fix their paths")
+
+
+def term_hits(files, terms):
+    """Private-term matches in (relative path, text) pairs, skipping PUBLIC_DATA_FILES."""
+    hits = []
+    for rel, text in files:
+        if rel in PUBLIC_DATA_FILES:
+            continue
+        for term, rx in terms:
+            m = rx.search(text)
+            if m:
+                hits.append(f"{rel}:{line_of(text, m.start())} has a private term {mask(term)}")
+    return hits
 
 
 class DetectorTest(unittest.TestCase):
