@@ -259,18 +259,6 @@ def prior_verdicts(jobs_folder, out_dir):
     return out
 
 
-def load_company_policies(jobs_folder):
-    """Optional <jobs_folder>/company_policies.json: company -> {default_mode, cities: {city: {mode, address}}}."""
-    p = os.path.join(jobs_folder or "", "company_policies.json")
-    if not os.path.isfile(p):
-        return {}
-    try:
-        data = json.load(open(p, encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return {k.lower(): v for k, v in data.items() if isinstance(v, dict)}
-
-
 def policy_mode_for(policies, company, loc_city):
     entry = policies.get((company or "").lower())
     if not entry:
