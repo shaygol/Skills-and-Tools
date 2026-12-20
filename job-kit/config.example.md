@@ -13,7 +13,7 @@ jobs_folder: /path/to/Jobs
 master: Resume - Master.md     # source of truth, relative to jobs_folder
 private_marker: "Private Working Notes"   # content below this line is private
 general_resume: Resume - Name.pdf
-template: templates/resume-template.html  # your copy of the design
+template: templates/resume-modern.html   # built-in: resume-modern.html (default) | resume-classic.html | resume-compact.html | resume-editorial.html, or a custom copy in <jobs folder>/templates/
 market: israel                 # israel | default
 page_limit: 1
 documents_language: English

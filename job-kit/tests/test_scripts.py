@@ -882,6 +882,48 @@ class PostingsIOTest(Tmp):
             ("Acme", "Acme plan"), ("Beta", "Beta plan"),
         ])
 
+    def test_build_index_read_text_safe_no_default_truncation(self):
+        from pathlib import Path
+        bi = h.load("build_index")
+        big = os.path.join(self.tmp, "big_report.md")
+        content = "x" * 130000 + "END_MARKER"
+        with open(big, "w", encoding="utf-8") as f:
+            f.write(content)
+        got = bi.read_text_safe(Path(big))
+        self.assertEqual(len(got), len(content))
+        self.assertTrue(got.endswith("END_MARKER"))
+        self.assertEqual(len(bi.read_text_safe(Path(big), limit=100)), 100)
+
+    def test_build_index_prep_sections_and_short_labels(self):
+        from pathlib import Path
+        bi = h.load("build_index")
+        jobs_dir = os.path.join(self.tmp, "jobs_prep_sections")
+        os.makedirs(os.path.join(jobs_dir, "Applications"), exist_ok=True)
+        with open(os.path.join(jobs_dir, "Applications", "applications.json"), "w", encoding="utf-8") as f:
+            json.dump({"applications": [
+                {"company": "Acme", "status": "interview", "next": {"date": "2026-12-22"}},
+                {"company": "Globex Data", "status": "no-response", "next": None},
+            ]}, f)
+        for rel, body in [
+            ("Prep/Stories.html", "<title>Systems, Networking: very long subtitle explaining the architecture guide</title>"),
+            ("Acme/Acme - Interview Prep.html", "<title>Acme — Technical Prep</title>"),
+            ("Globex/globex_company_profile.html", "<title>Globex Data — Company Profile</title>"),
+            ("Globex/Globex_Interview_Plan.md", "plain text no heading"),
+        ]:
+            path = os.path.join(jobs_dir, *rel.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(body)
+        by_rel = {i["rel"]: i for i in bi.gather_prep(Path(jobs_dir))}
+        self.assertEqual(by_rel["Prep/Stories.html"]["section"], "shared")
+        self.assertEqual(by_rel["Prep/Stories.html"]["short_label"], "Systems, Networking")
+        self.assertEqual(by_rel["Acme/Acme - Interview Prep.html"]["section"], "active")
+        self.assertEqual(by_rel["Acme/Acme - Interview Prep.html"]["next_date"], "2026-12-22")
+        self.assertEqual(by_rel["Acme/Acme - Interview Prep.html"]["short_label"], "Technical Prep")
+        self.assertEqual(by_rel["Globex/globex_company_profile.html"]["section"], "archived")
+        self.assertEqual(by_rel["Globex/globex_company_profile.html"]["short_label"], "Company Profile")
+        self.assertEqual(by_rel["Globex/Globex_Interview_Plan.md"]["short_label"], "Interview Plan")
+
     def test_weighted_score_and_apply_pending(self):
         brp = h.load("build_results_page")
         s_apply = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Apply")
@@ -890,6 +932,85 @@ class PostingsIOTest(Tmp):
         self.assertEqual(s_apply, 10.0)
         self.assertGreater(s_pend, 8.0)
         self.assertLessEqual(s_skip, 4.9)
+
+    def test_build_index_ui_and_escaping_guards(self):
+        bi = h.load("build_index")
+        tpl = bi.HTML_TEMPLATE
+        self.assertIn('label: "Jobs"', tpl)
+        self.assertIn("--mut:#9aa4b8", tpl)
+        self.assertIn('id="prepSel"', tpl)
+        self.assertIn('id="archToggle"', tpl)
+        self.assertIn("const encodePath =", tpl)
+        self.assertNotIn("encodeURI(", tpl)
+        self.assertIn("No triage runs found yet.", tpl)
+        self.assertIn("--maybe:#7f5200", tpl)
+        self.assertIn("liOpen", tpl)
+        self.assertNotIn('themeBtn.setAttribute("aria-pressed"', tpl)
+        # _match_company_meta edge cases
+        self.assertEqual(bi._match_company_meta("", [{"company": "Acme", "status": "applied"}])["section"], "active")
+        self.assertEqual(bi._match_company_meta("Acme", [])["status"], "")
+        self.assertEqual(bi._match_company_meta("AI", [{"company": "AI Corp", "status": "interview"}])["status"], "")
+        self.assertEqual(bi._match_company_meta("AI", [{"company": "AI", "status": "interview"}])["status"], "interview")
+        self.assertEqual(bi._match_company_meta("Acme", [
+            {"company": "Acme", "status": "rejected"},
+            {"company": "Acme", "status": "interview", "next": {"date": "2026-12-22"}},
+        ])["status"], "interview")
+        # _short_prep_label Hebrew prefix stripping and empty fallback
+        self.assertEqual(bi._short_prep_label("Acme", "הכנה ל־Acme ראיון טכני", "x"), "ראיון טכני")
+        self.assertEqual(bi._short_prep_label("Acme", "הכנה ל-Acme", "x"), "Acme")
+        self.assertEqual(bi._short_prep_label("Acme", "Acme — ", "x"), "Acme")
+        # </script> escaping in report_md payload + reposts_merged summation
+        jobs_dir = os.path.join(self.tmp, "jobs_escape")
+        for run, rm in [("RunA - 2026-01-01", 2), ("RunB - 2026-01-02", 3)]:
+            rdir = os.path.join(jobs_dir, "Triage", run)
+            os.makedirs(rdir, exist_ok=True)
+            with open(os.path.join(rdir, "prefilter.json"), "w", encoding="utf-8") as f:
+                json.dump({"read": 1, "reposts_merged": rm, "rows": []}, f)
+            with open(os.path.join(rdir, "shortlist.html"), "w", encoding="utf-8") as f:
+                f.write("<html></html>")
+        with open(os.path.join(jobs_dir, "Triage", "Triage - RunB - 2026-01-02.md"), "w", encoding="utf-8") as f:
+            f.write("# Report\n\n</script><script>alert(1)</script>\n")
+        code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
+        self.assertEqual(code, 0, err)
+        idx_html = h.read(os.path.join(jobs_dir, "index.html"))
+        self.assertNotIn("</script><script>alert(1)", idx_html)
+        self.assertIn("<\\/script>", idx_html)
+        comb_pf = json.loads(h.read(os.path.join(jobs_dir, "Triage", "_all", "prefilter.json")))
+        self.assertEqual(comb_pf["reposts_merged"], 5)
+
+    def test_build_results_page_ui_and_security_guards(self):
+        brp = h.load("build_results_page")
+        page = brp.PAGE
+        self.assertIn('let af="Active",aq="",ak="last",ad=-1;', page)
+        self.assertIn('as.id="apsort"', page)
+        self.assertIn('"Jobs ("+DATA.rows.length+")"', page)
+        self.assertNotIn("Newest posted", page)
+        self.assertIn("--skip:#57606a", page)
+        self.assertIn("--maybe:#7f5200", page)
+        self.assertIn("--apply:#156e2f", page)
+        self.assertIn("--other:#0860ca", page)
+        self.assertIn("--due:#ff7b72", page)
+        self.assertIn("--skip:#9198a1", page)
+        self.assertIn("isIsoDate", page)
+        self.assertIn(r"/^\d{4}-\d{2}-\d{2}$/", page)
+        self.assertIn(" (overdue)", page)
+        self.assertIn(" (today)", page)
+        self.assertIn("dismissed hidden", page)
+        self.assertIn('tabs.addEventListener("keydown"', page)
+        self.assertIn('b.id="tab-"+k', page)
+        self.assertIn("dt.getMonth()===m-1", page)
+        self.assertIn("<main>", page)
+        self.assertNotIn('aria-pressed', page.split("const apply=")[1].split("btn.onclick=")[0])
+        # __TITLE__ escapes &, <, and quotes
+        app_path = os.path.join(self.tmp, "apps_title.json")
+        out_path = os.path.join(self.tmp, "apps_title.html")
+        with open(app_path, "w", encoding="utf-8") as f:
+            json.dump({"applications": []}, f)
+        code, _, err = h.run_main(brp, ["--applications", app_path, "--out", out_path, "--title", 'R&D "A" <B>'])
+        self.assertEqual(code, 0, err)
+        rendered = h.read(out_path)
+        self.assertIn("<title>R&amp;D &quot;A&quot; &lt;B&gt;</title>", rendered)
+        self.assertIn("<h1>R&amp;D &quot;A&quot; &lt;B&gt;</h1>", rendered)
 
     def test_office_distance_policies_and_cache(self):
         od = h.load("office_distance")
