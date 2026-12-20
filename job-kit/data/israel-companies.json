@@ -3015,5 +3015,108 @@
       "ats": "ashby",
       "id": "wonderful"
     }
+  },
+  "Rise": {
+    "default_mode": "Hybrid",
+    "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "A9.000",
+      "token": "9A043609A039C02680268030204D00134039C0"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Torq": {
+    "default_mode": "Hybrid",
+    "source": "web/policy",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "torq"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Port": {
+    "default_mode": "Hybrid",
+    "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "59.004",
+      "token": "954414C02550414C4AA01BFC12A81BFC2550"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Natural Intelligence": {
+    "default_mode": "Hybrid",
+    "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "71.001",
+      "token": "1715C47357355C45C4A17CF9CF9735"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Como": {
+    "default_mode": "Onsite",
+    "source": "web/policy",
+    "ats": {
+      "ats": "ashby",
+      "id": "como"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Ledge": {
+    "default_mode": "Hybrid",
+    "source": "web/policy",
+    "ats": {
+      "ats": "ashby",
+      "id": "ledge"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Huskeys": {
+    "default_mode": "Onsite",
+    "source": "web/policy",
+    "ats": {
+      "ats": "ashby",
+      "id": "huskeys"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Arbe Robotics": {
+    "default_mode": "Hybrid",
+    "source": "web/policy",
+    "ats": {
+      "ats": "comeet",
+      "id": "C6.001",
+      "token": "6C12886D821B0414432886144328862F472F47"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "D-Fend Solutions": {
+    "default_mode": "Hybrid",
+    "source": "web/policy",
+    "ats": {
+      "ats": "lever",
+      "id": "d-fendsolutions"
+    },
+    "cities": {
+      "Ra'anana": {}
+    }
   }
 }

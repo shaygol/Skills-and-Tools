@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Resume</title>
+<style>
+:root {
+  --wash-left: #fdf4ea;
+  --wash-right: #ede9fe;
+  --accent: #4f46e5;
+  --text: #1c2026;
+  --muted: #7c8594;
+  --subtle: #4b5563;
+  --badge-bg: #e5e7eb;
+}
+@page { size: Letter; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: "Segoe UI", "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+  color: var(--text);
+  font-size: 9.2pt;
+  line-height: 1.42;
+}
+.page {
+  width: 8.5in;
+  height: 11in;
+  padding: 0.5in 0.62in 0.45in 0.58in;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 60% 34% at 12% 4%, var(--wash-left) 0%, rgba(255,255,255,0) 75%),
+    radial-gradient(ellipse 65% 38% at 92% 10%, var(--wash-right) 0%, rgba(255,255,255,0) 78%),
+    #ffffff;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 1.5in 1fr;
+  column-gap: 0.35in;
+  align-items: start;
+  margin-bottom: 22px;
+}
+.monogram-wrap {
+  padding-top: 2px;
+}
+.monogram {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: var(--badge-bg);
+  border: 6px solid rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20pt;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #4b5563;
+}
+header a { color: inherit; text-decoration: none; }
+.contact {
+  font-size: 8.4pt;
+  color: var(--muted);
+  line-height: 1.45;
+  margin: 0 0 12px;
+}
+h1 {
+  font-size: 16.5pt;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.2px;
+  margin: 0 0 8px;
+}
+.summary {
+  font-size: 10.6pt;
+  line-height: 1.46;
+  color: var(--text);
+  margin: 0;
+}
+.section {
+  display: grid;
+  grid-template-columns: 1.5in 1fr;
+  column-gap: 0.35in;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.section h2 {
+  font-size: 9pt;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 2px 0 0;
+  letter-spacing: 0.1px;
+}
+.section-body {
+  min-width: 0;
+}
+.skills-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 18px;
+  row-gap: 6px;
+}
+.skills-grid li {
+  position: relative;
+  padding-left: 14px;
+  margin: 0;
+  font-size: 9pt;
+}
+.skills-grid li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+}
+.skills-grid li b { font-weight: 600; color: var(--text); }
+.role-block {
+  margin-bottom: 12px;
+}
+.role-block:last-child {
+  margin-bottom: 0;
+}
+.role-title {
+  font-size: 10pt;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0 0 1px;
+}
+.role-dates {
+  font-size: 8.4pt;
+  color: var(--muted);
+  margin: 0 0 5px;
+}
+.role-sub {
+  font-size: 9pt;
+  color: var(--subtle);
+  margin: 0 0 4px;
+}
+ul.bullets {
+  margin: 0;
+  padding-left: 15px;
+}
+ul.bullets li {
+  margin: 0 0 3px;
+}
+ul.bullets li b {
+  font-weight: 600;
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div class="monogram-wrap" aria-hidden="true">
+      <div class="monogram">AE</div>
+    </div>
+    <div>
+      <div class="contact">
+        City &middot; 050-000-0000<br>
+        name@example.com &middot; <a href="https://www.linkedin.com/in/example">linkedin.com/in/example</a>
+      </div>
+      <h1>Alex Example, Target Title</h1>
+      <p class="summary">Concise editorial summary covering years of experience, primary domain, and the two or three core strengths that make you a strong fit for the target role.</p>
+    </div>
+  </header>
+
+  <section class="section">
+    <h2>Skills</h2>
+    <div class="section-body">
+      <ul class="skills-grid">
+        <li><b>Languages:</b> Language, Language, Language</li>
+        <li><b>Systems:</b> Area, Area, Area</li>
+        <li><b>Tools &amp; Platforms:</b> Tool, Tool, Tool</li>
+        <li><b>Spoken:</b> Language (Native), Language (Fluent)</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Experience</h2>
+    <div class="section-body">
+      <div class="role-block">
+        <div class="role-title">Current Title at Company Name, Group</div>
+        <div class="role-dates">January 2023 &ndash; Present</div>
+        <div class="role-sub">One short line describing the product, system, or scope.</div>
+        <ul class="bullets">
+          <li><b>Project or feature:</b> Accomplished X, measured by concrete outcome Y, by implementing Z.</li>
+          <li><b>Project or feature:</b> Accomplished X, measured by concrete outcome Y, by implementing Z.</li>
+        </ul>
+      </div>
+
+      <div class="role-block">
+        <div class="role-title">Previous Title at Company Name, Group</div>
+        <div class="role-dates">March 2020 &ndash; December 2022</div>
+        <ul class="bullets">
+          <li><b>Project or feature:</b> Accomplished X, measured by concrete outcome Y, by implementing Z.</li>
+          <li><b>Project or feature:</b> Accomplished X, measured by concrete outcome Y, by implementing Z.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Education</h2>
+    <div class="section-body">
+      <div class="role-block">
+        <div class="role-title">B.Sc. in Field of Study, University Name</div>
+        <div class="role-dates">2016 &ndash; 2020</div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

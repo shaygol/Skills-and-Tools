@@ -13,7 +13,7 @@ jobs_folder: /path/to/Jobs
 master: Resume - Master.md     # source of truth, relative to jobs_folder
 private_marker: "Private Working Notes"   # content below this line is private
 general_resume: Resume - Name.pdf
-template: templates/resume-template.html  # your copy of the design
+template: templates/resume-modern.html   # built-in: resume-modern.html (default) | resume-classic.html | resume-compact.html | resume-editorial.html, or a custom copy in <jobs folder>/templates/
 market: israel                 # israel | default
 page_limit: 1
 documents_language: English
@@ -52,7 +52,9 @@ searches:                      # saved job searches, run with "run my searches"
     jobage: 7                  # days: 1, 7, 14 or 30
     worktype: hybrid           # onsite | remote | hybrid (optional)
 telegram:                      # public Telegram job channel usernames (optional, fetch_telegram.py)
-  - example_tech_jobs
+  - hitech_jobs_in_israel      # Israel Hi-Tech jobs (Hebrew & English, active)
+  - hitechjobsisrael           # Israel software engineering jobs (active)
+  - israjobs                   # HighTech Israel Jobs (English & Russian, active)
 
 current_title_line: "Current Title, Group (Previous Title until <date>)"
 

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Resume</title>
+<style>
+@page { size: Letter; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: Georgia, "Liberation Serif", "Times New Roman", serif;
+  color: #111111;
+  font-size: 9.8pt;
+  line-height: 1.35;
+}
+.page {
+  width: 8.5in;
+  height: 11in;
+  padding: 0.55in 0.65in;
+  overflow: hidden;
+}
+header {
+  text-align: center;
+  margin-bottom: 10px;
+}
+header a { color: inherit; text-decoration: none; }
+h1 {
+  font-size: 20pt;
+  font-weight: bold;
+  letter-spacing: 0.4px;
+  margin: 0 0 3px;
+}
+.contact {
+  font-size: 9.5pt;
+  color: #333333;
+  margin: 0 0 4px;
+}
+.headline {
+  font-size: 10pt;
+  font-style: italic;
+  color: #222222;
+  margin: 0;
+}
+h2 {
+  font-size: 10.5pt;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #111111;
+  border-bottom: 1px solid #222222;
+  padding-bottom: 2px;
+  margin: 12px 0 6px;
+}
+p { margin: 0 0 4px; }
+.entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 7px 0 1px;
+}
+.entry-head .title { font-weight: bold; }
+.entry-head .dates { font-size: 9.2pt; color: #333333; white-space: nowrap; }
+.entry-sub {
+  font-style: italic;
+  color: #333333;
+  margin: 0 0 3px;
+}
+ul {
+  margin: 2px 0 4px;
+  padding-left: 16px;
+}
+li { margin: 0 0 2.5px; }
+li b { font-weight: bold; }
+.skills-list {
+  list-style: none;
+  padding-left: 0;
+  margin: 2px 0 0;
+}
+.skills-list li { margin: 0 0 2.5px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Alex Example</h1>
+    <div class="contact">City &middot; 050-000-0000 &middot; name@example.com &middot; <a href="https://www.linkedin.com/in/example">linkedin.com/in/example</a></div>
+    <div class="headline">Target Title | Core Area | Keyword, Keyword, Keyword</div>
+  </header>
+
+  <h2>Summary</h2>
+  <p>Two concise lines covering years of experience, primary domain, and the two or three core strengths relevant to the target role.</p>
+
+  <h2>Experience</h2>
+  <div class="entry-head">
+    <span class="title">Current Title, Group &mdash; Company Name</span>
+    <span class="dates">Jan 2023 &ndash; Present</span>
+  </div>
+  <div class="entry-sub">One short line describing the product, system, or scope.</div>
+  <ul>
+    <li><b>Project or feature:</b> Accomplished X, measured by concrete outcome Y, by implementing Z.</li>
+    <li><b>Project or feature:</b> Accomplished X, measured by concrete outcome Y, by implementing Z.</li>
+  </ul>
+
+  <div class="entry-head">
+    <span class="title">Previous Title, Group &mdash; Company Name</span>
+    <span class="dates">Mar 2020 &ndash; Dec 2022</span>
+  </div>
+  <ul>
+    <li><b>Project or feature:</b> Accomplished X, measured by concrete outcome Y, by implementing Z.</li>
+    <li><b>Project or feature:</b> Accomplished X, measured by concrete outcome Y, by implementing Z.</li>
+  </ul>
+
+  <h2>Skills</h2>
+  <ul class="skills-list">
+    <li><b>Programming Languages:</b> Language, Language, Language</li>
+    <li><b>Systems &amp; Architecture:</b> Area, Area, Area</li>
+    <li><b>Tools &amp; Platforms:</b> Tool, Tool, Tool</li>
+    <li><b>Languages:</b> Language (Native), Language (Full Professional)</li>
+  </ul>
+
+  <h2>Education</h2>
+  <div class="entry-head">
+    <span class="title">B.Sc., Field of Study &mdash; University Name</span>
+    <span class="dates">2016 &ndash; 2020</span>
+  </div>
+</div>
+</body>
+</html>
