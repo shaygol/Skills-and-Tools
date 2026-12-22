@@ -361,107 +361,159 @@ HTML_TEMPLATE = r"""<!doctype html>
 <style>
 :root{
   --bg:#f6f8fa;--card:#ffffff;--fg:#1f2328;--mut:#59636e;--line:#d0d7de;
-  --acc:#0969da;--acc-bg:#ddf4ff;--tag-bg:#eff1f3;--soft:#e4eeff;
+  --acc:#0969da;--acc-fg:#0757b5;--acc-bg:#ddf4ff;--tag-bg:#eff1f3;--soft:#e4eeff;
   --apply:#1a7f37;--maybe:#7f5200;--ok:var(--apply);
   color-scheme:light;
 }
 @media(prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#9aa4b8;--line:#30363d;
-    --acc:#58a6ff;--acc-bg:#1f6feb26;--tag-bg:#21262d;--soft:#1f2d47;
+    --acc:#58a6ff;--acc-fg:#79b8ff;--acc-bg:#1f6feb33;--tag-bg:#21262d;--soft:#1f2d47;
     --apply:#3fb950;--maybe:#d29922;
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
   --bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#9aa4b8;--line:#30363d;
-  --acc:#58a6ff;--acc-bg:#1f6feb26;--tag-bg:#21262d;--soft:#1f2d47;
+  --acc:#58a6ff;--acc-fg:#79b8ff;--acc-bg:#1f6feb33;--tag-bg:#21262d;--soft:#1f2d47;
   --apply:#3fb950;--maybe:#d29922;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
+/* Scales. Space: 4 8 12 16 24 32. Type: 12 13 14 15 18 24. Radius: 6 controls, 8 groups, 12 cards. */
 html,body{height:100%;margin:0;font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);scrollbar-color:var(--line) transparent;accent-color:var(--acc)}
 ::selection{background:color-mix(in srgb,var(--acc) 28%,transparent);color:var(--fg)}
-body{display:flex;flex-direction:column}
-header{background-color:var(--card);background-image:linear-gradient(110deg,var(--card) 15%,var(--soft));border-bottom:1px solid var(--line);padding:8px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
-.left,.right,.seg{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-h1{margin:0 4px 0 0;font-size:16px;font-weight:700;letter-spacing:-.015em}
-.ver{font-size:11.5px;font-family:ui-monospace,Consolas,monospace;color:var(--mut);background:var(--tag-bg);padding:1px 7px;border-radius:10px;border:1px solid var(--line)}
 [hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+body{display:flex;flex-direction:column}
+header{background-color:var(--card);background-image:linear-gradient(110deg,var(--card) 15%,var(--soft));border-bottom:1px solid var(--line);padding:8px 16px;display:flex;gap:16px;align-items:center;justify-content:space-between}
+.left,.right{display:flex;align-items:center;gap:8px;min-width:0}
+.left{flex:0 1 auto}
+.right{gap:4px}
+h1{margin:0 8px 0 0;font-size:15px;font-weight:700;letter-spacing:-.015em;white-space:nowrap}
 #liveBadge{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok)}
-.seg{background:var(--bg);padding:3px;border-radius:8px;border:1px solid var(--line);gap:2px}
-.seg button{border:none;background:transparent;padding:4px 10px;border-radius:6px;font-size:13px;color:var(--mut);cursor:pointer;font-weight:500;transition:color .12s ease,background .12s ease}
-.seg button:hover{color:var(--fg)}
-.seg button.active{background:var(--card);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.cnt{font-size:11px;font-variant-numeric:tabular-nums;background:var(--tag-bg);color:var(--fg);padding:0 6px;border-radius:9px;margin-left:4px;opacity:.85}
-button.ctl,a.ctl,select.ctl{padding:4px 10px;min-height:30px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);font:inherit;font-size:12.5px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:4px;transition:border-color .12s ease,color .12s ease}
-button.ctl:hover,a.ctl:hover,select.ctl:hover{border-color:var(--acc);color:var(--acc)}
+
+/* Sections: the one filled control in the bar. */
+.seg{display:flex;align-items:center;gap:4px;flex:none}
+.seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:4px 12px;border:none;border-radius:6px;background:transparent;color:var(--mut);font:inherit;font-weight:600;cursor:pointer;transition:color .15s ease-out,background-color .15s ease-out}
+.seg button:hover{color:var(--fg);background:var(--tag-bg)}
+.seg button.active{background:var(--acc-bg);color:var(--acc-fg);box-shadow:inset 0 0 0 1px var(--acc)}
+.cnt{min-width:20px;padding:0 6px;border-radius:10px;background:var(--tag-bg);color:var(--fg);font-size:12px;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
+
+/* Controls */
+button.ctl,a.ctl,select.ctl{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background-color:var(--card);color:var(--fg);font:inherit;font-size:13px;text-decoration:none;cursor:pointer;transition:border-color .15s ease-out,color .15s ease-out,background-color .15s ease-out}
+button.ctl:hover,a.ctl:hover,select.ctl:hover{border-color:var(--acc);color:var(--acc-fg)}
+select.ctl{appearance:none;min-width:0;padding-right:28px;text-overflow:ellipsis;background-repeat:no-repeat;background-position:right 9px center;background-size:12px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23768390' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E")}
+select.ctl option,select.ctl optgroup{background:var(--card);color:var(--fg)}
+#runSel{flex:0 1 240px}
+#docSel{flex:0 1 160px}
+#docSel.current{border-color:var(--acc);background-color:var(--acc-bg);color:var(--acc-fg)}
+.right a.ctl,.right button.ctl{border-color:transparent;background-color:transparent;color:var(--mut);white-space:nowrap}
+.right a.ctl:hover,.right button.ctl:hover{color:var(--fg);background-color:var(--tag-bg)}
 button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-.subbar{background:var(--bg);border-bottom:1px solid var(--line);padding:6px 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
-.subbar button.ctl.active{border-color:var(--acc);color:var(--acc);font-weight:600}
-.subbar button.ctl.archived{border-style:dashed;color:var(--mut)}
-.subbar button.ctl.archived.active{color:var(--acc);border-color:var(--acc)}
-.pgrp{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
-.plbl{font-size:11.5px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;margin-right:2px}
-.psep{width:1px;height:18px;background:var(--line);margin:0 4px}
-.pdt{font-size:11px;font-variant-numeric:tabular-nums;color:var(--mut);margin-left:3px}
-.prep-sel{display:none;width:100%}
-.pills{display:flex;gap:6px;align-items:center;color:var(--mut)}
-.pill{padding:1px 7px;border-radius:10px;border:1px solid var(--line);font-size:12px;font-weight:600}
+
+/* Second bar: which prep page, or the report's totals */
+.subbar{background:var(--bg);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;font-size:13px}
+.pgrp{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.plbl{font-size:12px;font-weight:600;color:var(--mut)}
+.co{font-weight:600}
+.pdt{padding-left:6px;border-left:1px solid var(--line);font-size:12px;font-variant-numeric:tabular-nums;color:var(--mut)}
+.subbar button.ctl.active{border-color:var(--acc);background-color:var(--acc-bg);color:var(--acc-fg)}
+.subbar button.ctl.active .pdt{color:inherit;border-color:color-mix(in srgb,var(--acc) 40%,transparent)}
+.subbar button.ctl.archived{border-style:dashed}
+.subbar button.ctl.archived:not(.active){color:var(--mut)}
+#archToggle .i{width:12px;height:12px;stroke-width:2.25;transition:transform .15s ease-out}
+#archToggle[aria-expanded="true"] .i{transform:rotate(180deg)}
+select.prep-sel{display:none;width:100%}
+.pills{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pill{padding:1px 8px;border-radius:12px;border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--mut);font-variant-numeric:tabular-nums}
 .pill.apply{color:var(--apply);border-color:var(--apply)}
+.pill.pending{border-style:dashed}
 .pill.maybe{color:var(--maybe);border-color:var(--maybe)}
+
 main{flex:1;min-height:0;display:flex;flex-direction:column}
 iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
-#docPane{flex:1;overflow:auto;padding:22px 28px 48px}
-.docCard{max-width:960px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:24px 28px}
-.docCard h1,.docCard h2,.docCard h3{margin:16px 0 8px;line-height:1.3}
-.docCard h1{font-size:20px;margin-top:0;border-bottom:1px solid var(--line);padding-bottom:8px}
-.docCard h2{font-size:16px;border-bottom:1px solid var(--line);padding-bottom:4px}
-.docCard h3{font-size:14px}
+#docPane{flex:1;overflow:auto;padding:24px 24px 48px}
+
+/* Documents. renderMd() shifts headings down one level, so "#" is h2 here. */
+.docCard{max-width:calc(76ch + 82px);margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:32px 40px;font-size:15px;line-height:1.65;overflow-wrap:break-word}
+.docCard:has(th:nth-child(5)){max-width:1200px}
+.docCard[dir="rtl"] :is(h2,h3,h4,h5,h6){text-align:right}
+.docCard>:first-child{margin-top:0}
+.docCard>:last-child{margin-bottom:0}
+.docCard :is(p,ul,ol,blockquote){max-width:76ch}
+.docCard :is(h2,h3,h4,h5,h6){line-height:1.3;text-wrap:balance}
+.docCard h2{margin:32px 0 12px;font-size:24px;font-weight:700;letter-spacing:-.02em}
+.docCard h3{margin:32px 0 8px;font-size:18px;font-weight:650;letter-spacing:-.01em}
+.docCard h4{margin:24px 0 8px;font-size:16px;font-weight:650}
+.docCard :is(h5,h6){margin:16px 0 4px;font-size:14px;font-weight:650;color:var(--mut)}
 .docCard p{margin:8px 0}
-.docCard ul,.docCard ol{margin:6px 0 10px;padding-left:20px}
-.docCard li{margin:3px 0}
-.docCard blockquote{margin:10px 0;padding:6px 12px;border-left:3px solid var(--acc);background:var(--bg);color:var(--mut)}
-.docCard code{background:var(--tag-bg);padding:1px 5px;border-radius:4px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
-.docCard pre{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px;overflow:auto;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.45}
-.docCard table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13px;display:block;overflow-x:auto}
-.docCard th,.docCard td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
-.docCard th{background:var(--bg);font-weight:600}
-.docCard a{color:var(--acc)}
-.docCard a.btn{display:inline-block;margin-top:8px;padding:6px 12px;border:1px solid var(--acc);border-radius:6px;text-decoration:none;font-weight:600}
+.docCard ul,.docCard ol{margin:8px 0 12px;padding:0;padding-inline-start:24px}
+.docCard li{margin:4px 0}
+.docCard li::marker{color:var(--mut)}
+.docCard hr{height:1px;margin:24px 0;border:none;background:var(--line)}
+.docCard blockquote{margin:12px 0;padding:12px 16px;border-radius:8px;background:var(--tag-bg)}
+.docCard code{padding:1px 5px;border-radius:4px;background:var(--tag-bg);font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.docCard pre{padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:auto;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.5}
+.docCard pre code{padding:0;background:none}
+.docCard table{display:block;width:100%;margin:16px 0;overflow-x:auto;border-collapse:collapse;font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
+.docCard th,.docCard td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top;min-width:48px}
+.docCard th{color:var(--mut);font-size:12px;font-weight:600;white-space:nowrap}
+.docCard tbody tr:hover{background:var(--bg)}
+.docCard a{color:var(--acc-fg);text-underline-offset:2px}
+.docCard a.btn{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;padding:8px 16px;border:1px solid var(--acc);border-radius:6px;text-decoration:none;font-weight:600}
+
+/* Not enough width for every label: the page name and the utility labels go first. */
+@media(max-width:1040px){
+  .right .lbl{display:none}
+  .right a.ctl,.right button.ctl{min-width:32px;justify-content:center;padding:4px 8px}
+}
+@media(min-width:721px) and (max-width:900px){
+  h1{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%)}
+  .seg button{padding:4px 8px}
+  .plbl{min-width:48px}
+  #runSel{flex:0 1 232px}
+  #docSel:not(.current){flex:none;width:72px}
+}
 /* Phones: report tables become cards with the column name on each cell; the Fit column is left out (the shortlist keeps it). */
 @media(max-width:720px){
   html,body{height:100dvh}
-  header{padding:8px 10px}
-  .subbar{flex-wrap:nowrap;overflow-x:auto;padding:6px 10px}
-  .subbar>*{flex:none}
+  /* Row 1 is the page name and utilities; row 2 is the picker of the current view, if it has one. */
+  header{display:flex;flex-wrap:wrap;gap:8px 4px;padding:8px 12px}
+  .left,.right{display:contents}
+  h1{flex:1 1 auto;margin:0}
+  #liveBadge{order:1;margin-right:4px}
+  #docSel{order:2;flex:none;width:80px}
+  #popOut{order:3}
+  #themeBtn{order:4}
+  #runSel,#docSel.current{order:5;flex:1 0 100%;width:100%}
+  #runSel{margin:0}
+  select.ctl{padding-left:12px;font-size:16px}
+  #docSel:not(.current){padding-left:8px;padding-right:24px;background-position:right 6px center}
+  select.ctl,.right a.ctl,.right button.ctl,.docCard a.btn{min-height:44px}
+  .right a.ctl,.right button.ctl{min-width:44px;padding:4px}
+  .subbar{padding:8px 12px}
   .prep-desktop{display:none!important}
-  .prep-sel{display:inline-flex;flex:1 1 auto;min-width:0}
-  #docPane{padding:10px}
-  .docCard{padding:14px 14px}
-  .docCard table,.docCard tbody,.docCard td{display:block;width:100%}
-  .docCard tr{display:block}
-  .docCard thead{display:none}
-  .docCard tr{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:4px 10px}
-  .docCard td{border:none;padding:3px 0}
-  .docCard td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
-  .docCard td[data-k="fit"]{display:none}
-  /* Section tabs move to a bottom bar, where a thumb reaches them. */
-  nav.seg{position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom,0px));z-index:5;justify-content:space-around;flex-wrap:nowrap;background:var(--card);padding:4px;box-shadow:0 4px 16px rgba(0,0,0,.10)}
-  :root[data-theme="dark"] nav.seg{box-shadow:0 4px 18px rgba(0,0,0,.45)}
-  nav.seg button{flex:1 1 0;min-height:44px;padding:8px 4px;font-size:13px;text-align:center}
-  .ico{display:inline}.lbl{display:none}
-  select.ctl,a.ctl,button.ctl{min-height:44px}
-  select.ctl{font-size:16px}
-  #popOut{min-width:44px;justify-content:center}
-  select#docSel{flex:1 1 auto;min-width:0}
-  .right{flex:1 1 100%;justify-content:space-between}
+  select.prep-sel{display:block}
   .pill{border-color:transparent;background:var(--tag-bg)}
-  .subbar .ctl{min-height:44px}
-  main{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  #docPane{padding:12px 12px 24px}
+  .docCard pre{padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .docCard{padding:20px 16px}
+  .docCard h2{font-size:20px}
+  .docCard table,.docCard tbody,.docCard tr,.docCard td{display:block;width:100%}
+  .docCard thead{display:none}
+  .docCard tr{margin:12px 0;padding:8px 12px;border:1px solid var(--line);border-radius:8px}
+  .docCard td{padding:4px 0;border:none;font-size:14px}
+  .docCard td[data-label]:not([data-label=""])::before{content:attr(data-label);display:block;font-size:12px;color:var(--mut)}
+  .docCard td[data-k="fit"]{display:none}
+  .docCard td a{display:inline-flex;align-items:center;min-height:44px}
+  /* Section tabs move to a bottom bar, where a thumb reaches them. */
+  nav.seg{position:fixed;inset:auto 0 0;z-index:5;gap:4px;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line)}
+  nav.seg button{flex:1 1 auto;min-height:44px;padding:4px;font-size:13px}
+  main{padding-bottom:calc(57px + env(safe-area-inset-bottom,0px))}
 }
-@media(max-width:720px) and (prefers-color-scheme:dark){:root:not([data-theme="light"]) nav.seg{box-shadow:0 4px 18px rgba(0,0,0,.45)}}
 </style>
 </head>
 <body>
@@ -474,7 +526,7 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
   </div>
   <div class="right">
     <select class="ctl" id="docSel" aria-label="Open document" title="Open document in this tab"></select>
-    <a class="ctl" id="popOut" href="#" target="_blank" rel="noopener" aria-label="Open current view in a new tab" title="Open current view in a new tab"><span class="ico" aria-hidden="true">&#8599;</span><span class="lbl">Open in new tab</span></a>
+    <a class="ctl" id="popOut" href="#" target="_blank" rel="noopener" aria-label="Open current view in a new tab" title="Open current view in a new tab"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5M12 9.5v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3"/></svg><span class="lbl">Open in new tab</span></a>
     <button class="ctl" id="themeBtn" type="button"></button>
   </div>
 </header>
@@ -489,6 +541,13 @@ iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
 <script>
 const DATA = __DATA__;
 
+const icon = d => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  sun: icon('<circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/>'),
+  moon: icon('<path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z"/>'),
+  chevron: icon('<path d="m3 6 5 5 5-5"/>'),
+};
+
 // Theme
 const root = document.documentElement, themeBtn = document.getElementById("themeBtn");
 let savedTheme = null;
@@ -497,7 +556,7 @@ function applyTheme() {
   const cur = savedTheme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   const lbl = cur === "dark" ? "Switch to light mode" : "Switch to dark mode";
   root.setAttribute("data-theme", cur);
-  themeBtn.innerHTML = cur === "dark" ? '<span aria-hidden="true">\u2600</span> Light' : '<span aria-hidden="true">\u263E</span> Dark';
+  themeBtn.innerHTML = cur === "dark" ? ICONS.sun + '<span class="lbl">Light</span>' : ICONS.moon + '<span class="lbl">Dark</span>';
   themeBtn.setAttribute("aria-label", lbl);
   themeBtn.title = lbl;
   sendTheme();
@@ -541,12 +600,39 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 }
 
-function inlineMd(s) {
-  const codes = [];
-  let out = esc(s).replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
-  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-  out = out.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[Number(i)]}</code>`);
+// Reading direction of a block, by its share of Hebrew/Arabic letters (code and links do not count);
+// a block that opens in one of them needs a smaller share.
+// dir="auto" reads only the first letter, so a Hebrew line that opens with an English term came out reversed.
+function textDir(s) {
+  const t = String(s).replace(/`[^`]*`|https?:\/\/\S+/g, "");
+  const rtl = (t.match(/[\u0590-\u08ff]/g) || []).length, ltr = (t.match(/[A-Za-z]/g) || []).length;
+  if (rtl + ltr === 0) return "";
+  const opensRtl = /^[^A-Za-z\u0590-\u08ff]*[\u0590-\u08ff]/.test(t);
+  return rtl / (rtl + ltr) > (opensRtl ? 0.1 : 0.3) ? "rtl" : "ltr";
+}
+const langOf = (s, d) => d === "ltr" ? "en" : /[\u0590-\u05ff]/.test(s) ? "he" : "ar";
+const dirAttr = s => { const d = textDir(s); return d ? ` dir="${d}" lang="${langOf(s, d)}"` : ""; };
+const labelDir = s => /[\u0590-\u08ff]/.test(s) ? "rtl" : "ltr";
+
+function inlineMd(s, shortUrls = false) {
+  const kept = [];
+  const keep = h => `\u0000${kept.push(h) - 1}\u0000`;
+  const link = (href, text) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  const bold = h => h.replace(/\*\*([^*]+)\*\*/g, (_, t) => `<strong${dirAttr(t)}>${t}</strong>`);
+  // NUL marks the kept pieces, so none may come from the source text.
+  let out = esc(String(s).replace(/\u0000/g, "")).replace(/`([^`]+)`/g, (_, c) => keep(`<code dir="ltr">${c}</code>`));
+  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s\u0000)]+)\)/g, (_, t, u) => keep(link(u, bold(t))));
+  out = out.replace(/https?:\/\/(?:(?!&(?:lt|gt|quot|#39);)[^\s\u0000|])+/g, u => {
+    // Sentence punctuation and a ")" that was not opened inside the address belong to the text.
+    let url = u;
+    while (/[.,:!?*]$/.test(url) || (url.endsWith(")") && url.split(")").length > url.split("(").length)) url = url.slice(0, -1);
+    const tail = u.slice(url.length);
+    const text = shortUrls ? url.replace(/^https?:\/\/(?:www\.)?/, "").split(/[/?#]/)[0] : url;
+    return keep(link(url, `<bdi dir="ltr">${text}</bdi>`)) + tail;
+  });
+  out = bold(out);
+  // A kept link can hold kept code in its text, so unwrap until none are left.
+  while (/\u0000\d+\u0000/.test(out)) out = out.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)]);
   return out;
 }
 
@@ -595,7 +681,7 @@ function renderMd(md) {
     if (fm && !(fm[1][0] === "`" && fm[2].includes("`"))) {
       closeLists(); closeTbl();
       fenceChar = fm[1][0]; fenceLen = fm[1].length; inCode = true;
-      html += "<pre><code>";
+      html += '<pre dir="ltr"><code>';
       continue;
     }
     if (!line.trim()) { closeLists(); closeTbl(); continue; }
@@ -605,10 +691,10 @@ function renderMd(md) {
       if (cells.every(c => /^:?-{1,}:?$/.test(c))) continue;
       if (!inTbl) {
         hdr = cells.map(colName);
-        html += "<table><thead><tr>" + cells.map(c => `<th data-k="${esc(colKey(c))}">${inlineMd(c)}</th>`).join("") + "</tr></thead><tbody>";
+        html += `<table${dirAttr(cells.join(" "))}><thead><tr>` + cells.map(c => `<th scope="col" data-k="${esc(colKey(c))}">${inlineMd(c)}</th>`).join("") + "</tr></thead><tbody>";
         inTbl = true;
       } else {
-        html += "<tr>" + cells.map((c, j) => `<td data-label="${esc(hdr[j] || "")}" data-k="${esc(colKey(hdr[j]))}">${inlineMd(c)}</td>`).join("") + "</tr>";
+        html += "<tr>" + cells.map((c, j) => `<td data-label="${esc(hdr[j] || "")}" data-k="${esc(colKey(hdr[j]))}"${dirAttr(c)}>${inlineMd(c, true)}</td>`).join("") + "</tr>";
       }
       continue;
     }
@@ -617,40 +703,41 @@ function renderMd(md) {
     if (hm) {
       closeLists();
       const lvl = Math.min(6, hm[1].length + 1);
-      html += `<h${lvl}>${inlineMd(hm[2])}</h${lvl}>`;
+      html += `<h${lvl}${dirAttr(hm[2])}>${inlineMd(hm[2])}</h${lvl}>`;
       continue;
     }
-    if (line.startsWith("> ")) { closeLists(); html += `<blockquote>${inlineMd(line.slice(2))}</blockquote>`; continue; }
+    if (line.startsWith("> ")) { closeLists(); html += `<blockquote${dirAttr(line)}>${inlineMd(line.slice(2))}</blockquote>`; continue; }
+    if (/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line)) { closeLists(); html += "<hr>"; continue; }
     const lm = line.match(/^(\s*)(?:([-*+])|(\d+)[.)])\s+(.*)$/);
     if (lm) {
       const indent = lm[1].replace(/\t/g, "  ").length;
       const tag = lm[2] ? "ul" : "ol";
       if (!listStack.length || indent > listStack[listStack.length - 1].indent) {
-        html += `<${tag}>`;
+        html += `<${tag}${dirAttr(lm[4])}>`;
         listStack.push({ tag, indent, liOpen: false });
       } else {
         closeLists(indent);
         const top = listStack[listStack.length - 1];
         if (!top) {
-          html += `<${tag}>`;
+          html += `<${tag}${dirAttr(lm[4])}>`;
           listStack.push({ tag, indent, liOpen: false });
         } else if (top.indent === indent && top.tag === tag) {
           if (top.liOpen) { html += "</li>"; top.liOpen = false; }
         } else if (top.indent === indent && top.tag !== tag) {
           closeTopList();
-          html += `<${tag}>`;
+          html += `<${tag}${dirAttr(lm[4])}>`;
           listStack.push({ tag, indent, liOpen: false });
         } else {
-          html += `<${tag}>`;
+          html += `<${tag}${dirAttr(lm[4])}>`;
           listStack.push({ tag, indent, liOpen: false });
         }
       }
-      html += `<li>${inlineMd(lm[4])}`;
+      html += `<li${dirAttr(lm[4])}>${inlineMd(lm[4])}`;
       listStack[listStack.length - 1].liOpen = true;
       continue;
     }
     closeLists();
-    html += `<p>${inlineMd(line)}</p>`;
+    html += `<p${dirAttr(line)}>${inlineMd(line)}</p>`;
   }
   closeLists(); closeTbl();
   if (inCode) html += "</code></pre>";
@@ -665,6 +752,8 @@ try {
 } catch(e) {}
 if (!Number.isInteger(state.runIdx) || state.runIdx < 0 || state.runIdx >= DATA.triage_runs.length) state.runIdx = 0;
 if (state.view === "prep" && !DATA.prep.length) state.view = "shortlist";
+// Someone who only tracks applications has no triage runs: open on what they do have.
+if (state.view === "shortlist" && !DATA.triage_runs.length && DATA.applications?.html) state.view = "apps";
 if (state.view === "apps" && !DATA.applications) state.view = "shortlist";
 if (state.view === "report" && !DATA.triage_runs[state.runIdx]?.report_md) state.view = "shortlist";
 const STATUS_RANK = { offer: 0, interview: 1, screening: 2, applied: 3, ready: 4, outreach: 5 };
@@ -684,7 +773,14 @@ function orderedPrep() {
 function prepChipText(p) {
   const short = p.short_label || p.label;
   if (prepSection(p) === "shared") return short;
-  return short === p.group ? p.group : `${p.group} · ${short}`;
+  // Options hold no markup, so the two languages are kept apart with Unicode isolates.
+  return short === p.group ? p.group : `\u2066${p.group}\u2069 · \u2068${short}\u2069`;
+}
+function prepChipHtml(p) {
+  const short = p.short_label || p.label;
+  if (short === p.group) return `<bdi class="co">${esc(short)}</bdi>`;
+  const lbl = `<bdi dir="${labelDir(short)}">${esc(short)}</bdi>`;
+  return prepSection(p) === "shared" ? lbl : `<bdi class="co">${esc(p.group)}</bdi> ${lbl}`;
 }
 function fmtShortDate(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
@@ -707,6 +803,7 @@ const docCard = document.getElementById("docCard");
 const docSel = document.getElementById("docSel");
 const runSel = document.getElementById("runSel");
 const popOut = document.getElementById("popOut");
+const phone = matchMedia("(max-width: 720px)"), narrow = matchMedia("(max-width: 900px)");
 
 // Populate runs dropdown
 if (DATA.triage_runs.length) {
@@ -736,8 +833,7 @@ function renderNav() {
     ...(DATA.prep.length ? [{ id: "prep", label: "Prep" }] : [])
   ];
   nav.innerHTML = items.map(it => {
-    const cntTip = it.id === "apps" && it.count != null ? `${it.count} active application${it.count === 1 ? "" : "s"}` : "";
-    const cntHtml = it.count != null ? `<span class="cnt"${cntTip ? ` title="${esc(cntTip)}" aria-label="${esc(cntTip)}"` : ""}>${it.count}</span>` : "";
+    const cntHtml = it.count ? `<span class="cnt" aria-hidden="true">${it.count}</span><span class="sr"> (${it.count} active)</span>` : "";
     return `<button type="button" class="${state.view === it.id ? "active" : ""}" data-v="${it.id}"${state.view === it.id ? ' aria-current="page"' : ""}>${esc(it.label)}${cntHtml}</button>`;
   }).join("");
   nav.querySelectorAll("button").forEach(b => {
@@ -759,21 +855,19 @@ function renderSubbar() {
       const isCur = p === cur;
       const dt = p.status === "interview" ? fmtShortDate(p.next_date) : "";
       const tip = [p.label, p.status ? `status: ${p.status}` : "", p.next_date ? `next: ${p.next_date}` : ""].filter(Boolean).join(" · ");
-      return `<button type="button" class="ctl${clsExtra}${isCur ? " active" : ""}" data-p="${idx}" title="${esc(tip)}"${isCur ? ' aria-pressed="true"' : ""}><bdi>${esc(prepChipText(p))}</bdi>${dt ? `<span class="pdt" title="${esc("Next interview: " + p.next_date)}">${esc(dt)}</span>` : ""}</button>`;
+      return `<button type="button" class="ctl${clsExtra}${isCur ? " active" : ""}" data-p="${idx}" title="${esc(tip)}"${isCur ? ' aria-current="page"' : ""}>${prepChipHtml(p)}${dt ? `<span class="pdt" title="${esc("Next step: " + p.next_date)}">next ${esc(dt)}</span>` : ""}</button>`;
     };
     const optHtml = p => {
       const idx = DATA.prep.indexOf(p);
       const dt = p.status === "interview" ? fmtShortDate(p.next_date) : "";
-      return `<option value="${idx}"${p === cur ? " selected" : ""}>${esc(prepChipText(p))}${dt ? ` (${esc(dt)})` : ""}</option>`;
+      return `<option value="${idx}"${p === cur ? " selected" : ""}>${dt ? `next ${esc(dt)} · ` : ""}${esc(prepChipText(p))}</option>`;
     };
     const desktopParts = [];
-    if (active.length) desktopParts.push(`<div class="pgrp prep-desktop"><span class="plbl">Active</span>${active.map(p => chipHtml(p)).join("")}</div>`);
-    if (active.length && shared.length) desktopParts.push(`<span class="psep prep-desktop" aria-hidden="true"></span>`);
-    if (shared.length) desktopParts.push(`<div class="pgrp prep-desktop"><span class="plbl">General</span>${shared.map(p => chipHtml(p)).join("")}</div>`);
+    if (active.length) desktopParts.push(`<div class="pgrp prep-desktop" role="group" aria-label="Active"><span class="plbl" aria-hidden="true">Active</span>${active.map(p => chipHtml(p)).join("")}</div>`);
+    if (shared.length) desktopParts.push(`<div class="pgrp prep-desktop" role="group" aria-label="General"><span class="plbl" aria-hidden="true">General</span>${shared.map(p => chipHtml(p)).join("")}</div>`);
     if (archived.length) {
-      if (active.length || shared.length) desktopParts.push(`<span class="psep prep-desktop" aria-hidden="true"></span>`);
-      desktopParts.push(`<button type="button" class="ctl prep-desktop" id="archToggle" aria-expanded="${showArch}">Archived (${archived.length}) ${showArch ? "\u25B4" : "\u25BE"}</button>`);
-      if (showArch) desktopParts.push(`<div class="pgrp prep-desktop">${archived.map(p => chipHtml(p, " archived")).join("")}</div>`);
+      desktopParts.push(`<button type="button" class="ctl prep-desktop" id="archToggle" aria-expanded="${showArch}">Archived (${archived.length}) ${ICONS.chevron}</button>`);
+      if (showArch) desktopParts.push(`<div class="pgrp prep-desktop" role="group" aria-label="Archived">${archived.map(p => chipHtml(p, " archived")).join("")}</div>`);
     }
     const groups = [
       active.length ? `<optgroup label="Active">${active.map(optHtml).join("")}</optgroup>` : "",
@@ -797,22 +891,17 @@ function renderSubbar() {
     };
     const prepSel = document.getElementById("prepSel");
     if (prepSel) {
-      if (cur && cur.next_date) prepSel.title = "Next interview: " + cur.next_date;
+      if (cur && cur.next_date) prepSel.title = "Next step: " + cur.next_date;
       else prepSel.title = "Select prep page";
       prepSel.onchange = () => { state.prepRel = DATA.prep[Number(prepSel.value)].rel; render(); };
     }
-    return;
-  }
-  if ((state.view === "shortlist" || state.view === "report") && !DATA.triage_runs.length) {
-    subbar.hidden = false;
-    subbar.innerHTML = "<span>No triage runs found yet.</span>";
     return;
   }
   if (state.view === "report" && DATA.triage_runs.length) {
     const c = DATA.triage_runs[state.runIdx].counts;
     const countsHtml = [
       c.Apply ? `<span class="pill apply">${c.Apply} Apply</span>` : "",
-      c["Apply-Pending"] ? `<span class="pill apply" style="border-style:dashed">${c["Apply-Pending"]} Apply-Pending</span>` : "",
+      c["Apply-Pending"] ? `<span class="pill apply pending">${c["Apply-Pending"]} Apply-Pending</span>` : "",
       c.Maybe ? `<span class="pill maybe">${c.Maybe} Maybe</span>` : "",
       `<span class="pill">${c.Skip} Skip</span>`,
       c.seen_skip ? `<span class="pill">${c.seen_skip} seen-skip</span>` : ""
@@ -841,22 +930,43 @@ function syncPrepTab(href) {
   render();
 }
 
+// The bars are rebuilt on every render: put keyboard focus back on the control that had it.
+function keepFocus(rebuild) {
+  const el = document.activeElement;
+  const sel = !el ? "" : el.dataset.v ? `#nav [data-v="${el.dataset.v}"]` : el.dataset.p ? `#subbar [data-p="${el.dataset.p}"]`
+    : subbar.contains(el) && el.id ? "#" + el.id : "";
+  rebuild();
+  if (sel) document.querySelector(sel)?.focus();
+}
+
+function showMd(text) {
+  docCard.dir = textDir(text || "") || "ltr";
+  docCard.lang = langOf(text || "", docCard.dir);
+  docCard.innerHTML = renderMd(text);
+}
+
 function render() {
   saveState();
-  renderNav();
-  renderSubbar();
+  keepFocus(() => { renderNav(); renderSubbar(); });
   docSel.value = state.view === "doc" ? state.docId : "";
-  docCard.removeAttribute("dir");
+  docCard.dir = "ltr";
+  docCard.lang = "en";
+  docSel.classList.toggle("current", state.view === "doc");
+  docSel.options[0].text = narrow.matches ? "Docs" : "Documents";
+  docSel.options[0].disabled = state.view === "doc";
 
   if (state.view === "shortlist") {
     const run = DATA.triage_runs[state.runIdx];
-    docPane.hidden = true;
+    docPane.hidden = Boolean(run);
     frame.hidden = !run;
     if (run) {
       const target = encodePath(run.shortlist) + "?embed=1";
       showInFrame(target);
       popOut.href = encodePath(run.shortlist); popOut.hidden = false;
-    } else popOut.hidden = true;
+    } else {
+      popOut.hidden = true;
+      docCard.innerHTML = "<h2>No triage runs found yet.</h2><p>Give your agent a job search link and ask it to triage the results. The ranked shortlist opens here.</p>";
+    }
   } else if (state.view === "apps" && DATA.applications) {
     docPane.hidden = true;
     frame.hidden = false;
@@ -869,8 +979,7 @@ function render() {
     frame.hidden = isMd;
     docPane.hidden = !isMd;
     if (isMd) {
-      docCard.setAttribute("dir", "auto");
-      docCard.innerHTML = renderMd(item.text || "");
+      showMd(item.text);
     } else {
       const target = encodePath(item.rel);
       showInFrame(target);
@@ -880,15 +989,14 @@ function render() {
     const run = DATA.triage_runs[state.runIdx];
     frame.hidden = true;
     docPane.hidden = false;
-    docCard.setAttribute("dir", "auto");
-    docCard.innerHTML = run && run.report_md ? renderMd(run.report_md) : "<p>No report available.</p>";
+    showMd(run?.report_md || "No report available.");
     popOut.href = run && run.report_rel ? encodePath(run.report_rel) : "#";
     popOut.hidden = !(run && run.report_rel);
   } else if (state.view === "doc") {
     const doc = DATA.docs.find(d => d.id === state.docId) || DATA.docs[0];
     if (!doc) { state.view = "shortlist"; return render(); }
     popOut.href = encodePath(doc.rel); popOut.hidden = false;
-    if (doc.kind === "pdf" && matchMedia("(max-width: 720px)").matches) {
+    if (doc.kind === "pdf" && phone.matches) {
       // Phones usually do not show a PDF inside a frame: offer the file itself.
       frame.hidden = true;
       docPane.hidden = false;
@@ -901,12 +1009,11 @@ function render() {
     } else if (doc.kind === "code") {
       frame.hidden = true;
       docPane.hidden = false;
-      docCard.innerHTML = `<h2>${esc(doc.label)}</h2><pre><code>${esc(doc.text || "")}</code></pre>`;
+      docCard.innerHTML = `<h2>${esc(doc.label)}</h2><pre dir="ltr"><code>${esc(doc.text || "")}</code></pre>`;
     } else {
       frame.hidden = true;
       docPane.hidden = false;
-      docCard.setAttribute("dir", "auto");
-      docCard.innerHTML = renderMd(doc.text || "");
+      showMd(doc.text);
     }
   }
 }
@@ -925,9 +1032,8 @@ function applyHashView() {
 window.addEventListener("hashchange", () => { if (applyHashView()) render(); });
 applyHashView();
 
-matchMedia("(max-width: 720px)").addEventListener("change", () => {
-  if (state.view === "doc") render();
-});
+phone.addEventListener("change", render);
+narrow.addEventListener("change", render);
 render();
 </script>
 </body>
@@ -945,6 +1051,8 @@ def main() -> int:
     root = Path(a.jobs_folder).resolve()
     out = Path(a.out).resolve() if a.out else (root / "index.html")
     refuse_inside_skill(out)
+    if not root.is_dir():
+        sys.exit(f"jobs folder not found: {root}")
 
     cfg_path = Path(a.config).resolve() if a.config else (root / "job-kit.config.md")
     data = gather_workspace(root, cfg_path if cfg_path.is_file() else None)

@@ -367,6 +367,9 @@ def main():
     cfg = read_config(a.config)
     jobs = a.jobs_folder or (cfg.get("jobs_folder") if cfg.get("jobs_folder") and os.path.isdir(cfg["jobs_folder"]) else None) \
         or (os.path.dirname(os.path.abspath(a.config)) if a.config else None) or os.environ.get("JOB_KIT_HOME") or os.getcwd()
+    # A mistyped folder must not read as "nothing due" or start a second tracker.
+    if not os.path.isdir(jobs):
+        sys.exit(f"jobs folder not found: {jobs}")
     store = Store(jobs)
     {"add": cmd_add, "update": cmd_update, "list": cmd_list, "due": cmd_due, "scan": cmd_scan, "page": cmd_page}[a.cmd](store, a)
     if a.cmd in ("add", "update"):  # keep the page current after every change

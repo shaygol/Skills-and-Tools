@@ -204,6 +204,34 @@ class TrackTest(Tmp):
     def apps(self):
         return json.load(open(os.path.join(self.jobs, "Applications", "applications.json"), encoding="utf-8"))["applications"]
 
+    def test_readme_documents_every_data_field(self):
+        import re
+        readme = h.read(os.path.join(h.SKILL, "README.md")).replace("\r\n", "\n")
+        doc = readme.split("## Data files\n")[1].split("\n## ")[0]
+        table, rest = doc.split("**A `rows` entry")
+        rows_doc, apps_doc = rest.split("**An `applications` entry")
+        names = lambda s: {n.rstrip("?") for n in re.findall(r"`([^`]+)`", s)}
+        self.track("add", "--triage", self.run_pf, "--job-id", "1000000001", "--resume", self.cv, "--note", "n")
+        app = self.apps()[0]
+        pf = json.load(open(os.path.join(self.run_pf, "prefilter.json"), encoding="utf-8"))
+        used = {k for k in app} | {k for e in app["events"] for k in e}
+        for part in ("resume", "next", "triage"):
+            used |= set(app[part])
+        self.assertEqual(used - names(apps_doc), set(), "applications.json fields missing from the README")
+        self.assertEqual(set(h.load("track").STATUSES) - names(apps_doc), set())
+        self.assertEqual({k for r in pf["rows"] for k in r} - names(rows_doc), set(), "prefilter.json row fields missing from the README")
+        self.assertEqual({r["status"] for r in pf["rows"]} - names(rows_doc), set())
+        self.assertEqual((set(pf) | set(postings_io.FIELDS)) - names(table), set())
+
+    def test_missing_jobs_folder_is_an_error(self):
+        gone = os.path.join(self.tmp, "typo")
+        for script, args in [("track", ["list"]), ("track", ["due"]), ("track", ["add", "--company", "Acme", "--role", "Dev"]),
+                             ("build_index", [])]:
+            code, out, err = h.run_main(h.load(script), ["--jobs-folder", gone] + args)
+            self.assertNotEqual(code, 0, (script, args))
+            self.assertIn("jobs folder not found", f"{code}{out}{err}")
+        self.assertFalse(os.path.exists(gone))
+
     def test_add_from_triage_with_resume_copy(self):
         code, out, err = self.track("add", "--triage", self.run_pf, "--job-id", "1000000001", "--date", "2026-01-05",
                                     "--channel", "company site", "--contact", "Recruiter", "--resume", self.cv)
@@ -923,6 +951,66 @@ class PostingsIOTest(Tmp):
         self.assertEqual(by_rel["Globex/globex_company_profile.html"]["section"], "archived")
         self.assertEqual(by_rel["Globex/globex_company_profile.html"]["short_label"], "Company Profile")
         self.assertEqual(by_rel["Globex/Globex_Interview_Plan.md"]["short_label"], "Interview Plan")
+
+    def test_build_index_one_prep_picker_and_readable_text(self):
+        import re
+        css = h.load("build_index").HTML_TEMPLATE.split("<style>")[1].split("</style>")[0]
+        # select.ctl sets display too, so a bare .prep-sel rule loses to it and both pickers show.
+        self.assertIn("select.prep-sel{display:none", css)
+        self.assertIn("select.prep-sel{display:block}", css)
+        self.assertNotRegex(css, r"(?m)^\s*\.prep-sel\{")
+        sizes = [float(x) for x in re.findall(r"font-size:([\d.]+)px", css)]
+        self.assertGreater(len(sizes), 5)
+        self.assertGreaterEqual(min(sizes), 12)
+
+    def test_build_index_markdown_rendering(self):
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        tpl = h.load("build_index").HTML_TEMPLATE
+        js = tpl[tpl.index("function esc(s) {"):tpl.index("// State\n")]
+        cases = {
+            "rule": "a\n\n---\n\nb",
+            "rtl": "Apply: \u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd \u05d8\u05d5\u05d1",
+            "ltr": "Plain English with one \u05de\u05d9\u05dc\u05d4 inside a long line of words",
+            "bold": "\u05ea\u05d5\u05e6\u05d0\u05d5\u05ea: **2 Apply**",
+            "cell": "| Role | Link |\n|---|---|\n| Dev | https://www.example.com/jobs/1?a=1&b=2 |",
+            "prose": "See https://example.com/a. Then [docs](https://example.com/b).",
+            "parens": "(see https://example.com/Foo_(bar)) and https://example.com/z).",
+            "boldlink": "[**t**](https://example.com/b) **https://example.com/q**",
+            "nul": "`\0" + "0\0` a \0" + "0\0 b",
+            "codeurl": "[a](https://example.com/`x`)",
+            "code": "Run `https://example.com/c` and `**x**`",
+            "unsafe": "<img src=x onerror=1> [x](javascript:1) https://example.com/\"onx=1",
+        }
+        out = subprocess.run([node, "-e", js + "\nconst c=" + json.dumps(cases) +
+                              ";console.log(JSON.stringify(Object.fromEntries(Object.entries(c).map(([k,v])=>[k,renderMd(v)]))))"],
+                             capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        r = json.loads(out.stdout)
+        self.assertIn("<hr>", r["rule"])
+        self.assertNotIn("---", r["rule"])
+        self.assertTrue(r["rtl"].startswith('<p dir="rtl" lang="he">'), r["rtl"])
+        self.assertTrue(r["ltr"].startswith('<p dir="ltr" lang="en">'), r["ltr"])
+        self.assertIn('<strong dir="ltr" lang="en">2 Apply</strong>', r["bold"])
+        self.assertIn('href="https://www.example.com/jobs/1?a=1&amp;b=2"', r["cell"])
+        self.assertIn(">example.com</bdi></a>", r["cell"])
+        self.assertIn('href="https://example.com/a"', r["prose"])
+        self.assertIn("</a>. Then ", r["prose"])
+        self.assertEqual(r["prose"].count("<a "), 2)
+        self.assertIn('href="https://example.com/Foo_(bar)"', r["parens"])
+        self.assertIn('href="https://example.com/z"', r["parens"])
+        self.assertIn('<strong dir="ltr" lang="en">t</strong></a>', r["boldlink"])
+        self.assertIn('href="https://example.com/q"', r["boldlink"])
+        self.assertNotIn("**", r["boldlink"])
+        self.assertNotIn("undefined", r["nul"])
+        self.assertNotRegex(r["codeurl"], r'href="[^"]*<')
+        self.assertNotIn("<a ", r["code"])
+        self.assertIn("**x**", r["code"])
+        self.assertNotIn("<img", r["unsafe"])
+        self.assertNotIn("javascript:1\"", r["unsafe"])
+        self.assertIn('href="https://example.com/"', r["unsafe"])
 
     def test_weighted_score_and_apply_pending(self):
         brp = h.load("build_results_page")
