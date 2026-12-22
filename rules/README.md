@@ -16,7 +16,7 @@ Standalone instruction files for AI coding agents. Each file covers one topic an
 |---|---|
 | [scope-discipline.md](scope-discipline.md) | Do what was asked, read before writing, follow project conventions, no speculative features |
 | [testing.md](testing.md) | A test with every behavior change, never weaken a test to pass, deterministic tests |
-| [verification.md](verification.md) | Run tests and check the real output before calling work done; report failures plainly |
+| [verification.md](verification.md) | Run tests and check the real output, in every user state and viewport, before calling work done; report failures plainly |
 | [error-handling.md](error-handling.md) | No swallowed errors, errors with context, no internals in user-facing messages |
 | [dependencies.md](dependencies.md) | Prefer the standard library and existing packages, check before adding, no silent upgrades |
 | [git-hygiene.md](git-hygiene.md) | Branch and pull request, no secrets in commits, clear commit messages, no destructive shortcuts |
