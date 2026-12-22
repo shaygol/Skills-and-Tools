@@ -204,6 +204,25 @@ class TrackTest(Tmp):
     def apps(self):
         return json.load(open(os.path.join(self.jobs, "Applications", "applications.json"), encoding="utf-8"))["applications"]
 
+    def test_readme_documents_every_data_field(self):
+        import re
+        readme = h.read(os.path.join(h.SKILL, "README.md")).replace("\r\n", "\n")
+        doc = readme.split("## Data files\n")[1].split("\n## ")[0]
+        table, rest = doc.split("**A `rows` entry")
+        rows_doc, apps_doc = rest.split("**An `applications` entry")
+        names = lambda s: {n.rstrip("?") for n in re.findall(r"`([^`]+)`", s)}
+        self.track("add", "--triage", self.run_pf, "--job-id", "1000000001", "--resume", self.cv, "--note", "n")
+        app = self.apps()[0]
+        pf = json.load(open(os.path.join(self.run_pf, "prefilter.json"), encoding="utf-8"))
+        used = {k for k in app} | {k for e in app["events"] for k in e}
+        for part in ("resume", "next", "triage"):
+            used |= set(app[part])
+        self.assertEqual(used - names(apps_doc), set(), "applications.json fields missing from the README")
+        self.assertEqual(set(h.load("track").STATUSES) - names(apps_doc), set())
+        self.assertEqual({k for r in pf["rows"] for k in r} - names(rows_doc), set(), "prefilter.json row fields missing from the README")
+        self.assertEqual({r["status"] for r in pf["rows"]} - names(rows_doc), set())
+        self.assertEqual((set(pf) | set(postings_io.FIELDS)) - names(table), set())
+
     def test_missing_jobs_folder_is_an_error(self):
         gone = os.path.join(self.tmp, "typo")
         for script, args in [("track", ["list"]), ("track", ["due"]), ("track", ["add", "--company", "Acme", "--role", "Dev"]),

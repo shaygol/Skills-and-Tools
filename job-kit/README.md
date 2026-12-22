@@ -77,13 +77,14 @@ Color legend: **Blue** = Deterministic Python script · **Purple** = AI Agent ·
 ### 1. End-to-End Pipeline
 
 ```mermaid
-flowchart LR
+flowchart TD
   classDef py fill:#e8f2fc,stroke:#2f6feb,color:#1b1f24
   classDef ai fill:#f3e8ff,stroke:#8250df,color:#1b1f24
   classDef human fill:#e6f6ec,stroke:#1a7f37,color:#1b1f24
   classDef store fill:#fff8e1,stroke:#9a6700,color:#1b1f24
 
   subgraph S0["0. SETUP (once)"]
+    direction LR
     S01["0.1 Config"]:::ai
     S02["0.2 rail_reach.py"]:::py
     S03["0.3 rail_stations.py"]:::py
@@ -91,6 +92,7 @@ flowchart LR
   end
 
   subgraph S1["1. INTAKE"]
+    direction LR
     S11["1.1 crawl_postings.py"]:::py
     S12["1.2 fetch_careers.py"]:::py
     S13["1.3 Browser Intake"]:::ai
@@ -102,22 +104,27 @@ flowchart LR
   POSTS[("postings.jsonl")]:::store
 
   subgraph S2["2. TRIAGE"]
+    direction LR
     S21["2.1 triage_prefilter.py"]:::py
     S22["2.2 Ranking + Apply-Pending"]:::ai
     S23["2.3 office_distance.py"]:::py
     S24["2.4 Triage Report"]:::ai
-    S21 --> S22 --> S23 --> S24
+    S21 --> S22 --> S23
+    S22 --> S24
   end
 
   subgraph S3["3. RESULTS"]
+    direction LR
     S31["3.1 build_results_page.py"]:::py
-    S32["3.2 build_index.py"]:::py
-    S31 --> S32
+    S32["3.2 build_index.py<br/>Job Dashboard"]:::py
+    S33["3.3 serve_dashboard.py<br/>(optional)"]:::py
+    S31 --> S32 --> S33
   end
 
-  PICK{"You Pick Jobs"}:::human
+  PICK{"You pick, dismiss<br/>or ask the recruiter"}:::human
 
   subgraph S4["4. APPLY"]
+    direction LR
     S41["4.1 Build Resume"]:::ai
     S42["4.2 render_and_check.py"]:::py
     S43["4.3 Review (6-Agent Panel)"]:::ai
@@ -126,6 +133,7 @@ flowchart LR
   end
 
   subgraph S5["5. TRACK"]
+    direction LR
     S51["5.1 track.py add / update"]:::py
     S52["5.2 track.py due"]:::py
     S53["5.3 applications.html"]:::py
@@ -134,9 +142,10 @@ flowchart LR
   end
 
   S0 --> S1 --> POSTS --> S2 --> S3 --> PICK --> S4 --> S5
+  S5 -- "rebuilds the dashboard" --> S3
 ```
 
-### 2. Data Stores & Feedback Loops
+### 2. Data in a Triage run
 
 ```mermaid
 flowchart TD
@@ -144,44 +153,102 @@ flowchart TD
   classDef ai fill:#f3e8ff,stroke:#8250df,color:#1b1f24
   classDef store fill:#fff8e1,stroke:#9a6700,color:#1b1f24
 
-  CFG[("job-kit.config.md + Master")]:::store
   CAT[("data/israel-companies.json<br/>public catalog, read-only")]:::store
-  POL[("company_policies.json or companies.json<br/>jobs folder, private")]:::store
-  VER[("prior verdicts.json")]:::store
-  APP[("applications.json")]:::store
-
+  POL[("company_policies.json, companies.json<br/>jobs folder, private")]:::store
   LP["load_policies: catalog + overrides"]:::py
-  S11["1.1 crawl_postings.py"]:::py
-  S12["1.2 fetch_careers.py"]:::py
+  INT["1.1 crawl_postings.py<br/>1.2 fetch_careers.py"]:::py
+  OTH["1.3 to 1.6<br/>browser, pasted, WhatsApp, Telegram"]:::py
+  POSTS[("postings.jsonl")]:::store
+  CFG[("job-kit.config.md + Master")]:::store
+  OLD[("earlier runs: verdicts.json<br/>dismissed.json, applications.json")]:::store
   S21["2.1 triage_prefilter.py"]:::py
+  PRE[("prefilter.json")]:::store
   S22["2.2 Ranking (AI)"]:::ai
   S23["2.3 office_distance.py"]:::py
+  VER[("verdicts.json")]:::store
+
+  CAT --> LP
+  POL -- "overrides" --> LP
+  LP -- "companies, ATS ids" --> INT
+  LP -- "work mode" --> S21
+  LP -- "office address" --> S23
+  INT --> POSTS
+  OTH --> POSTS
+  POSTS --> S21
+  CFG --> S21
+  OLD -- "seen-skip, in-progress" --> S21
+  S21 --> PRE
+  PRE --> S22
+  S22 -- "verdict, reason, notes" --> VER
+  VER -- "Apply, Apply-Pending, Maybe" --> S23
+  S23 -- "adds office" --> VER
+```
+
+Ranking also reads the config and master, and saves a company address or work mode it learned to `company_policies.json` for later runs.
+
+### 3. Data behind the dashboard
+
+```mermaid
+flowchart TD
+  classDef py fill:#e8f2fc,stroke:#2f6feb,color:#1b1f24
+  classDef ai fill:#f3e8ff,stroke:#8250df,color:#1b1f24
+  classDef store fill:#fff8e1,stroke:#9a6700,color:#1b1f24
+
+  RUN[("postings.jsonl, prefilter.json<br/>verdicts.json")]:::store
+  CON[("connections.json")]:::store
+  DIS[("dismissed.json")]:::store
+  APP[("applications.json")]:::store
+  S04["0.4 import_linkedin.py"]:::py
   S31["3.1 build_results_page.py"]:::py
+  S32["3.2 build_index.py"]:::py
+  S33["3.3 serve_dashboard.py"]:::py
   S41["4.1 Build Resume"]:::ai
   S51["5.1 track.py"]:::py
 
-  CFG --> S21
-  CFG --> S22
-  CFG --> S41
-
-  S22 -- "new address / mode" --> POL
-  CAT --> LP
-  POL -- "overrides" --> LP
-  LP -- "catalog companies" --> S11
-  LP -- "ATS ids" --> S12
-  LP -- "work mode" --> S21
-  LP -- "office address" --> S23
-
-  S22 -- "prior Skip -> seen-skip (Delta Triage)" --> VER
-  VER --> S21
-
+  S04 --> CON
+  RUN --> S31
+  CON -- "contacts per company" --> S31
+  DIS -- "hidden rows" --> S31
+  APP -- "status badge, Applications tab" --> S31
+  S31 --> S32 --> S33
+  S33 -- "Dismiss / Restore" --> DIS
+  S33 -- "status buttons" --> S51
   S41 -- "ready" --> S51
-  S51 -- "status + timeline" --> APP
-  APP -- "tracked job -> in-progress" --> S21
-  APP -- "status badge + Applications tab" --> S31
+  S51 --> APP
 ```
 
 The company catalog ships with the skill and no run writes to it; only the maintenance script `verify_companies.py` rewrites it, and only with `--out`. What a run learns about a company goes to the jobs folder, whose entries override the catalog's.
+
+## Data files
+
+Everything below lives in the jobs folder. The scripts write these files; the agent writes only `verdicts.json`, `addresses.json` and `company_policies.json`. A field marked `?` is optional.
+
+| File | Written by | Record |
+|---|---|---|
+| `Triage/<run>/postings/postings.jsonl` | every intake script, `postings_io.py add` | One JSON object per line: `id`, `title`, `company`, `location`, `mode`, `posted`, `link`, `source`, `body` |
+| `Triage/<run>/prefilter.json` | `triage_prefilter.py` | `read`, `duplicates_dropped`, `reposts_merged`, `candidate_years`, `rows` (below) |
+| `Triage/<run>/verdicts.json` | the agent, then `office_distance.py` | By job id: `verdict` (`Apply`, `Apply-Pending`, `Maybe`, `Skip`), `reason`, `strengths?`, `gaps?`, `question?`, `notes?`, `score?` (0 to 10, replaces the computed score), `office?` |
+| `Triage/<run>/addresses.json` | the agent | Job id to street address |
+| `Triage/dismissed.json` | `serve_dashboard.py` | By job id: `date`, `title`, `company`, `reason` |
+| `Triage/_all/` | `build_index.py` | All runs merged, newest first. Generated: do not edit |
+| `Applications/applications.json` | `track.py` | `version`, `applications` (below). The previous version is kept as `.bak` |
+| `company_policies.json`, `companies.json` | the agent or you | By company name: `ats?`, `address?`, `default_mode?`, `cities?` (by city: `mode?`, `address?`). Both override the shipped catalog; `companies.json` wins over `company_policies.json` |
+| `connections.json` | `import_linkedin.py` | `total`, `by_company` (lists of `name`, `role`, `company`, `url`, `priority`) |
+
+**A `rows` entry in `prefilter.json`:**
+
+- From the posting: `id`, `title`, `company`, `location`, `mode`, `posted`, `link`, `source`, `file`
+- Read by the script: `years`, `level`, `location_check`, `commute`, `required` and `matched` (counts), `requirements`, `nice_to_have`, `stack`, `gaps`
+- Outcome: `status`, `reasons`, `hints`. `status` is `review`, `skip-hint`, `unread`, `in-progress` or `seen-skip` (skipped in an earlier run, or dismissed)
+
+**An `applications` entry in `applications.json`:**
+
+- `id`, `company`, `role`, `job_id`, `link`, `channel`, `contact`, `created`, `applied` (date sent)
+- `status`: `outreach`, `ready`, `applied`, `screening`, `interview`, `offer`, or closed: `accepted`, `rejected`, `withdrawn`, `no-response`
+- `next`: `date` and `action`, or null
+- `events`: `date`, `type` (`status`, `file`, `note` or `follow-up`), `note`, and `status` on a status event
+- `resume?` and `cover_letter?`: `path`, `sent_copy`, `sha256` (first 16 characters), `date`
+- `triage?`: `folder`, `verdict`, `reason`, `page`
 
 ## Markets
 
