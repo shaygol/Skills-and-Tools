@@ -754,6 +754,8 @@ try {
 } catch(e) {}
 if (!Number.isInteger(state.runIdx) || state.runIdx < 0 || state.runIdx >= DATA.triage_runs.length) state.runIdx = 0;
 if (state.view === "prep" && !DATA.prep.length) state.view = "shortlist";
+// Someone who only tracks applications has no triage runs: open on what they do have.
+if (state.view === "shortlist" && !DATA.triage_runs.length && DATA.applications?.html) state.view = "apps";
 if (state.view === "apps" && !DATA.applications) state.view = "shortlist";
 if (state.view === "report" && !DATA.triage_runs[state.runIdx]?.report_md) state.view = "shortlist";
 const STATUS_RANK = { offer: 0, interview: 1, screening: 2, applied: 3, ready: 4, outreach: 5 };
@@ -1051,6 +1053,8 @@ def main() -> int:
     root = Path(a.jobs_folder).resolve()
     out = Path(a.out).resolve() if a.out else (root / "index.html")
     refuse_inside_skill(out)
+    if not root.is_dir():
+        sys.exit(f"jobs folder not found: {root}")
 
     cfg_path = Path(a.config).resolve() if a.config else (root / "job-kit.config.md")
     data = gather_workspace(root, cfg_path if cfg_path.is_file() else None)

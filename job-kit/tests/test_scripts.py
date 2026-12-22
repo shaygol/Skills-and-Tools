@@ -204,6 +204,15 @@ class TrackTest(Tmp):
     def apps(self):
         return json.load(open(os.path.join(self.jobs, "Applications", "applications.json"), encoding="utf-8"))["applications"]
 
+    def test_missing_jobs_folder_is_an_error(self):
+        gone = os.path.join(self.tmp, "typo")
+        for script, args in [("track", ["list"]), ("track", ["due"]), ("track", ["add", "--company", "Acme", "--role", "Dev"]),
+                             ("build_index", [])]:
+            code, out, err = h.run_main(h.load(script), ["--jobs-folder", gone] + args)
+            self.assertNotEqual(code, 0, (script, args))
+            self.assertIn("jobs folder not found", f"{code}{out}{err}")
+        self.assertFalse(os.path.exists(gone))
+
     def test_add_from_triage_with_resume_copy(self):
         code, out, err = self.track("add", "--triage", self.run_pf, "--job-id", "1000000001", "--date", "2026-01-05",
                                     "--channel", "company site", "--contact", "Recruiter", "--resume", self.cv)

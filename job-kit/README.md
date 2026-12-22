@@ -43,8 +43,8 @@ Every claim is checked against your master resume. The skill never invents numbe
 ## Setup
 
 1. Install the skill: copy or link this folder into your agent's skills directory (for example `~/.gemini/antigravity/skills/job-kit/` or `~/.claude/skills/job-kit/`).
-2. In your jobs folder, create `job-kit.config.md` from `config.example.md`.
-3. Write a master resume: every fact you might use, in Markdown. Optional private notes go below the marker line set in the config.
+2. Open your agent in the folder for your job search and ask for what you want, for example "which of these jobs fit me?". On first use it asks for your current resume, home city and target roles, and writes `job-kit.config.md` there for you. To fill it in by hand instead, copy `config.example.md`.
+3. Keep a master resume: every fact you might use, in Markdown. Optional private notes go below the marker line set in the config.
 4. Optional: fill `domains:` in `job-kit.config.md` (`headline`, `lead_with`, `gaps`, `cut_first`) and pick one of the built-in templates in `templates/` (`resume-modern.html`, `resume-classic.html`, `resume-compact.html`, `resume-editorial.html`) or keep your own custom template in `<jobs folder>/templates/`.
 
 Then ask, for example: "Build a resume for this posting", "Review my resume", or "Prepare the application for Company X", paste a LinkedIn search link and ask "which of these should I apply to?", or say "find senior C++ jobs in Israel from the last week" / "run my searches".
