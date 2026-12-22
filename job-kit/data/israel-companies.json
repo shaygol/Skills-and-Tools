@@ -3118,5 +3118,213 @@
     "cities": {
       "Ra'anana": {}
     }
+  },
+  "1Password": {
+    "ats": {
+      "ats": "ashby",
+      "id": "1password"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Amazon Web Services (AWS)": {
+    "public_api": false,
+    "ats_platform": "Amazon Jobs",
+    "cities": {
+      "Tel Aviv": {},
+      "Haifa": {}
+    }
+  },
+  "Canonical": {
+    "default_mode": "Remote",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "canonical"
+    },
+    "cities": {}
+  },
+  "Coinbase": {
+    "default_mode": "Remote (with quarterly in-person surges)",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "coinbase"
+    },
+    "cities": {}
+  },
+  "Cribl": {
+    "default_mode": "Hybrid, 2 days",
+    "ats": {
+      "ats": "ashby",
+      "id": "cribl"
+    },
+    "cities": {}
+  },
+  "CrowdStrike": {
+    "ats": {
+      "ats": "workday",
+      "id": "crowdstrike.wd5",
+      "token": "crowdstrikecareers",
+      "facet": "locationCountry=084562884af243748dad7c84c304d89a"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Fortinet": {
+    "public_api": false,
+    "ats_platform": "Oracle Recruiting Cloud (CX_1)",
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Intuit": {
+    "public_api": false,
+    "ats_platform": "TalentBrew / Intuit Careers",
+    "cities": {
+      "Petah Tikva": {}
+    }
+  },
+  "Navan": {
+    "ats": {
+      "ats": "greenhouse",
+      "id": "tripactions"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Unconventional AI": {
+    "ats": {
+      "ats": "greenhouse",
+      "id": "unconventionalinc"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Utila": {
+    "default_mode": "Hybrid, 4 days (per JD)",
+    "ats": {
+      "ats": "comeet",
+      "id": "D9.00F",
+      "token": "9DF451913BE4EF84EF858D713BE4EF804EF8"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Wayve": {
+    "ats": {
+      "ats": "ashby",
+      "id": "wayve"
+    },
+    "cities": {
+      "Herzliya": {}
+    }
+  },
+  "Applied Materials": {
+    "ats": {
+      "ats": "workday",
+      "id": "amat.wd1",
+      "token": "External",
+      "facet": "locations=e77fbc66112c4468895a7d02d2283237"
+    },
+    "cities": {
+      "Rehovot": {}
+    }
+  },
+  "DRW": {
+    "ats": {
+      "ats": "greenhouse",
+      "id": "drweng"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Edwards Lifesciences": {
+    "ats": {
+      "ats": "workday",
+      "id": "edwards.wd5",
+      "token": "EdwardsCareers",
+      "facet": "locations=6abe7a16d50a10014bfa47864c7f0000|3bb1b8a1893a0147b3a72196ee0043ea|fe6375226d200101088f8759c7d60000"
+    },
+    "cities": {
+      "Caesarea": {},
+      "Tel Aviv": {}
+    }
+  },
+  "GE HealthCare": {
+    "ats": {
+      "ats": "workday",
+      "id": "gehc.wd5",
+      "token": "GEHC_ExternalSite",
+      "facet": "locations=442510cb8a8f10016502716e03280000|eadc0b38d126100164ed4581702b0000|442510cb8a8f100164f8c2e692830000|442510cb8a8f10016503763c1a4a0000|442510cb8a8f100164fea33340300000"
+    },
+    "cities": {
+      "Haifa": {},
+      "Rehovot": {}
+    }
+  },
+  "Matia": {
+    "ats": {
+      "ats": "ashby",
+      "id": "matia"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Medtronic": {
+    "ats": {
+      "ats": "workday",
+      "id": "medtronic.wd1",
+      "token": "MedtronicCareers",
+      "facet": "locationCountry=084562884af243748dad7c84c304d89a"
+    },
+    "cities": {
+      "Caesarea": {},
+      "Herzliya": {},
+      "Yokneam": {}
+    }
+  },
+  "Mentee Robotics": {
+    "ats": {
+      "ats": "comeet",
+      "id": "6A.002",
+      "token": "A6248AE298853101F2614C45D7214C433EA5310"
+    },
+    "cities": {
+      "Herzliya": {}
+    }
+  },
+  "Metropolis Technologies": {
+    "ats": {
+      "ats": "greenhouse",
+      "id": "metropolis"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Nebius": {
+    "ats": {
+      "ats": "greenhouse",
+      "id": "nebius"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "Toka": {
+    "ats": {
+      "ats": "comeet",
+      "id": "46.00D",
+      "token": "64D25CE64D12E719343268C9A0C9A38B5"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
   }
 }
