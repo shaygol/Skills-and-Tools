@@ -408,8 +408,6 @@ select.ctl{appearance:none;min-width:0;padding-right:28px;text-overflow:ellipsis
 select.ctl option,select.ctl optgroup{background:var(--card);color:var(--fg)}
 #runSel{flex:0 1 240px}
 #docSel{flex:0 1 160px}
-#docSel:not(.current){border-color:transparent;background-color:transparent;color:var(--mut)}
-#docSel:not(.current):hover{color:var(--fg);background-color:var(--tag-bg)}
 #docSel.current{border-color:var(--acc);background-color:var(--acc-bg);color:var(--acc-fg)}
 .right a.ctl,.right button.ctl{border-color:transparent;background-color:transparent;color:var(--mut);white-space:nowrap}
 .right a.ctl:hover,.right button.ctl:hover{color:var(--fg);background-color:var(--tag-bg)}
