@@ -8,3 +8,5 @@
 - **Form fields have labels,** and errors are announced and tied to their field.
 - **Respect user settings:** text zoom to 200% without loss, and `prefers-reduced-motion`.
 - **Set the page language** (`lang`) and direction (`dir`) for each language you serve.
+- **Mobile layouts do not scroll sideways.** Controls shrink with the width: each menu item has a full and a short label in one structure, and extra items move to a "more" menu. Every tap target is at least 44 px and no text is under 12 px.
+- **Show where the user is:** mark the current page in the navigation (`aria-current`), with breadcrumbs where they help.

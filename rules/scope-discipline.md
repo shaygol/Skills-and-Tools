@@ -6,3 +6,5 @@
 - **No speculative features.** Do not add options, abstractions or extension points that no current requirement needs.
 - **Smallest change that solves it.** Prefer the fix in one place over a framework for the general case.
 - **Keep changes reviewable.** If a task grows, split it and say what is left.
+- **Check what already exists before building UI.** List every surface that does the same job, including what sits behind buttons, modals and menus; screenshots do not show them.
+- **Fix through shared parts.** A UI fix goes into the shared component or design token, not into one page.
