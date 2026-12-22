@@ -387,6 +387,8 @@ header{background-color:var(--card);background-image:linear-gradient(110deg,var(
 .left,.right,.seg{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 h1{margin:0 4px 0 0;font-size:16px;font-weight:700;letter-spacing:-.015em}
 .ver{font-size:11.5px;font-family:ui-monospace,Consolas,monospace;color:var(--mut);background:var(--tag-bg);padding:1px 7px;border-radius:10px;border:1px solid var(--line)}
+[hidden]{display:none!important}
+#liveBadge{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok)}
 .seg{background:var(--bg);padding:3px;border-radius:8px;border:1px solid var(--line);gap:2px}
 .seg button{border:none;background:transparent;padding:4px 10px;border-radius:6px;font-size:13px;color:var(--mut);cursor:pointer;font-weight:500;transition:color .12s ease,background .12s ease}
 .seg button:hover{color:var(--fg)}

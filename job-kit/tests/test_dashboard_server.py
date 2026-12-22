@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -118,6 +119,22 @@ class TestDashboardServer(unittest.TestCase):
         # Disk copy must NOT contain the session token
         disk_html = (self.root / "index.html").read_text(encoding="utf-8")
         self.assertNotIn(self.srv.token, disk_html)
+
+    def test_live_badge_is_hidden_on_file_and_sized_when_live(self) -> None:
+        html = (self.root / "index.html").read_text(encoding="utf-8")
+        # Opened as a file the badge keeps the hidden attribute, and no style may override it.
+        self.assertTrue("[hidden]{display:none!important}" in html,
+                        "no [hidden] rule: class display styles override the hidden attribute")
+        badge_lines = [line for line in html.splitlines() if 'id="liveBadge"' in line]
+        self.assertEqual(len(badge_lines), 1)
+        self.assertIn("hidden", badge_lines[0])
+        self.assertNotIn("display:", badge_lines[0])
+        # Connected to the live server the badge is shown, so it needs a size and a colour.
+        rule = re.search(r"#liveBadge\{([^}]*)\}", html)
+        self.assertIsNotNone(rule, "#liveBadge has no CSS rule, so it renders 0x0 when shown")
+        self.assertRegex(rule.group(1), r"width:\s*\d")
+        self.assertRegex(rule.group(1), r"height:\s*\d")
+        self.assertIn("background:", rule.group(1))
 
     def test_security_rejects_missing_token_bad_origin_and_dotfiles(self) -> None:
         # Missing token -> 403
