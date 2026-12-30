@@ -542,11 +542,14 @@ class CrawlTest(Tmp):
                 return 200, "text/html", (
                     card("101", "Senior C++", "CyberArk", "Tel Aviv")
                     + card("102", "Senior C++", "NVIDIA", "Yokneam")
+                    + card("103", "OS Security Engineer", "NovelStartup", "Tel Aviv")
                 ) if q.get("start", "0") == "0" else ""
             if path.endswith("/jobPosting/101"):
                 return 200, "text/html", detail("Linux and networking C++ role at CyberArk.")
             if path.endswith("/jobPosting/102"):
                 return 200, "text/html", detail("Should not be fetched.")
+            if path.endswith("/jobPosting/103"):
+                return 200, "text/html", detail("Low-level OS security role at a non-catalog startup.")
             return 404, "text/html", ""
 
         cfg = os.path.join(self.tmp, "cfg.txt")
@@ -555,9 +558,9 @@ class CrawlTest(Tmp):
             code, out, err = self.crawl(s, "--config", cfg, "--from-targets", "--no-api-only", "--max-pages", "1")
             self.assertEqual(code, 0, err)
             recs = postings_io.load(self.tmp)
-            self.assertEqual([r["id"] for r in recs], ["101"])
+            self.assertEqual([r["id"] for r in recs], ["101", "103"])
             detail_paths = [p for _, p, _, _ in s.requests if "/jobPosting/" in p]
-            self.assertEqual(detail_paths, ["/jobPosting/101"])
+            self.assertEqual(detail_paths, ["/jobPosting/101", "/jobPosting/103"])
 
 
 # ---------------------------------------------------------------- fetch_careers (patched API calls)

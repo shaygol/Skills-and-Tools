@@ -191,19 +191,38 @@ def location_matcher(config_path):
     return keep
 
 
-def company_matcher(jobs_folder=None, no_api_only=False):
-    """Return a predicate(company_name) matching companies in israel-companies.json (or only public_api: false)."""
+def company_matcher(jobs_folder=None, no_api_only=False, catalog_only=False):
+    """Return a predicate(company_name) for --catalog-only and/or --no-api-only.
+
+    - --no-api-only (alone): skip catalog companies that have a public ATS API, keeping both
+      no-API catalog companies and startups not in the catalog.
+    - --catalog-only: keep only companies listed in israel-companies.json (combined with
+      --no-api-only, keeps only no-API catalog companies).
+    """
     catalog = load_policies(jobs_folder)
-    pats = []
+    api_pats, all_pats = [], []
     for key, entry in catalog.items():
         if key.startswith("_") or not isinstance(entry, dict):
             continue
-        if no_api_only and entry.get("public_api") is not False and isinstance(entry.get("ats"), dict):
-            continue
         norm = re.sub(r"\s+(?:inc|ltd|corp|llc)\.?$", "", key.strip()).strip()
-        if norm:
-            pats.append(re.compile(rf"(?<!\w){re.escape(norm)}(?!\w)", re.I))
-    return lambda name: bool(name and any(p.search(name) for p in pats))
+        if not norm:
+            continue
+        pat = re.compile(rf"(?<!\w){re.escape(norm)}(?!\w)", re.I)
+        has_api = entry.get("public_api") is not False and isinstance(entry.get("ats"), dict)
+        if has_api:
+            api_pats.append(pat)
+        all_pats.append(pat)
+
+    def keep(name):
+        if not name:
+            return not catalog_only
+        if no_api_only and any(p.search(name) for p in api_pats):
+            return False
+        if catalog_only:
+            return any(p.search(name) for p in all_pats)
+        return True
+
+    return keep
 
 
 _MAJOR_HUBS = ("tel aviv", "haifa", "jerusalem", "herzliya", "petah tikva")
@@ -392,7 +411,7 @@ def main():
     ap.add_argument("--search", help="saved search name(s) from the config, comma-separated, or 'all'")
     ap.add_argument("--from-targets", action="store_true", help="build searches from target_titles in --config")
     ap.add_argument("--catalog-only", action="store_true", help="keep only companies present in israel-companies.json")
-    ap.add_argument("--no-api-only", action="store_true", help="keep only catalog companies without a public ATS API")
+    ap.add_argument("--no-api-only", action="store_true", help="skip catalog companies that have a public ATS API (keeps non-catalog startups)")
     ap.add_argument("--list-searches", action="store_true", help="print the saved searches and exit")
     ap.add_argument("--recheck", action="store_true", help="after the search, hide shortlisted LinkedIn postings that have closed (needs --config)")
     ap.add_argument("--out")
@@ -431,7 +450,7 @@ def main():
     else:
         runs = [("", filters(a))]
     jf = os.path.dirname(os.path.abspath(a.config)) if a.config else None
-    keep_co = company_matcher(jf, no_api_only=a.no_api_only) if (a.catalog_only or a.no_api_only) else None
+    keep_co = company_matcher(jf, no_api_only=a.no_api_only, catalog_only=a.catalog_only) if (a.catalog_only or a.no_api_only) else None
     keep_loc = location_matcher(a.config) if a.config else None
     prior_ids = prior_known_ids(jf)
     os.makedirs(a.out, exist_ok=True)
