@@ -18,7 +18,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `SKILL.md` | The skill |
 | `config.example.md` | Template for your personal config |
 | `scripts/crawl_postings.py` | Fetches every posting of a LinkedIn search, from a link, parameters or saved searches in the config (logged-out public pages, paced, resumable) |
-| `scripts/build_results_page.py` | Builds the shortlist.html result page (and the Applications tab) |
+| `scripts/build_results_page.py` | Builds the jobs.html result page (and the Applications tab) |
 | `scripts/build_index.py` | Builds the `index.html` Job Dashboard in your jobs folder across Triage runs, applications and interview prep pages. The dashboard is always built (Triage and Track runs refresh it) and is the one page shown to the user; the other pages sit behind it |
 | `scripts/serve_dashboard.py` | Optional local-only (`127.0.0.1`) server for the Job Dashboard: enables one-click direct saving for Dismiss/Restore and application status updates, and shuts itself down ~15s after the browser tab closes |
 | `scripts/import_linkedin.py` | Imports a LinkedIn data export (.zip/folder) for ATS discovery, Profile Audit against your Master, and 1st-degree `connections.json` indexing |
@@ -33,6 +33,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `data/israel-rail.md` | Generic Israel Railways stations and lines (no personal data) |
 | `data/israel-companies.json` | Generic catalog of Israeli tech company office addresses, public hybrid notes, and live-verified ATS endpoints |
 | `LICENSE` | MIT License |
+| `scripts/recheck_open.py` | Checks whether shortlisted postings are still open and hides the closed ones; runs alone, or after a search with `--recheck` |
 | `scripts/fetch_careers.py` | Fetches open positions from company careers pages (Greenhouse, Lever, Ashby, SmartRecruiters, Comeet, Workday, Oracle Recruiting Cloud, Phenom) in the same posting format |
 | `scripts/postings_io.py` | Saves and reads postings: one JSON line per job in `postings.jsonl` (older one-Markdown-file-per-job folders are still read); also a command for adding a posting read in the browser or pasted |
 | `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master (with Delta Triage and optional `company_policies.json` cache) |
@@ -65,7 +66,7 @@ python tests/run_tests.py
 ```
 
 - **Leaks:** no personal data in the skill folder, the git repository or `job-kit.zip` (emails, phone numbers, LinkedIn profiles, home paths, and every identity value in your own config), no personal result files there, and `.gitignore` covers every file the skill writes for you.
-- **Data:** station and line data, `config.example.md` against the keys the scripts read, the docs against the scripts, and, when found, your own config and Triage results (`prefilter.json`, `verdicts.json`, `addresses.json`, `shortlist.html` with no network loads, posting files).
+- **Data:** station and line data, `config.example.md` against the keys the scripts read, the docs against the scripts, and, when found, your own config and Triage results (`prefilter.json`, `verdicts.json`, `addresses.json`, `jobs.html` with no network loads, posting files).
 - **Scripts:** each script on fake fixtures and local mock servers; nothing goes to the network.
 
 It finds `job-kit.config.md`, `job-kit.zip` and `<jobs folder>/Triage` next to this folder; point elsewhere with `--config`, `--zip` and `--results`, or run only the generic checks with `--no-personal`. Your config is read at run time and its values are never printed in full. Warnings are listed at the end and do not fail the run.
@@ -229,7 +230,7 @@ Everything below lives in the jobs folder. The scripts write these files; the ag
 | `Triage/<run>/prefilter.json` | `triage_prefilter.py` | `read`, `duplicates_dropped`, `reposts_merged`, `candidate_years`, `rows` (below) |
 | `Triage/<run>/verdicts.json` | the agent, then `office_distance.py` | By job id: `verdict` (`Apply`, `Apply-Pending`, `Maybe`, `Skip`), `reason`, `strengths?`, `gaps?`, `question?`, `notes?`, `score?` (0 to 10, replaces the computed score), `office?` |
 | `Triage/<run>/addresses.json` | the agent | Job id to street address |
-| `Triage/dismissed.json` | `serve_dashboard.py` | By job id: `date`, `title`, `company`, `reason` |
+| `Triage/dismissed.json` | `serve_dashboard.py`, `recheck_open.py` | By job id: `date`, `title`, `company`, `reason` |
 | `Triage/_all/` | `build_index.py` | All runs merged, newest first. Generated: do not edit |
 | `Applications/applications.json` | `track.py` | `version`, `applications` (below). The previous version is kept as `.bak` |
 | `company_policies.json`, `companies.json` | the agent or you | By company name: `ats?`, `address?`, `default_mode?`, `cities?` (by city: `mode?`, `address?`). Both override the shipped catalog; `companies.json` wins over `company_policies.json` |

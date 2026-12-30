@@ -1,6 +1,6 @@
 """Script tests on fake fixtures and local mock servers. Nothing here touches the network or the
 user's own files."""
-import json, os, re, shutil, subprocess, sys, tempfile, types, unittest
+import contextlib, io, json, os, re, shutil, subprocess, sys, tempfile, types, unittest, urllib.error
 
 import helpers as h
 postings_io = h.load("postings_io")
@@ -47,7 +47,7 @@ class PrefilterTest(unittest.TestCase):
 
     def test_runs(self):
         self.assertEqual(self.code, 0, self.stderr)
-        for f in ("prefilter.json", "prefilter.md", "shortlist.html"):
+        for f in ("prefilter.json", "prefilter.md", "jobs.html"):
             self.assertTrue(os.path.isfile(os.path.join(self.out, f)), f)
 
     def test_counts(self):
@@ -106,14 +106,14 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual(self.rows["1000000003"]["source"], "LinkedIn")
 
     def test_outputs_carry_no_personal_or_private_text(self):
-        for f in ("prefilter.json", "prefilter.md", "shortlist.html"):
+        for f in ("prefilter.json", "prefilter.md", "jobs.html"):
             text = h.read(os.path.join(self.out, f))
             with self.subTest(file=f):
                 for s in ("Alex Example", "alex@example.com", "Private Working Notes", "Nothing here may reach"):
                     self.assertNotIn(s, text)
 
     def test_first_page_is_self_contained(self):
-        html = h.read(os.path.join(self.out, "shortlist.html"))
+        html = h.read(os.path.join(self.out, "jobs.html"))
         self.assertEqual(h.network_loads(html), [])
         self.assertEqual(html.lower().count("</script"), 1, "posting text broke out of the data block")
         _, data = h.page_data(html)
@@ -295,7 +295,7 @@ class TrackTest(Tmp):
         self.assertEqual(code, 0, err)
         rows = {r["id"]: r for r in json.load(open(os.path.join(out2, "prefilter.json"), encoding="utf-8"))["rows"]}
         self.assertEqual(rows["1000000001"]["status"], "in-progress")
-        html = h.read(os.path.join(out2, "shortlist.html"))
+        html = h.read(os.path.join(out2, "jobs.html"))
         self.assertEqual(h.network_loads(html), [])
         _, data = h.page_data(html)
         self.assertEqual(len(data["apps"]), 1)
@@ -465,6 +465,13 @@ class CrawlTest(Tmp):
             details = [p for m, p, q, ua in s.requests[n:] if "/jobPosting/" in p]
             self.assertEqual(details, [], "a rerun must not fetch postings already saved")
 
+    def test_paused_job_without_apply_control_is_closed(self):
+        parse = h.load("crawl_postings").parse_detail
+        title = '<h2 class="top-card-layout__title">Engineer</h2>'
+        apply = '<button data-tracking-control-name="public_jobs_apply-link-onsite">Apply</button>'
+        self.assertTrue(parse(title + detail("<p>Paused.</p>"))["closed"])
+        self.assertFalse(parse(title + apply + detail("<p>Open.</p>"))["closed"])
+
     def test_stops_when_blocked(self):
         with h.MockServer(LinkedIn(block=True)) as s:
             code, out, err = self.crawl(s, "--keywords", "x", "--location", "Israel")
@@ -499,6 +506,52 @@ class CrawlTest(Tmp):
         a = types.SimpleNamespace(url="https://www.linkedin.com/jobs/search/?keywords=C%2B%2B&geoId=101620260&f_TPR=r86400&distance=25.0",
                                   keywords=None, location=None, geoid=None, jobage=None, worktype=None, distance=None)
         self.assertEqual(cp.filters(a), {"keywords": "C++", "geoId": "101620260", "distance": "25", "f_TPR": "r86400"})
+
+    def test_prior_ids_and_location_prefilter(self):
+        cp = no_sleep(h.load("crawl_postings"))
+        postings_io = h.load("postings_io")
+        jf = os.path.join(self.tmp, "jobs")
+        os.makedirs(os.path.join(jf, "Triage", "_all", "postings"), exist_ok=True)
+        postings_io.add(os.path.join(jf, "Triage", "_all", "postings"), {"id": "201", "title": "Old", "company": "A", "body": "x"})
+        with open(os.path.join(jf, "Triage", "dismissed.json"), "w", encoding="utf-8") as f:
+            json.dump({"202": {"reason": "Dismissed"}}, f)
+        cfg = os.path.join(jf, "job-kit.config.md")
+        with open(cfg, "w", encoding="utf-8") as f:
+            f.write("city: Haifa\nnearby_cities: [Kiryat Ata]\ntrain_cities: [Tel Aviv]\ntarget_titles: [Senior Engineer]\n")
+
+        self.assertEqual(cp.prior_known_ids(jf), {"201", "202"})
+        keep_loc = cp.location_matcher(cfg)
+        self.assertTrue(keep_loc("Tel Aviv-Yafo, Israel"))
+        self.assertTrue(keep_loc("Haifa, Israel"))
+        self.assertTrue(keep_loc("Center District, Israel"))
+        self.assertTrue(keep_loc("תל אביב"))
+        self.assertTrue(keep_loc("Israel (Remote)"))
+        self.assertTrue(keep_loc("United States"))
+        self.assertFalse(keep_loc("Eilat, Israel"))
+        self.assertFalse(keep_loc("Raanana, Israel"))
+
+        fetched = []
+        def srv(method, path, q, body):
+            if path.endswith("/seeMoreJobPostings/search"):
+                return 200, "text/html", (
+                    card("201", "Old", "Acme", "Tel Aviv")
+                    + card("202", "Dismissed", "Acme", "Tel Aviv")
+                    + card("203", "Far", "Acme", "Eilat, Israel")
+                    + card("204", "Good", "Acme", "Tel Aviv-Yafo, Israel")
+                ) if q.get("start", "0") == "0" else ""
+            if "/jobPosting/" in path:
+                jid = path.rsplit("/", 1)[-1]
+                fetched.append(jid)
+                return 200, "text/html", detail("C++ Linux systems role.")
+            return 404, "text/html", ""
+
+        out = os.path.join(jf, "Triage", "run1", "postings")
+        with h.MockServer(srv) as s:
+            code, stdout, err = h.run_main(cp, ["--base", s.url, "--delay", "0", "--config", cfg,
+                                                "--keywords", "Engineer", "--location", "Israel", "--out", out])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(fetched, ["204"], "should skip prior, dismissed, and far-city cards before fetching detail")
+        self.assertIn("skipped_loc=1 (Eilat)", stdout, "should report how many cards and cities were skipped by location")
 
     def test_no_api_only_and_from_targets(self):
         def srv(method, path, q, body):
@@ -572,6 +625,15 @@ class CareersTest(Tmp):
         code, out, _ = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
         self.assertIn("total new postings: 0", out)
 
+    def test_reports_titles_dropped_by_the_filter(self):
+        code, out, err = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
+        self.assertEqual(code, 0, err)
+        self.assertIn("dropped by title: 2", out)
+        with open(os.path.join(self.tmp, "title-filtered.txt"), encoding="utf-8") as f:
+            listed = [line.split("\t")[1] for line in f.read().splitlines()]
+        self.assertEqual(sorted(listed), ["Sales Manager", "Software Engineer"])  # the London role is out by place, not by title
+        self.assertEqual(sorted(r["id"] for r in postings_io.load(self.tmp)), ["gh-11", "lv-abc"])
+
     def test_one_company(self):
         h.run_main(self.fc, ["--config", CONFIG, "--company", "beta labs", "--out", self.tmp])
         self.assertEqual([r["id"] for r in postings_io.load(self.tmp)], ["lv-abc"])
@@ -584,6 +646,123 @@ class CareersTest(Tmp):
 
     def test_refuses_skill_folder(self):
         self.assertNotEqual(h.run_main(self.fc, ["--config", CONFIG, "--out", os.path.join(h.SKILL, "x")])[0], 0)
+
+
+# ---------------------------------------------------------------- recheck_open
+
+class RecheckTest(Tmp):
+    TITLE = '<h2 class="top-card-layout__title">Engineer</h2>'
+    APPLY = '<a data-tracking-control-name="public_jobs_apply-link-onsite">Apply</a>'
+
+    def setUp(self):
+        super().setUp()
+        self.rc = h.load("recheck_open")
+        self.fc, self.cp = self.rc.fetch_careers, no_sleep(self.rc.crawl_postings)
+        self.rc.time = self.cp.time
+        self.saved = (self.fc.get, self.fc.catalog_companies)
+        self.fc.catalog_companies = lambda jobs_folder=None: []
+
+    def tearDown(self):
+        self.fc.get, self.fc.catalog_companies = self.saved
+        super().tearDown()
+
+    def run_folder(self, name, verdicts, company="Acme"):
+        d = os.path.join(self.tmp, "Triage", name)
+        os.makedirs(d)
+        rows = [{"id": i, "title": f"Job {i}", "company": company, "link": f"https://example.com/{i}"} for i in verdicts]
+        with open(os.path.join(d, "prefilter.json"), "w", encoding="utf-8") as f:
+            json.dump({"rows": rows}, f)
+        with open(os.path.join(d, "verdicts.json"), "w", encoding="utf-8") as f:
+            json.dump({i: {"verdict": v} for i, v in verdicts.items()}, f)
+
+    def hidden(self):
+        p = os.path.join(self.tmp, "Triage", "dismissed.json")
+        return json.loads(h.read(p)) if os.path.exists(p) else {}
+
+    def recheck(self, **kw):
+        self.rc.maybe_rebuild_index = lambda folder: None
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.rc.recheck(self.tmp, **kw)
+        return out.getvalue()
+
+    def test_only_open_verdicts_that_are_not_tracked_or_hidden(self):
+        self.run_folder("A - 2026-01-01", {"1": "Maybe", "2": "Apply", "3": "Skip", "4": "Maybe", "5": "Apply-Pending"})
+        self.run_folder("B - 2026-01-02", {"2": "Skip"})  # the newest verdict wins
+        with open(os.path.join(self.tmp, "Triage", "dismissed.json"), "w", encoding="utf-8") as f:
+            json.dump({"4": {"reason": "Dismissed by user"}}, f)
+        os.makedirs(os.path.join(self.tmp, "Applications"))
+        with open(os.path.join(self.tmp, "Applications", "applications.json"), "w", encoding="utf-8") as f:
+            json.dump({"applications": [{"job_id": "5", "status": "applied"}]}, f)
+        self.assertEqual([r["id"] for r in self.rc.shortlisted(self.tmp)], ["1"])
+
+    def test_linkedin_hides_closed_and_removed_only(self):
+        self.run_folder("A - 2026-01-01", {"1": "Maybe", "2": "Apply", "3": "Maybe", "4": "Maybe"})
+        pages = {"1": self.TITLE + self.APPLY, "2": self.TITLE, "4": "<p>unexpected page</p>"}
+        handler = lambda m, path, q, b: (200, "text/html", pages[path[-1]]) if path[-1] in pages else (404, "text/html", "")
+        with h.MockServer(handler) as s:
+            out = self.recheck(source="linkedin", base=s.url)
+        self.assertEqual(sorted(self.hidden()), ["2", "3"])
+        self.assertTrue(self.hidden()["2"]["reason"].startswith("Closed"))
+        self.assertIn("4 shortlisted, 3 checked, 2 closed", out)
+
+    def test_nothing_is_hidden_when_every_posting_looks_closed(self):
+        self.run_folder("A - 2026-01-01", {str(i): "Maybe" for i in range(5)})
+        with h.MockServer(lambda m, path, q, b: (200, "text/html", self.TITLE)) as s:
+            out = self.recheck(source="linkedin", base=s.url)
+        self.assertEqual(self.hidden(), {})
+        self.assertIn("nothing was hidden", out)
+
+    def test_careers_hides_unlisted_but_not_on_failure_or_empty_listing(self):
+        self.run_folder("A - 2026-01-01", {"gh-11": "Maybe", "gh-99": "Maybe"})
+        self.run_folder("B - 2026-01-01", {"lv-x": "Maybe"}, "Beta Labs")
+        self.run_folder("C - 2026-01-01", {"ab-x": "Maybe"}, "Unknown Co")
+
+        def failing(url, timeout=30, accept=""):
+            raise OSError("down")
+        self.fc.get = failing
+        self.recheck(source="careers", config=CONFIG)
+        self.assertEqual(self.hidden(), {})
+        self.fc.get = lambda url, timeout=30, accept="": "[]" if "lever" in url else json.dumps(GREENHOUSE)
+        out = self.recheck(source="careers", config=CONFIG)
+        self.assertEqual(list(self.hidden()), ["gh-99"])
+        self.assertIn("Unknown Co", out)
+
+    def test_workday_posting(self):
+        company = {"name": "Acme", "id": "acme.wd5", "token": "Site"}
+        link = "https://acme.wd5.myworkdayjobs.com/Site/job/Israel/Engineer_JR1"
+
+        def gone(url, timeout=30, accept=""):
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        self.fc.get = gone
+        self.assertTrue(self.rc._workday_closed(company, link))
+        urls = []
+        self.fc.get = lambda url, timeout=30, accept="": urls.append(url) or '{"jobPostingInfo": {"canApply": true, "posted": true}}'
+        self.assertFalse(self.rc._workday_closed(company, link))
+        self.assertEqual(urls, ["https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/Site/job/Israel/Engineer_JR1"])
+
+    def test_linkedin_search_flag(self):
+        self.run_folder("A - 2026-01-01", {"7": "Maybe", "8": "Maybe"})
+        config = os.path.join(self.tmp, "job-kit.config.md")
+        with open(config, "w", encoding="utf-8") as f:
+            f.write("name: Test Person\n")
+        pages = {"7": self.TITLE + self.APPLY, "8": self.TITLE}
+
+        def site(m, path, q, b):
+            return 200, "text/html", pages.get(path[-1], "") if "/jobPosting/" in path else ""
+        args = ["--keywords", "x", "--location", "y", "--delay", "0", "--config", config, "--out", os.path.join(self.tmp, "out")]
+        with h.MockServer(site) as s:
+            h.run_main(h.load("crawl_postings"), ["--base", s.url, *args])
+            self.assertEqual(self.hidden(), {}, "no recheck without the flag")
+            code, out, err = h.run_main(h.load("crawl_postings"), ["--base", s.url, "--recheck", *args])
+        self.assertEqual((code, list(self.hidden())), (0, ["8"]), out + err)
+        with h.MockServer(LinkedIn(block=True)) as s:
+            out = h.run_main(h.load("crawl_postings"), ["--base", s.url, "--recheck", *args[:-1], os.path.join(self.tmp, "out2")])[1]
+        self.assertIn("recheck not run", out)
+
+    def test_flag_needs_config(self):
+        for name in ("crawl_postings", "fetch_careers"):
+            args = ["--recheck", "--out", self.tmp] + (["--from-catalog"] if name == "fetch_careers" else ["--keywords", "x", "--location", "y"])
+            self.assertNotEqual(h.run_main(h.load(name), args)[0], 0)
 
 
 # ---------------------------------------------------------------- office_distance (mock OpenStreetMap)
@@ -873,12 +1052,12 @@ class PostingsIOTest(Tmp):
                                                 "status": "review", "reasons": [], "hints": []}]}, f)
             with open(os.path.join(rdir, "verdicts.json"), "w", encoding="utf-8") as f:
                 json.dump({jid: {"verdict": "Maybe", "reason": f"reason {jid}"}}, f)
-            with open(os.path.join(rdir, "shortlist.html"), "w", encoding="utf-8") as f:
+            with open(os.path.join(rdir, "jobs.html"), "w", encoding="utf-8") as f:
                 f.write("<html></html>")
         code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
         self.assertEqual(code, 0, err)
         self.assertTrue(os.path.isfile(os.path.join(jobs_dir, "index.html")))
-        sl = h.read(os.path.join(jobs_dir, "Triage", "_all", "shortlist.html"))
+        sl = h.read(os.path.join(jobs_dir, "Triage", "_all", "jobs.html"))
         _, data = h.page_data(sl)
         self.assertEqual(len(data["rows"]), 2, "cross-source duplicate should be merged")
 
@@ -895,6 +1074,7 @@ class PostingsIOTest(Tmp):
             ("Acme/Interview Prep - Acme.html", "<title>Acme plan</title>"),
             ("Acme/acme_company_profile.html", "<p>no title</p>"),
             ("Beta/Beta_Interview_Plan.md", "# Beta plan\n"),
+            ("Beta/Debrief - Technical 1 - 2026-12-29.md", "# Beta — Technical 1 Debrief\n"),
             ("Acme/Handoff - Acme Prep.md", "# handoff"),
             ("Acme/Acme - Job Posting.md", "# posting"),
             ("Acme/Sent/Interview Prep - old.html", "<title>old</title>"),
@@ -907,7 +1087,7 @@ class PostingsIOTest(Tmp):
         items = bi.gather_prep(Path(jobs_dir))
         self.assertEqual([(i["group"], i["label"]) for i in items], [
             ("Shared", "Coding practice"), ("Acme", "acme_company_profile"),
-            ("Acme", "Acme plan"), ("Beta", "Beta plan"),
+            ("Acme", "Acme plan"), ("Beta", "Beta plan"), ("Beta", "Beta — Technical 1 Debrief"),
         ])
 
     def test_build_index_read_text_safe_no_default_truncation(self):
@@ -1054,7 +1234,7 @@ class PostingsIOTest(Tmp):
             os.makedirs(rdir, exist_ok=True)
             with open(os.path.join(rdir, "prefilter.json"), "w", encoding="utf-8") as f:
                 json.dump({"read": 1, "reposts_merged": rm, "rows": []}, f)
-            with open(os.path.join(rdir, "shortlist.html"), "w", encoding="utf-8") as f:
+            with open(os.path.join(rdir, "jobs.html"), "w", encoding="utf-8") as f:
                 f.write("<html></html>")
         with open(os.path.join(jobs_dir, "Triage", "Triage - RunB - 2026-01-02.md"), "w", encoding="utf-8") as f:
             f.write("# Report\n\n</script><script>alert(1)</script>\n")
@@ -1475,14 +1655,16 @@ We offer: free lunch"""
                 json.dump(pf, f)
             postings_io.add(os.path.join(out, "postings"), {"id": "1", "title": "Engineer", "company": "Acme",
                                                               "location": "Tel Aviv", "body": self.BODY})
-            page = os.path.join(tmp, "shortlist.html")
+            page = os.path.join(tmp, "jobs.html")
             code, _, err = h.run_main(h.load("build_results_page"), ["--prefilter", os.path.join(out, "prefilter.json"), "--out", page])
             self.assertEqual(code, 0, err)
             html = h.read(page)
-            self.assertIn('#sl tr.row td[data-label="Verdict"]', html, "phone card rules must be scoped to the shortlist, not the Applications table")
+            self.assertIn('#sl tr.row td[data-label="Match"]', html, "phone card rules must be scoped to the shortlist, not the Applications table")
             self.assertIn("#ap tr.row", html)
             self.assertIn("shortlist-pins", html, "pins are kept in the browser, not in any file")
-            self.assertIn('button[data-f="Pinned"]', html, "the Pinned list filter exists")
+            self.assertNotIn('button[data-f="Pinned"]', html, "Pinned floats rows to top instead of being a filter button")
+            self.assertIn('const pa=pins.has(a.id)?1:0,pb=pins.has(b.id)?1:0;if(pa!==pb)return pb-pa;', html, "pinned rows sort to top")
+            self.assertIn('["High","Medium","Low","To rank","All"]', html, "primary match filters use High/Medium/Low/All")
             _, data = h.page_data(html)
             row = data["rows"][0]
             self.assertEqual(row["stack"], ["C++", "Linux"])
@@ -1494,6 +1676,55 @@ We offer: free lunch"""
 
 
 class HubAlwaysBuiltTest(unittest.TestCase):
+    def test_recheck_410_and_partial_listings_and_shortlist_fallback(self):
+        rc = h.load("recheck_open")
+        fc = rc.fetch_careers
+        brp = h.load("build_results_page")
+
+        # 1. LinkedIn HTTP 410 marks posting closed without crashing
+        def li_srv(method, path, q, body):
+            if path.endswith("/jobPosting/901"):
+                return 410, "text/html", "Gone"
+            if path.endswith("/jobPosting/902"):
+                return 200, "text/html", '<h2 class="top-card-layout__title">Eng</h2><button data-tracking-control-name="public_jobs_apply-link-onsite">Apply</button>'
+            return 404, "text/html", ""
+        with h.MockServer(li_srv) as s:
+            res = rc.check_linkedin([{"id": "901"}, {"id": "902"}], delay=0, base=s.url)
+        self.assertEqual(res, {"901": True, "902": False})
+
+        # 2. Partial SmartRecruiters and Oracle listings raise under strict=True -> not checked (not falsely closed)
+        orig_get = fc.get
+        try:
+            def mock_partial(url):
+                first = "offset=0" in url
+                if "smartrecruiters" in url:
+                    return json.dumps({"totalFound": 10, "content": [{"id": "1", "name": "A"}] if first else []})
+                return json.dumps({"items": [{"TotalJobsCount": 10, "requisitionList": [{"Id": "1", "Title": "A"}] if first else []}]})
+            fc.get = mock_partial
+            self.assertEqual(rc.check_company("smartrecruiters", {"name": "SR", "id": "sr"}, [{"id": "sr-999"}]), {})
+            self.assertEqual(rc.check_company("oracle", {"name": "OR", "id": "or", "token": "CX"}, [{"id": "or-999"}]), {})
+        finally:
+            fc.get = orig_get
+
+        # 3. shortlist.html -> jobs.html fallback and missing triage folder -> empty href
+        tmp = tempfile.mkdtemp(prefix="jobkit-fb-")
+        try:
+            run_ok = os.path.join(tmp, "Triage", "Run1")
+            os.makedirs(run_ok)
+            open(os.path.join(run_ok, "jobs.html"), "w").write("<html></html>")
+            os.makedirs(os.path.join(tmp, "Applications"))
+            apps_p = os.path.join(tmp, "Applications", "applications.json")
+            with open(apps_p, "w", encoding="utf-8") as f:
+                json.dump({"applications": [
+                    {"id": "a1", "company": "Acme", "role": "Dev", "status": "applied", "triage": {"folder": "Triage/Run1", "page": "Triage/Run1/shortlist.html"}},
+                    {"id": "a2", "company": "Old", "role": "Dev", "status": "rejected", "triage": {"folder": "Triage/Deleted", "page": "Triage/Deleted/shortlist.html"}},
+                ]}, f)
+            loaded = brp.load_apps(apps_p, tmp, os.path.join(tmp, "Applications", "applications.html"))
+            self.assertTrue(loaded[0]["triage"]["href"].endswith("Run1/jobs.html"))
+            self.assertEqual(loaded[1]["triage"]["href"], "")
+        finally:
+            shutil.rmtree(tmp, True)
+
     def test_hub_is_created_when_missing(self):
         tmp = tempfile.mkdtemp()
         try:

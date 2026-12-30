@@ -3326,5 +3326,54 @@
     "cities": {
       "Tel Aviv": {}
     }
+  },
+  "Eleos Health": {
+    "source": "verified",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "eleoshealth"
+    },
+    "cities": {
+      "Tel Aviv": {
+        "address": "Rival 5, Tel Aviv"
+      }
+    }
+  },
+  "Eon.io": {
+    "source": "verified",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "eonio"
+    },
+    "cities": {
+      "Tel Aviv": {}
+    }
+  },
+  "ERGO NEXT Insurance": {
+    "source": "verified",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "nextinsurance66"
+    },
+    "cities": {
+      "Kfar Saba": {}
+    }
+  },
+  "LightForce": {
+    "source": "verified",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "lightforceorthodontics"
+    }
+  },
+  "LTX.io": {
+    "source": "verified",
+    "ats": {
+      "ats": "greenhouse",
+      "id": "ltx"
+    },
+    "cities": {
+      "Jerusalem": {}
+    }
   }
 }

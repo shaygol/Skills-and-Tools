@@ -212,14 +212,14 @@ def cmd_add(store, a):
         a.role = a.role or r["title"]
         a.link = a.link or r.get("link")
         tri = {"folder": store.rel(a.triage), "verdict": v.get("verdict", ""), "reason": v.get("reason", ""),
-               "page": store.rel(os.path.join(a.triage, "shortlist.html"))}
+               "page": store.rel(os.path.join(a.triage, "jobs.html"))}
     elif a.company and a.role and not a.job_id:
         tfolder, r, v = find_triage_match(store.jobs, a.company, a.role)
         if r:
             a.job_id = r["id"]
             a.link = a.link or r.get("link")
             tri = {"folder": store.rel(tfolder), "verdict": v.get("verdict", ""), "reason": v.get("reason", ""),
-                   "page": store.rel(os.path.join(tfolder, "shortlist.html"))}
+                   "page": store.rel(os.path.join(tfolder, "jobs.html"))}
     if not a.company or not a.role:
         sys.exit("add needs --company and --role (or --triage and --job-id)")
     if a.job_id and any(x.get("job_id") == a.job_id for x in store.apps):

@@ -22,7 +22,7 @@ FIXTURES = os.path.join(TESTS, "fixtures")
 PERSONAL_PATHS = [
     "job-kit.config.md", "companies.json", "company_policies.json", "index.html", "private/notes.md", "Triage/run/prefilter.json", "postings/Acme - 1.md", "postings/postings.jsonl", "postings.jsonl",
     "crawl-state.json", "crawl-state-swe.json", "prefilter.json", "prefilter.md", "verdicts.json",
-    "shortlist.html", "addresses.json", "Resume - Name.pdf", "Resume - Name.md", "Cover Letter - Acme.md",
+    "jobs.html", "shortlist.html", "addresses.json", "Resume - Name.pdf", "Resume - Name.md", "Cover Letter - Acme.md",
     "Tailoring Note - Acme.md", "cv.pdf", "Applications/applications.json", "applications.json",
     "applications.json.bak", "applications.html", "Acme/Sent/2026-01-01 - cv.pdf",
 ]

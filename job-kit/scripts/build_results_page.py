@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build a single self-contained shortlist.html from the pre-filter output and the verdicts.
+"""Build a single self-contained jobs.html from the pre-filter output and the verdicts.
 
-    python build_results_page.py --prefilter DIR/prefilter.json [--verdicts DIR/verdicts.json] [--postings DIR/postings] --out shortlist.html [--title "..."]
+    python build_results_page.py --prefilter DIR/prefilter.json [--verdicts DIR/verdicts.json] [--postings DIR/postings] --out jobs.html [--title "..."]
                                  [--applications <jobs folder>/Applications/applications.json]
     python build_results_page.py --applications <jobs folder>/Applications/applications.json --out applications.html
 
@@ -137,7 +137,7 @@ th[aria-sort="ascending"]::after{border-bottom:5px solid currentColor;border-top
  tr.row td{border:none;padding:0;max-width:none;width:auto}
  tr.row td.tw{display:none}
  #sl tr.row td[data-label]::before{content:none}
- #sl tr.row td[data-label="Verdict"]{order:1;display:block}
+ #sl tr.row td[data-label="Match"]{order:1;display:block}
  #sl tr.row td[data-label="Commute"]{order:2;margin-left:8px;font-size:12.5px;color:var(--mut)}
  #sl tr.row td[data-label="Score"]{order:3;margin-left:8px;font-size:12.5px;font-variant-numeric:tabular-nums}
  #sl tr.row td[data-label="Score"]::after{content:"/10";font-weight:400;color:var(--mut)}
@@ -208,7 +208,7 @@ if(location.search.includes("embed=1")){document.documentElement.classList.add("
 const LIVE=window.__JOBKIT_LIVE__||null;
 const IS_LIVE=Boolean(LIVE&&typeof LIVE.post==="function");
 if(IS_LIVE&&parent===window&&typeof LIVE.connect==="function"){try{LIVE.connect()}catch(e){}}
-const cols=[["Pick",null],["Pin",null,"pincol"],["Verdict","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute","comcol"],["Years asked","years"],["Why","why","whycol"],["Link",null]];
+const cols=[["Pick",null],["Pin",null,"pincol"],["Match","v","vcol"],["Score","score"],["Role","title"],["Company","company"],["Location / mode","loc"],["Commute","commute","comcol"],["Years asked","years"],["Why","why","whycol"],["Link",null]];
 const pins=new Set();try{JSON.parse(localStorage.getItem("shortlist-pins")||"[]").forEach(x=>pins.add(x))}catch(e){}
 function savePins(){try{localStorage.setItem("shortlist-pins",JSON.stringify([...pins]))}catch(e){}}
 const localDismissed=new Set();if(!IS_LIVE){try{JSON.parse(localStorage.getItem("shortlist-dismissed")||"[]").forEach(x=>localDismissed.add(x))}catch(e){}}
@@ -218,23 +218,24 @@ function starSvg(on){const NS="http://www.w3.org/2000/svg",v=document.createElem
  const p=document.createElementNS(NS,"path");p.setAttribute("d","M12 2.5l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 18.3l-6.2 3.3L7 14.7 2 9.8l6.9-1z");p.setAttribute("fill",on?"currentColor":"none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","2");p.setAttribute("stroke-linejoin","round");v.appendChild(p);return v}
 function pinBtn(r){const on=pins.has(r.id),b=document.createElement("button");b.type="button";b.className="pin";b.dataset.fk="p:"+r.id;b.setAttribute("aria-pressed",on?"true":"false");b.setAttribute("aria-label",(on?"Unpin ":"Pin ")+r.title);b.title=on?"Unpin":"Pin";b.appendChild(starSvg(on));
  b.onclick=e=>{e.stopPropagation();on?pins.delete(r.id):pins.add(r.id);savePins();render()};return b}
-const fmatch=r=>(filter==="All"?r.v!=="Dismissed":(filter==="Pinned"?pins.has(r.id)&&r.v!=="Dismissed":r.v===filter))&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q));
+const VLABEL={Apply:"High","Apply-Pending":"High \u00b7 check days",Maybe:"Medium",Skip:"Low","Seen (Skip)":"Low"};
+const vmatch=(r,f)=>f==="All"?r.v!=="Dismissed":f==="High"?(r.v==="Apply"||r.v==="Apply-Pending"):f==="Medium"?r.v==="Maybe":f==="Low"?(r.v==="Skip"||r.v==="Seen (Skip)"):r.v===f;
+const fmatch=r=>vmatch(r,filter)&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q));
 let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
 const order={Apply:0,"Apply-Pending":1,Maybe:2,Skip:4,"To rank":3,Unread:5,"In progress":6,"Seen (Skip)":7,Dismissed:8};
 DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000-(r.score??0)*10+i*0.001;r.m=r.required?r.matched/r.required:0;});
-const cnt=v=>v==="All"?DATA.rows.filter(r=>r.v!=="Dismissed").length:DATA.rows.filter(r=>r.v===v).length;
+const cnt=f=>DATA.rows.filter(r=>vmatch(r,f)).length;
 setSub(DATA.summary,DATA.brief||DATA.summary);
 function setSub(f,b){const e=document.getElementById("sub");e.textContent="";e.appendChild(el("span",f,"full"));e.appendChild(el("span",b,"brief"))}
 // One definition per label: the legend and the chip tooltips both read it.
-const DEFS={"Apply":"Required skills match, the level fits, and the location and work mode are workable.",
- "Apply-Pending":"Same as Apply, but the office days are not known yet.",
- "Maybe":"One fixable gap, or a question for the recruiter would settle it.",
+const DEFS={"High":"Required skills match, the level fits, and the location and work mode are workable (rows marked 'check days' still need office-day confirmation).",
+ "Medium":"One fixable gap, or a question for the recruiter would settle it.",
+ "Low":"A dealbreaker, a gap in a core skill, a level far off, or outside the commute (includes prior runs).",
  "To rank":"Sorted by the pre-filter only; not ranked yet.",
- "Skip":"A dealbreaker, a gap in a core skill, a level far off, or outside the commute.",
  "Unread":"The full posting text could not be read.",
  "In progress":"Already tracked as an application.",
- "Seen (Skip)":"Ranked Skip in an earlier run.",
  "Dismissed":"Dismissed by you (hidden from All and skipped in future triage runs).",
+ "Pinned":"Pinning a job floats it to the top of the list in any view.",
  "Score":"0 to 10: required skills matched (less for each gap), level, commute and work mode, and the verdict, unless the ranking set its own score.",
  "Near, Train, Far":"Near: your city or a nearby one. Train: a city on your train list. Far: anything else. Unknown: not worked out.",
  "Company policy":"The work mode comes from the company's general policy, not the posting; \"unconfirmed\" means it was read on the web.",
@@ -244,8 +245,8 @@ const bar=document.getElementById("bar");
 const chip=(text,key,val,set,zero)=>{const b=el("button",text,zero?"zero":null);b.type="button";b.dataset[key]=val;if(DEFS[val])b.title=DEFS[val];b.onclick=()=>{set();render()};return b};
 const group=(id,label,cls)=>{const g=el("div",null,"grp"+(cls?" "+cls:""));g.setAttribute("role","group");g.setAttribute("aria-labelledby",id);const l=el("span",label,"gl");l.id=id;g.appendChild(l);return g};
 const s=document.createElement("input");s.type="search";s.setAttribute("aria-label","Search postings");s.placeholder="Search role, company, notes, posting text";s.oninput=e=>{q=e.target.value.toLowerCase();render()};s.onkeydown=e=>{if(e.key==="Escape"&&s.value){e.preventDefault();s.value="";q="";render()}};bar.appendChild(s);
-const gv=group("g-verdict","Verdict","v");
-["All","Apply","Apply-Pending","Maybe","To rank","Skip"].forEach(f=>{const n=cnt(f);if((f==="Apply-Pending"||f==="To rank")&&!n)return;gv.appendChild(chip(f+" ("+n+")","f",f,()=>{filter=f},f!=="All"&&!n))});
+const gv=group("g-verdict","Match","v");
+["High","Medium","Low","To rank","All"].forEach(f=>{const n=cnt(f);if(f==="To rank"&&!n)return;gv.appendChild(chip(f+" ("+n+")","f",f,()=>{filter=f},f!=="All"&&!n))});
 bar.appendChild(gv);
 const ss=document.createElement("select");ss.className="sortsel";ss.setAttribute("aria-label","Sort");
 [["Best match","rank",1],["Highest score","score",-1],["Company","company",1],["Role","title",1]].forEach(([n,k,d])=>{const o=document.createElement("option");o.textContent="Sort: "+n;o.value=k+"|"+d;ss.appendChild(o)});
@@ -256,9 +257,9 @@ bar.appendChild(ss);
 const msum=el("button","More filters","morebtn");msum.type="button";msum.setAttribute("aria-expanded","false");msum.setAttribute("aria-controls","morePane");
 const mi=el("div",null,"morein");mi.id="morePane";mi.hidden=true;
 msum.onclick=()=>{const on=mi.hidden;mi.hidden=!on;msum.setAttribute("aria-expanded",on?"true":"false")};
-const LISTS=["Unread","In progress","Seen (Skip)","Pinned","Dismissed"];
+const LISTS=["Unread","In progress","Dismissed"];
 const gl=group("g-lists","Lists");
-LISTS.forEach(f=>{if(f==="Pinned"){gl.appendChild(chip("Pinned","f",f,()=>{filter=f}));return}if(f==="Dismissed"){gl.appendChild(chip("Dismissed ("+cnt(f)+")","f",f,()=>{filter=f},!cnt(f)));return}const n=cnt(f);if(f==="Seen (Skip)"&&!n)return;gl.appendChild(chip(f+" ("+n+")","f",f,()=>{filter=f},!n))});
+LISTS.forEach(f=>{if(f==="Dismissed"){gl.appendChild(chip("Dismissed ("+cnt(f)+")","f",f,()=>{filter=f},!cnt(f)));return}const n=cnt(f);gl.appendChild(chip(f+" ("+n+")","f",f,()=>{filter=f},!n))});
 mi.appendChild(gl);
 const CM={near:"Near",train:"Train",far:"Far"};DATA.rows.forEach(r=>r.commute=CM[r.commute]||"Unknown");
 const gc=group("g-commute","Commute");
@@ -380,9 +381,8 @@ function detail(r){const tr=el("tr",null,"det"),td=el("td");tr.id="d-"+r.id;tr.d
 function render(){keepFocus(renderRows)}
 function toggleRow(id){open.has(id)?open.delete(id):open.add(id);render()}
 function renderRows(){
- const showV=filter==="All"||filter==="Pinned";
- ["All","Apply","Apply-Pending","Maybe","To rank","Skip","Unread","In progress","Seen (Skip)","Dismissed"].forEach(f=>{const b=document.querySelector('#bar button[data-f="'+f+'"]');if(!b)return;const n=cnt(f);b.textContent=f+" ("+n+")";b.classList.toggle("zero",f!=="All"&&!n)});
- {const pb=document.querySelector('#bar button[data-f="Pinned"]'),n=DATA.rows.filter(r=>pins.has(r.id)&&r.v!=="Dismissed").length;pb.textContent="Pinned ("+n+")";pb.classList.toggle("zero",!n)}
+ const showV=filter==="All";
+ ["High","Medium","Low","To rank","All","Unread","In progress","Dismissed"].forEach(f=>{const b=document.querySelector('#bar button[data-f="'+f+'"]');if(!b)return;const n=cnt(f);b.textContent=f+" ("+n+")";b.classList.toggle("zero",f!=="All"&&!n)});
  const disN=cnt("Dismissed");
  document.getElementById("countText").textContent="Showing "+DATA.rows.filter(fmatch).length+" of "+cnt("All")+(disN?" ("+disN+" dismissed hidden)":"");
  document.querySelectorAll("#head .vcol").forEach(th=>th.hidden=!showV);
@@ -396,6 +396,7 @@ function renderRows(){
  const yrsNum=v=>{const m=/\d+/.exec(String(v||""));return m?Number(m[0]):null};
  const rows=DATA.rows.filter(fmatch);
  rows.sort((a,b)=>{
+  const pa=pins.has(a.id)?1:0,pb=pins.has(b.id)?1:0;if(pa!==pb)return pb-pa;
   const x=sortKey==="years"?yrsNum(a.years):a[sortKey],y=sortKey==="years"?yrsNum(b.years):b[sortKey];
   const ex=x==null||x==="",ey=y==null||y==="";if(ex&&ey)return 0;if(ex)return 1;if(ey)return -1;
   if(typeof x==="number"&&typeof y==="number")return (x-y)*dir;
@@ -409,9 +410,10 @@ function renderRows(){
   tr.onclick=e=>{if(e.target.closest("a,input,button,label"))return;toggleRow(r.id)};
   const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);
   cb.setAttribute("aria-label","Pick "+r.title);cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};const lb=el("label",null,"pk");lb.appendChild(cb);lb.appendChild(el("span","Pick"));pc.appendChild(lb);const pn=cell(tr,"","pincell");pn.appendChild(pinBtn(r));
-  {const t=cell(tr,"","vcol");if(!showV)t.classList.add("vhide");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:"Other");tag.textContent=r.v;t.appendChild(tag)}
+  {const t=cell(tr,"","vcol");if(!showV)t.classList.add("vhide");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:r.v==="Seen (Skip)"?"Skip":"Other");tag.textContent=VLABEL[r.v]||r.v;t.appendChild(tag)}
   const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";
   tr.dataset.v=r.v;const rc=cell(tr,r.title);
+  if(!showV&&r.v==="Apply-Pending"){const cd=el("span","Check days","tag st Apply-Pending");cd.title="Strong match; office days not confirmed yet.";rc.appendChild(cd)}
   const pend=pendMap[r.id]||"";
   const stVal=(r.app&&r.app.status)||pend;if(stVal){const local=!r.app&&stVal.endsWith("*"),b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=local?stVal.slice(0,-1)+", not saved":stVal;b.title=r.app?"Application tracked":"Marked in this browser only. Paste the copied line in the chat to save it.";rc.appendChild(b)}
   if(r.why)rc.appendChild(el("div",r.why,"why2"));
@@ -420,11 +422,11 @@ function renderRows(){
   const locTd=cell(tr,r.loc,"loc");if(r.commute&&r.commute!=="Unknown"){locTd.appendChild(el("div","Commute: "+r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""),"cm-inline"))}cell(tr,r.commute+(r.office&&r.office.walk_min!=null?" \u00b7 "+r.office.walk_min+" min walk":""),"comcell");cell(tr,r.years||"n/a");cell(tr,r.why,"n whycell");
   const l=cell(tr,"","lnk");if(/^https:\/\/[^\s"'<>]+$/.test(r.link)){const a=document.createElement("a");a.href=r.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open job";l.appendChild(a)}
   const db=el("button",open.has(r.id)?"Hide details":"Details","det-btn ctl");db.type="button";db.dataset.fk="d:"+r.id;db.setAttribute("aria-expanded",open.has(r.id)?"true":"false");db.setAttribute("aria-controls","d-"+r.id);db.onclick=e=>{e.stopPropagation();toggleRow(r.id)};l.appendChild(db)
-  labelCells(tr,["","Pick","Pin","Verdict","Score","Role","Company","Location / mode","Commute","Years asked","Why","Link"]);
+  labelCells(tr,["","Pick","Pin","Match","Score","Role","Company","Location / mode","Commute","Years asked","Why","Link"]);
   body.appendChild(tr);if(open.has(r.id))body.appendChild(detail(r))})}
 // Phones show each row as a card: the column name goes on every cell (CSS prints it).
 function labelCells(tr,names){[...tr.children].forEach((td,i)=>{td.dataset.label=names[i]||""})}
-filter=cnt("Apply")?"Apply":cnt("Maybe")?"Maybe":"All";
+filter=cnt("High")?"High":cnt("Medium")?"Medium":"All";
 render();
 // ---- Applications tab (data from track.py) ----
 function stCls(s){return ["offer","accepted"].includes(s)?"Apply":["ready","outreach"].includes(s)?"Maybe":["rejected","withdrawn","no-response"].includes(s)?"Skip":"Other"}
@@ -521,6 +523,10 @@ def load_apps(path, jobs, out):
         if not rel:
             return ""
         p = rel if os.path.isabs(rel) else os.path.join(jobs, *rel.split("/"))
+        if not os.path.exists(p) and os.path.basename(p) == "shortlist.html":
+            alt = os.path.join(os.path.dirname(p), "jobs.html")
+            if os.path.exists(alt):
+                p = alt
         try:
             r = os.path.relpath(p, page_dir)
         except ValueError:  # another drive on Windows
@@ -532,7 +538,13 @@ def load_apps(path, jobs, out):
             if isinstance(x.get(k), dict):
                 x[k]["href"] = href(x[k].get("sent_copy") or x[k].get("path"))
         if isinstance(x.get("triage"), dict):
-            x["triage"]["href"] = href(x["triage"].get("page"))
+            tp = x["triage"].get("page")
+            if tp:
+                full_tp = tp if os.path.isabs(tp) else os.path.join(jobs, *tp.split("/"))
+                alt_tp = os.path.join(os.path.dirname(full_tp), "jobs.html") if os.path.basename(full_tp) == "shortlist.html" else ""
+                x["triage"]["href"] = href(tp) if (os.path.exists(full_tp) or (alt_tp and os.path.exists(alt_tp))) else ""
+            else:
+                x["triage"]["href"] = ""
     return apps
 
 
@@ -652,6 +664,8 @@ def main():
         is_dismissed = r["id"] in dismissed
         verdict = "Dismissed" if is_dismissed else orig_verdict
         why = v.get("reason") or "; ".join(r["reasons"] + r["hints"])
+        if is_dismissed and str((dismissed[r["id"]] or {}).get("reason", "")).startswith("Closed"):  # set by recheck_open.py
+            why = f"{dismissed[r['id']]['reason']}. {why}"
         mode_short, mode_note = mode_label(r["mode"])
         row_obj = {"v": verdict, "score": weighted_score(r, v, orig_verdict), "title": r["title"], "company": r["company"],
                    "loc": f"{r['location']} / {mode_short}", "modenote": mode_note, "years": r["years"],

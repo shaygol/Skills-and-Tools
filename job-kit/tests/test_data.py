@@ -283,7 +283,7 @@ class DocsTest(unittest.TestCase):
 
 
 class TriageResultsTest(unittest.TestCase):
-    """Real Triage result folders (prefilter.json, verdicts.json, shortlist.html, postings)."""
+    """Real Triage result folders (prefilter.json, verdicts.json, jobs.html, postings)."""
 
     def setUp(self):
         self.dirs = h.result_dirs()
@@ -357,9 +357,11 @@ class TriageResultsTest(unittest.TestCase):
 
     def test_shortlist_page(self):
         for d, label, pf in self.each():
-            p = os.path.join(d, "shortlist.html")
+            p = os.path.join(d, "jobs.html")
+            if not os.path.exists(p):
+                p = os.path.join(d, "shortlist.html")
             with self.subTest(run=label):
-                self.assertTrue(os.path.exists(p), "no shortlist.html next to prefilter.json")
+                self.assertTrue(os.path.exists(p), "no jobs.html next to prefilter.json")
                 html = h.read(p)
                 self.assertEqual(h.network_loads(html), [], "the page loads something from the network")
                 _, data = h.page_data(html)

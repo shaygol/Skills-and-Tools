@@ -417,7 +417,7 @@ def main():
         import build_results_page
         sys.argv = ["build_results_page", "--prefilter", os.path.join(a.out, "prefilter.json"),
                     "--verdicts", os.path.join(a.out, "verdicts.json"), "--postings", a.postings,
-                    "--out", os.path.join(a.out, "shortlist.html")]
+                    "--out", os.path.join(a.out, "jobs.html")]
         apps = os.path.join(a.jobs_folder or cfg.get("jobs_folder") or "", "Applications", "applications.json")
         if os.path.isfile(apps):
             sys.argv += ["--applications", apps]

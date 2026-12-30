@@ -17,6 +17,7 @@ prefilter.json
 prefilter.md
 verdicts.json
 addresses.json
+jobs*.html
 shortlist*.html
 Applications/
 applications.json*

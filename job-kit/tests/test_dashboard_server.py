@@ -76,7 +76,7 @@ class TestDashboardServer(unittest.TestCase):
              "--prefilter", str(run_dir / "prefilter.json"),
              "--verdicts", str(run_dir / "verdicts.json"),
              "--jobs-folder", str(self.root),
-             "--out", str(run_dir / "shortlist.html"),
+             "--out", str(run_dir / "jobs.html"),
              "--title", "Search - 2026-01-01"],
             check=True, stdout=subprocess.DEVNULL,
         )
@@ -116,6 +116,11 @@ class TestDashboardServer(unittest.TestCase):
             html = r.read().decode("utf-8")
         self.assertIn("<title>Job Dashboard</title>", html)
         self.assertIn(f'<meta name="job-kit-token" content="{self.srv.token}">', html)
+        # jobs.html has no explicit </head>; bridge injection must still keep <!doctype html> first (no Quirks Mode).
+        with self._req("/Triage/Search%20-%202026-01-01/jobs.html") as r:
+            jobs_html = r.read().decode("utf-8")
+        self.assertTrue(jobs_html.lstrip().lower().startswith("<!doctype html>"), "<!doctype html> must stay first")
+        self.assertIn(f'<meta name="job-kit-token" content="{self.srv.token}">', jobs_html)
         # Disk copy must NOT contain the session token
         disk_html = (self.root / "index.html").read_text(encoding="utf-8")
         self.assertNotIn(self.srv.token, disk_html)
@@ -204,11 +209,11 @@ class TestDashboardServer(unittest.TestCase):
              "--prefilter", str(run_dir / "prefilter.json"),
              "--verdicts", str(run_dir / "verdicts.json"),
              "--jobs-folder", str(self.root),
-             "--out", str(run_dir / "shortlist.html"),
+             "--out", str(run_dir / "jobs.html"),
              "--title", "Search - 2026-01-01"],
             check=True, stdout=subprocess.DEVNULL,
         )
-        sl_html = (run_dir / "shortlist.html").read_text(encoding="utf-8")
+        sl_html = (run_dir / "jobs.html").read_text(encoding="utf-8")
         self.assertIn('"v": "Dismissed"', sl_html)
         self.assertIn('"orig_v": "Apply"', sl_html)
 

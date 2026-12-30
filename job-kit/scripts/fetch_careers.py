@@ -41,7 +41,8 @@ Config block (in job-kit.config.md):
 Positions are kept when their location mentions Israel or one of the cities in the config (city,
 nearby_cities, train_cities), and, if keywords are set (per company, or `careers_keywords` for
 all), when the title contains one of them. Job IDs are prefixed by system ("gh-123") so they never
-clash with LinkedIn IDs. Rerunning skips IDs already saved.
+clash with LinkedIn IDs. Rerunning skips IDs already saved. Positions in the right place that only the title
+filter dropped are counted, and listed in title-filtered.txt in the output folder (rewritten on every run).
 """
 import argparse, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
@@ -51,6 +52,7 @@ from _common import curl_fallback, load_policies, parse_config, refuse_inside_sk
 
 UA = "job-kit-triage/1.0 (personal job search)"
 PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or", "phenom": "ph"}
+DROPPED_NAME = "title-filtered.txt"  # not .md or .jsonl, so postings_io never reads it as a posting
 BACKOFF = (4, 10, 16, 22)  # seconds to wait after a 429 / challenge page, one wait per retry
 
 
@@ -139,12 +141,19 @@ def ashby(c):
             for j in d.get("jobs", []) if j.get("isListed", True)]
 
 
-def smartrecruiters(c, keep):
+def smartrecruiters(c, keep, strict=False):
     base = f"https://api.smartrecruiters.com/v1/companies/{urllib.parse.quote(c['id'])}/postings"
-    out, offset = [], 0
+    out, offset, seen, total = [], 0, 0, None
     while True:
         d = json.loads(get(f"{base}?limit=100&offset={offset}"))
-        for j in d.get("content", []):
+        total = d.get("totalFound", 0) if total is None else total
+        content = d.get("content") or []
+        if not content:
+            if strict and total and seen < total:
+                raise ValueError(f"partial listing ({seen}/{total})")
+            return out
+        seen += len(content)
+        for j in content:
             loc = j.get("location") or {}
             where = ", ".join(x for x in (loc.get("city"), loc.get("country")) if x)
             item = {"id": j["id"], "title": j.get("name", ""), "location": where,
@@ -158,8 +167,10 @@ def smartrecruiters(c, keep):
                                                   ("companyDescription", "jobDescription", "qualifications", "additionalInformation"))
                 item["link"] = det.get("postingUrl") or item["link"]
                 out.append(item)
-        offset += 100
-        if offset >= d.get("totalFound", 0):
+        offset += len(content)
+        if offset >= total:
+            if strict and total and seen < total:
+                raise ValueError(f"partial listing ({seen}/{total})")
             return out
 
 
@@ -228,7 +239,7 @@ def workday(c, keep, known):
     return out
 
 
-def oracle(c, keep, known):
+def oracle(c, keep, known, strict=False):
     """Oracle Recruiting Cloud: `id` is the host (enterpriseplatform.dell.com), `token` the site number (CX_1001,
     in data-sitenumber on the careers page), `facet` (optional) the Israel location id, `slug` (default careers)
     the site name used in the public job link."""
@@ -237,7 +248,7 @@ def oracle(c, keep, known):
         sys.exit(f"{c['name']}: oracle needs `token` (the site number, data-sitenumber on the careers page)")
     api = f"https://{host}/hcmRestApi/resources/latest"
     narrow = f"locationId={c['facet']}" if c.get("facet") else "keyword=Israel"
-    out, offset, total = [], 0, None
+    out, offset, seen, total = [], 0, 0, None
     while total is None or offset < total:
         d = json.loads(get(f"{api}/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations"
                            f"&finder=findReqs;siteNumber={site},facetsList=LOCATIONS;WORKPLACE_TYPES,limit=200,offset={offset},"
@@ -246,7 +257,10 @@ def oracle(c, keep, known):
         total = top.get("TotalJobsCount", 0) if total is None else total
         page = top.get("requisitionList") or []
         if not page:
+            if strict and total and seen < total:
+                raise ValueError(f"partial listing ({seen}/{total})")
             break
+        seen += len(page)
         for j in page:
             jid = str(j.get("Id", ""))
             where = j.get("PrimaryLocation", "")
@@ -263,11 +277,13 @@ def oracle(c, keep, known):
             item["description"] = "\n\n".join(text_of(det.get(k)) for k in
                                                ("ExternalDescriptionStr", "ExternalResponsibilitiesStr", "ExternalQualificationsStr") if det.get(k))
             out.append(item)
-        offset += 200
+        offset += len(page)
+    if strict and total and seen < total:
+        raise ValueError(f"partial listing ({seen}/{total})")
     return out
 
 
-def phenom(c, keep, known):
+def phenom(c, keep, known, strict=False):
     """Phenom People careers sites (e.g. careers.cisco.com): POST /widgets search + JSON-LD job detail."""
     host = re.sub(r"^https?://", "", c["id"]).strip("/")
     out, offset, total = [], 0, None
@@ -283,6 +299,8 @@ def phenom(c, keep, known):
         total = rs.get("totalHits", 0) if total is None else total
         page = (rs.get("data") or {}).get("jobs") or []
         if not page:
+            if strict and total and offset < total:
+                raise ValueError(f"partial listing ({offset}/{total})")
             break
         for j in page:
             jid = str(j.get("jobId") or j.get("reqId") or "")
@@ -310,6 +328,8 @@ def phenom(c, keep, known):
                 pass
             out.append(item)
         offset += len(page)
+    if strict and total and offset < total:
+        raise ValueError(f"partial listing ({offset}/{total})")
     return out
 
 
@@ -454,6 +474,16 @@ def save(out, company, system, j):
     return jid
 
 
+def write_dropped(out, dropped):
+    """List the positions only the title filter dropped, so a missing keyword shows up. `dropped`: {company: {id: title}}."""
+    path = os.path.join(out, DROPPED_NAME)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        for name in sorted(dropped, key=str.lower):
+            for title in sorted(dropped[name].values(), key=str.lower):
+                f.write(f"{name}\t{title}\n")
+    return path
+
+
 def location_facets(node, key="", out=None):
     """Leaves (id, name, count) of the location facets in a Workday listing response, by facet key."""
     out = {} if out is None else out
@@ -516,6 +546,7 @@ def main():
     ap.add_argument("--config")
     ap.add_argument("--company", help="name(s) from the companies block, comma-separated; default all")
     ap.add_argument("--from-catalog", action="store_true", help="fetch all companies with ATS entries in data/israel-companies.json")
+    ap.add_argument("--recheck", action="store_true", help="after the search, hide shortlisted careers-page postings that have closed (needs --config)")
     ap.add_argument("--out")
     ap.add_argument("--detect", help="a careers page URL: print the config entry for it")
     a = ap.parse_args()
@@ -523,6 +554,8 @@ def main():
         return detect(a.detect)
     if not a.out or (not a.config and not a.from_catalog):
         sys.exit("give --config (or --from-catalog) and --out (or --detect URL)")
+    if a.recheck and not a.config:
+        sys.exit("--recheck needs --config")
     refuse_inside_skill(a.out)
     os.makedirs(a.out, exist_ok=True)
     comps = load_companies(a.config) if a.config else []
@@ -546,6 +579,7 @@ def main():
             config_value(a.config, "extra_keywords"),
         )
     total = 0
+    dropped = {}
     known = postings_io.known_ids(a.out)
     for c in comps:
         if c.get("_no_public_api"):
@@ -562,11 +596,15 @@ def main():
             title_pats = [_term_pattern(k) for k in gkw]
         else:
             title_pats = derived_pats
+        missed = dropped.setdefault(c["name"], {})
 
         def keep(j):
             loc = (j["location"] or "").lower()
             in_place = not loc or any(p and p in loc for p in places) or j["mode"] == "Remote" and "israel" in loc
-            return in_place and (not title_pats or any(p.search(j["title"]) for p in title_pats))
+            if in_place and title_pats and not any(p.search(j["title"]) for p in title_pats):
+                missed[j["id"]] = " ".join(j["title"].split())
+                return False
+            return in_place
 
         try:
             if system == "smartrecruiters":
@@ -589,8 +627,15 @@ def main():
             known.add(save(a.out, c["name"], system, j))
             new += 1
         total += new
-        print(f"[{c['name']}] {system}: kept {len(jobs)}, new {new}")
+        print(f"[{c['name']}] {system}: kept {len(jobs)}, new {new}, dropped by title {len(missed)}")
     print(f"total new postings: {total}")
+    path = write_dropped(a.out, dropped)
+    n_dropped = sum(len(v) for v in dropped.values())
+    if n_dropped:
+        print(f"dropped by title: {n_dropped} (listed in {path}; add a missing term to extra_keywords in the config)")
+    if a.recheck:
+        import recheck_open
+        recheck_open.recheck(os.path.dirname(os.path.abspath(a.config)), "careers", a.config)
     return 0
 
 
