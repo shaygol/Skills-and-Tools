@@ -310,6 +310,19 @@ class ParseTest(unittest.TestCase):
         cfg = self.tp.parse_config("city: Haifa # home\nmax_commute: 60 min  # door to door\n")
         self.assertEqual((cfg["city"], cfg["max_commute"]), ("Haifa", "60 min"), "a comment after one space")
 
+    def test_title_level_depends_on_the_candidate(self):
+        senior = self.tp.own_levels({"seniority": "Senior"})
+        staff = self.tp.own_levels({"seniority": ["Senior", "Staff"], "current_title_line": "Engineer, Core Group"})
+        cases = [("Senior Engineer", False, False), ("Staff Engineer", True, False), ("Principal Engineer", True, True),
+                 ("Senior Staff Engineer", True, False), ("Staff/Principal Engineer", True, False),
+                 ("Senior/Staff/Principal Engineer", False, False), ("Senior Principal Engineer", True, True),
+                 ("Director, Hardware/Software", True, True)]
+        for title, for_senior, for_staff in cases:
+            with self.subTest(title=title):
+                self.assertEqual((self.tp.title_above(title, senior), self.tp.title_above(title, staff)), (for_senior, for_staff))
+        self.assertEqual(self.tp.own_levels({"seniority": "", "current_title_line": "Staff Engineer, Core Group"}), {"staff"})
+        self.assertEqual(self.tp.own_levels({"seniority": "Principal"}), {"staff", "principal"})
+
     def test_place_and_years(self):
         self.assertEqual(self.tp.place("Ra'anana"), self.tp.place("Raanana"))
         self.assertTrue(self.tp.in_list("Tel Aviv-Yafo", [self.tp.place("Tel Aviv")]))
@@ -1448,6 +1461,21 @@ class EarlierRunsTest(Tmp):
         rows = {r["id"]: r for r in json.load(open(os.path.join(out, "prefilter.json"), encoding="utf-8"))["rows"]}
         self.assertEqual(rows["cm-1"]["status"], "seen-low")
         self.assertIn("(cached)", rows["cm-2"]["mode"])
+
+    def test_staff_title_is_flagged_only_above_the_config_level(self):
+        body = "Requirements\n- 7+ years of C++ on Linux networking and embedded systems development"
+        postings = os.path.join(self.tmp, "postings")
+        postings_io.add(postings, {"id": "1", "title": "Staff Engineer", "company": "Acme", "location": "Haifa, Israel",
+                                   "mode": "Hybrid 2 days", "body": body})
+        got = []
+        for n, level in enumerate(("Senior", "Senior, Staff")):
+            cfg, out = os.path.join(self.tmp, f"c{n}.md"), os.path.join(self.tmp, f"out{n}")
+            h.write(h.read(CONFIG).replace("market: israel", f"market: israel\nseniority: {level}"), cfg)
+            code, _, err = h.run_main(h.load("triage_prefilter"), ["--postings", postings, "--config", cfg, "--master", MASTER, "--out", out])
+            self.assertEqual(code, 0, err)
+            row = json.loads(h.read(os.path.join(out, "prefilter.json")))["rows"][0]
+            got.append((row["level"], row["status"]))
+        self.assertEqual(got, [("above", "low-hint"), ("ok", "review")])
 
 
 class SkillFolderGuardTest(unittest.TestCase):

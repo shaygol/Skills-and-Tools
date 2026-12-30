@@ -32,6 +32,8 @@ INJECTION = re.compile(
     r"(rank|mark) this (job|role|posting)", re.I)
 TRACKING = re.compile(r"[?&](eBP|trackingId|refId|trk|referralSearchId|origin|currentJobId)=[^&\s)]*", re.I)
 ABOVE = re.compile(r"\b(principal|staff|director|head of|vp|distinguished)\b", re.I)
+LADDER = ("staff", "principal", "distinguished")
+REACHABLE = re.compile(r"\b(senior|staff)\b", re.I)
 JUNIOR = re.compile(r"\b(junior|intern|student|entry)\b", re.I)
 
 
@@ -118,6 +120,22 @@ BOILERPLATE_YEARS = re.compile(
     r"(?:for\s+(?:over|more\s+than)\s+\d+\+?\s*years|\d+\+?\s*years?\s+(?:of\s+)?(?:innovation|history|in\s+business|serving|pioneering|transforming|leading\s+the))",
     re.I,
 )
+
+
+def own_levels(cfg):
+    """Level words within the candidate's reach: those named in the config's `seniority` and
+    `current_title_line`, and the engineering levels below them."""
+    own = {w.lower() for w in ABOVE.findall(f"{cfg.get('seniority') or ''} {cfg.get('current_title_line') or ''}")}
+    top = max((i for i, w in enumerate(LADDER) if w in own), default=-1)
+    return own | set(LADDER[:top + 1])
+
+
+def title_above(title, own):
+    """True when the title names a level above the candidate's own. In a title that offers several
+    levels ("Senior/Staff/Principal Engineer") one within reach is enough."""
+    def over(part):
+        return any(w.lower() not in own for w in ABOVE.findall(part))
+    return over(title) and not any(REACHABLE.search(p) and not over(p) for p in title.split("/"))
 
 
 def years_asked(body):
@@ -269,6 +287,7 @@ def main():
     cfg = parse_config(read(a.config))
     master = read(a.master)
     have, lack = master_terms(master)
+    levels = own_levels(cfg)
     my_years = int(cfg["years_experience"]) if str(cfg.get("years_experience", "")).isdigit() else None
     if my_years is None:
         m = re.search(r"(\d+)\s*\+?\s*years", master, re.I)
@@ -322,7 +341,7 @@ def main():
         # level
         lo, hi = years_asked(d["body"])
         level = "ok"
-        if ABOVE.search(d["title"]) or (lo and my_years and lo >= my_years + 3):
+        if title_above(d["title"], levels) or (lo and my_years and lo >= my_years + 3):
             level = "above"
             hints.append(f"level above candidate (title '{d['title']}', asks {lo}+ years vs ~{my_years})")
         elif re.search(r"\bsenior\b", d["title"], re.I) and hi is not None and hi <= 2:
