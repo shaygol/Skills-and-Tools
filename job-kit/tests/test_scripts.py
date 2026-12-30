@@ -1,6 +1,6 @@
 """Script tests on fake fixtures and local mock servers. Nothing here touches the network or the
 user's own files."""
-import contextlib, io, json, os, re, shutil, subprocess, sys, tempfile, types, unittest, urllib.error
+import contextlib, io, json, os, re, shutil, subprocess, sys, tempfile, types, unittest, urllib.error, zipfile
 
 import helpers as h
 postings_io = h.load("postings_io")
@@ -58,13 +58,13 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual(self.pf["candidate_years"], 7)
 
     def test_statuses(self):
-        want = {"1000000001": "review", "1000000003": "review", "gh-55": "review", "1000000004": "skip-hint",
-                "1000000005": "skip-hint", "1000000006": "skip-hint", "1000000007": "unread",
-                "1000000008": "skip-hint", "1000000009": "in-progress", "1000000010": "skip-hint"}
+        want = {"1000000001": "review", "1000000003": "review", "gh-55": "review", "1000000004": "low-hint",
+                "1000000005": "low-hint", "1000000006": "low-hint", "1000000007": "unread",
+                "1000000008": "low-hint", "1000000009": "in-progress", "1000000010": "low-hint"}
         self.assertEqual({k: r["status"] for k, r in self.rows.items()}, want)
 
     def test_sort_order(self):
-        order = {"review": 0, "skip-hint": 1, "unread": 2, "in-progress": 3}
+        order = {"review": 0, "low-hint": 1, "unread": 2, "in-progress": 3}
         ranks = [order[r["status"]] for r in self.pf["rows"]]
         self.assertEqual(ranks, sorted(ranks))
 
@@ -130,10 +130,10 @@ class PrefilterTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(h.SKILL, "out-test")))
 
     def test_result_page_with_verdicts(self):
-        ver = {"1000000001": {"verdict": "Apply", "reason": "C++ and DPDK match", "strengths": ["C++", "DPDK"], "gaps": []},
-               "1000000003": {"verdict": "Maybe", "reason": "train city", "question": "Is there a shuttle?"},
-               "1000000004": {"verdict": "Skip", "reason": "onsite in a train city"},
-               "9999999999": {"verdict": "Apply", "reason": "not in this run"}}
+        ver = {"1000000001": {"verdict": "High", "reason": "C++ and DPDK match", "strengths": ["C++", "DPDK"], "gaps": []},
+               "1000000003": {"verdict": "Medium", "reason": "train city", "question": "Is there a shuttle?"},
+               "1000000004": {"verdict": "Low", "reason": "onsite in a train city"},
+               "9999999999": {"verdict": "High", "reason": "not in this run"}}
         vp = os.path.join(self.tmp, "verdicts.json")
         json.dump(ver, open(vp, "w", encoding="utf-8"))
         page = os.path.join(self.tmp, "page.html")
@@ -149,11 +149,11 @@ class PrefilterTest(unittest.TestCase):
             self.assertIn(needle, html)
         _, data = h.page_data(html)
         v = {r["id"]: r for r in data["rows"]}
-        self.assertEqual((v["1000000001"]["v"], v["1000000003"]["v"], v["1000000004"]["v"]), ("Apply", "Maybe", "Skip"))
+        self.assertEqual((v["1000000001"]["v"], v["1000000003"]["v"], v["1000000004"]["v"]), ("High", "Medium", "Low"))
         self.assertEqual(v["1000000001"]["strengths"], ["C++", "DPDK"])
         self.assertEqual(v["1000000003"]["question"], "Is there a shuttle?")
         self.assertNotIn("9999999999", v)
-        self.assertEqual([sum(1 for r in data["rows"] if r["v"] == k) for k in ("Apply", "Maybe", "Skip")], [1, 1, 1])
+        self.assertEqual([sum(1 for r in data["rows"] if r["v"] == k) for k in ("High", "Medium", "Low")], [1, 1, 1])
         self.assertIn("10 postings", data["summary"])
         self.assertTrue(v["1000000001"]["desc"].startswith("About the role"), "page shows the posting text, not its header")
 
@@ -648,6 +648,70 @@ class CareersTest(Tmp):
         self.assertNotEqual(h.run_main(self.fc, ["--config", CONFIG, "--out", os.path.join(h.SKILL, "x")])[0], 0)
 
 
+# ---------------------------------------------------------------- migrate_match_names
+
+class MigrateMatchNamesTest(Tmp):
+    RUN = os.path.join("Triage", "Search - 2026-01-01")
+
+    def put(self, data, *parts):
+        path = os.path.join(self.tmp, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(data if isinstance(data, str) else json.dumps(data))
+
+    def text(self, *parts):
+        with open(os.path.join(self.tmp, *parts), encoding="utf-8") as f:
+            return f.read()
+
+    def zips(self):
+        return [n for n in os.listdir(self.tmp) if n.endswith(".zip")]
+
+    def setUp(self):
+        super().setUp()
+        def row(i, status, reasons=()):
+            return {"id": i, "title": "Engineer", "company": "Acme " + i, "location": "Haifa", "mode": "", "posted": "", "source": "",
+                    "link": "https://example.com/Skip/" + i, "years": "", "level": "ok", "location_check": "ok", "commute": "near",
+                    "required": 1, "matched": 1, "gaps": [], "status": status, "reasons": list(reasons), "hints": []}
+        self.put({"read": 5, "rows": [row("1", "review"), row("2", "review"), row("3", "skip-hint"), row("4", "review"),
+                                      row("5", "seen-skip", ["previously Skip in X: far"])]}, self.RUN, "prefilter.json")
+        self.put({"1": {"verdict": "Apply", "reason": "fit"}, "2": {"verdict": "Apply-Pending", "reason": "ask"},
+                  "3": {"verdict": "Maybe", "reason": "Skip if onsite"}, "4": {"verdict": "Skip", "reason": "far"}}, self.RUN, "verdicts.json")
+        self.put("**1 Apply**, **2 Maybe**\n| 1 | **Apply-Pending** | https://example.com/Skip/1 |\n| 2 | Skip | [Apply](https://example.com/a)\nApply to it before May. previously Apply in X\n",
+                 "Triage", "Triage - Search - 2026-01-01.md")
+        self.put({"version": 1, "applications": [{"id": "a", "company": "Acme", "role": "Engineer", "status": "applied", "notes": "Maybe call",
+                                                  "triage": {"verdict": "Apply-Pending", "reason": "ask"}}]}, "Applications", "applications.json")
+
+    def test_converts_everything_and_keeps_a_backup(self):
+        mod = h.load("migrate_match_names")
+        code, out, err = h.run_main(mod, ["--jobs-folder", self.tmp, "--dry-run"])
+        self.assertIn("4 files to change", out, err)
+        self.assertEqual(self.zips(), [])
+        code, out, err = h.run_main(mod, ["--jobs-folder", self.tmp])
+        self.assertEqual(code, 0, err)
+        ver = json.loads(self.text(self.RUN, "verdicts.json"))
+        self.assertEqual([(v["verdict"], v.get("check_days")) for v in ver.values()],
+                         [("High", None), ("High", True), ("Medium", None), ("Low", None)])
+        rows = json.loads(self.text(self.RUN, "prefilter.json"))["rows"]
+        self.assertEqual([r["status"] for r in rows], ["review", "review", "low-hint", "review", "seen-low"])
+        self.assertEqual((rows[4]["reasons"], rows[0]["link"]), (["previously Low in X: far"], "https://example.com/Skip/1"))
+        app = json.loads(self.text("Applications", "applications.json"))["applications"][0]
+        self.assertEqual((app["triage"]["verdict"], app["triage"]["check_days"], app["notes"]), ("High", True, "Maybe call"))
+        self.assertEqual(self.text("Triage", "Triage - Search - 2026-01-01.md"),
+                         "**1 High**, **2 Medium**\n| 1 | **High \u00b7 check days** | https://example.com/Skip/1 |\n| 2 | Low | [Apply](https://example.com/a)\nApply to it before May. previously High in X\n")
+        self.assertIn('"days": true', self.text(self.RUN, "jobs.html"))
+        with zipfile.ZipFile(os.path.join(self.tmp, self.zips()[0])) as z:
+            self.assertEqual(json.loads(z.read("Triage/Search - 2026-01-01/verdicts.json"))["1"]["verdict"], "Apply")
+        self.assertIn("0 files to change", h.run_main(mod, ["--jobs-folder", self.tmp])[1])
+        self.assertEqual(len(self.zips()), 1)
+
+    def test_old_results_stop_the_page_build(self):
+        run = os.path.join(self.tmp, self.RUN)
+        code, out, err = h.run_main(h.load("build_results_page"), ["--prefilter", os.path.join(run, "prefilter.json"),
+                                    "--verdicts", os.path.join(run, "verdicts.json"), "--out", os.path.join(run, "jobs.html")])
+        self.assertNotEqual(code, 0)
+        self.assertIn("migrate_match_names.py", str(code) + out + err)
+
+
 # ---------------------------------------------------------------- recheck_open
 
 class RecheckTest(Tmp):
@@ -686,8 +750,8 @@ class RecheckTest(Tmp):
         return out.getvalue()
 
     def test_only_open_verdicts_that_are_not_tracked_or_hidden(self):
-        self.run_folder("A - 2026-01-01", {"1": "Maybe", "2": "Apply", "3": "Skip", "4": "Maybe", "5": "Apply-Pending"})
-        self.run_folder("B - 2026-01-02", {"2": "Skip"})  # the newest verdict wins
+        self.run_folder("A - 2026-01-01", {"1": "Medium", "2": "High", "3": "Low", "4": "Medium", "5": "High"})
+        self.run_folder("B - 2026-01-02", {"2": "Low"})  # the newest verdict wins
         with open(os.path.join(self.tmp, "Triage", "dismissed.json"), "w", encoding="utf-8") as f:
             json.dump({"4": {"reason": "Dismissed by user"}}, f)
         os.makedirs(os.path.join(self.tmp, "Applications"))
@@ -696,7 +760,7 @@ class RecheckTest(Tmp):
         self.assertEqual([r["id"] for r in self.rc.shortlisted(self.tmp)], ["1"])
 
     def test_linkedin_hides_closed_and_removed_only(self):
-        self.run_folder("A - 2026-01-01", {"1": "Maybe", "2": "Apply", "3": "Maybe", "4": "Maybe"})
+        self.run_folder("A - 2026-01-01", {"1": "Medium", "2": "High", "3": "Medium", "4": "Medium"})
         pages = {"1": self.TITLE + self.APPLY, "2": self.TITLE, "4": "<p>unexpected page</p>"}
         handler = lambda m, path, q, b: (200, "text/html", pages[path[-1]]) if path[-1] in pages else (404, "text/html", "")
         with h.MockServer(handler) as s:
@@ -706,16 +770,16 @@ class RecheckTest(Tmp):
         self.assertIn("4 shortlisted, 3 checked, 2 closed", out)
 
     def test_nothing_is_hidden_when_every_posting_looks_closed(self):
-        self.run_folder("A - 2026-01-01", {str(i): "Maybe" for i in range(5)})
+        self.run_folder("A - 2026-01-01", {str(i): "Medium" for i in range(5)})
         with h.MockServer(lambda m, path, q, b: (200, "text/html", self.TITLE)) as s:
             out = self.recheck(source="linkedin", base=s.url)
         self.assertEqual(self.hidden(), {})
         self.assertIn("nothing was hidden", out)
 
     def test_careers_hides_unlisted_but_not_on_failure_or_empty_listing(self):
-        self.run_folder("A - 2026-01-01", {"gh-11": "Maybe", "gh-99": "Maybe"})
-        self.run_folder("B - 2026-01-01", {"lv-x": "Maybe"}, "Beta Labs")
-        self.run_folder("C - 2026-01-01", {"ab-x": "Maybe"}, "Unknown Co")
+        self.run_folder("A - 2026-01-01", {"gh-11": "Medium", "gh-99": "Medium"})
+        self.run_folder("B - 2026-01-01", {"lv-x": "Medium"}, "Beta Labs")
+        self.run_folder("C - 2026-01-01", {"ab-x": "Medium"}, "Unknown Co")
 
         def failing(url, timeout=30, accept=""):
             raise OSError("down")
@@ -741,7 +805,7 @@ class RecheckTest(Tmp):
         self.assertEqual(urls, ["https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/Site/job/Israel/Engineer_JR1"])
 
     def test_linkedin_search_flag(self):
-        self.run_folder("A - 2026-01-01", {"7": "Maybe", "8": "Maybe"})
+        self.run_folder("A - 2026-01-01", {"7": "Medium", "8": "Medium"})
         config = os.path.join(self.tmp, "job-kit.config.md")
         with open(config, "w", encoding="utf-8") as f:
             f.write("name: Test Person\n")
@@ -820,7 +884,7 @@ class OfficeTest(Tmp):
         pf = {"read": 2, "duplicates_dropped": 0, "rows": [
             {"id": "1", "company": "Acme", "location": "Tel Aviv District, Israel", "commute": "train"},
             {"id": "2", "company": "Beta", "location": "Tel Aviv, Israel", "commute": "train"}]}
-        ver = {"1": {"verdict": "Apply", "reason": "fit"}, "2": {"verdict": "Skip", "reason": "no"}}
+        ver = {"1": {"verdict": "High", "reason": "fit"}, "2": {"verdict": "Low", "reason": "no"}}
         paths = {n: os.path.join(self.tmp, n + ".json") for n in ("prefilter", "verdicts", "addresses")}
         json.dump(pf, open(paths["prefilter"], "w"))
         json.dump(ver, open(paths["verdicts"], "w"))
@@ -832,7 +896,7 @@ class OfficeTest(Tmp):
         v = json.load(open(paths["verdicts"]))
         self.assertEqual(v["1"]["office"]["source"], "address given")
         self.assertEqual(v["1"]["office"]["status"], "ok")
-        self.assertNotIn("office", v["2"], "only Apply and Maybe rows are looked up")
+        self.assertNotIn("office", v["2"], "only High and Medium rows are looked up")
         self.assertEqual(sent, ["1 Example Street, Tel Aviv"])
         self.assertIn("checked 1 postings", out)
 
@@ -964,7 +1028,7 @@ class PostingsIOTest(Tmp):
         old_run = os.path.join(jobs_dir, "Triage", "prev - 2026-01-01")
         os.makedirs(old_run, exist_ok=True)
         with open(os.path.join(old_run, "verdicts.json"), "w", encoding="utf-8") as f:
-            json.dump({"cm-1": {"verdict": "Skip", "reason": "wrong domain"}}, f)
+            json.dump({"cm-1": {"verdict": "Low", "reason": "wrong domain"}}, f)
         with open(os.path.join(jobs_dir, "company_policies.json"), "w", encoding="utf-8") as f:
             json.dump({"Acme cm-2": {"default_mode": "Hybrid, 2 days"}}, f)
         postings_io.add(self.tmp, {"id": "cm-1", "title": "Senior Software Engineer", "company": "Acme cm-1",
@@ -979,7 +1043,7 @@ class PostingsIOTest(Tmp):
         ])
         self.assertEqual(code, 0, err)
         rows = {r["id"]: r for r in json.load(open(os.path.join(out, "prefilter.json"), encoding="utf-8"))["rows"]}
-        self.assertEqual(rows["cm-1"]["status"], "seen-skip")
+        self.assertEqual(rows["cm-1"]["status"], "seen-low")
         self.assertIn("(cached)", rows["cm-2"]["mode"])
 
     def test_render_and_check_helpers(self):
@@ -1051,7 +1115,7 @@ class PostingsIOTest(Tmp):
                                                 "level": "ok", "matched": 3, "required": 4, "commute": "train",
                                                 "status": "review", "reasons": [], "hints": []}]}, f)
             with open(os.path.join(rdir, "verdicts.json"), "w", encoding="utf-8") as f:
-                json.dump({jid: {"verdict": "Maybe", "reason": f"reason {jid}"}}, f)
+                json.dump({jid: {"verdict": "Medium", "reason": f"reason {jid}"}}, f)
             with open(os.path.join(rdir, "jobs.html"), "w", encoding="utf-8") as f:
                 f.write("<html></html>")
         code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
@@ -1192,14 +1256,14 @@ class PostingsIOTest(Tmp):
         self.assertNotIn("javascript:1\"", r["unsafe"])
         self.assertIn('href="https://example.com/"', r["unsafe"])
 
-    def test_weighted_score_and_apply_pending(self):
+    def test_weighted_score_and_check_days(self):
         brp = h.load("build_results_page")
-        s_apply = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Apply")
-        s_pend = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "train", "location_check": "train city, work mode unknown"}, {}, "Apply-Pending")
-        s_skip = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Skip")
-        self.assertEqual(s_apply, 10.0)
+        s_high = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "High")
+        s_pend = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "train", "location_check": "train city, work mode unknown"}, {"check_days": True}, "High")
+        s_low = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Low")
+        self.assertEqual(s_high, 10.0)
         self.assertGreater(s_pend, 8.0)
-        self.assertLessEqual(s_skip, 4.9)
+        self.assertLessEqual(s_low, 4.9)
 
     def test_build_index_ui_and_escaping_guards(self):
         bi = h.load("build_index")
@@ -1211,7 +1275,7 @@ class PostingsIOTest(Tmp):
         self.assertIn("const encodePath =", tpl)
         self.assertNotIn("encodeURI(", tpl)
         self.assertIn("No triage runs found yet.", tpl)
-        self.assertIn("--maybe:#7f5200", tpl)
+        self.assertIn("--medium:#7f5200", tpl)
         self.assertIn("liOpen", tpl)
         self.assertNotIn('themeBtn.setAttribute("aria-pressed"', tpl)
         # _match_company_meta edge cases
@@ -1253,12 +1317,12 @@ class PostingsIOTest(Tmp):
         self.assertIn('as.id="apsort"', page)
         self.assertIn('"Jobs ("+DATA.rows.length+")"', page)
         self.assertNotIn("Newest posted", page)
-        self.assertIn("--skip:#57606a", page)
-        self.assertIn("--maybe:#7f5200", page)
-        self.assertIn("--apply:#156e2f", page)
+        self.assertIn("--low:#57606a", page)
+        self.assertIn("--medium:#7f5200", page)
+        self.assertIn("--high:#156e2f", page)
         self.assertIn("--other:#0860ca", page)
         self.assertIn("--due:#ff7b72", page)
-        self.assertIn("--skip:#9198a1", page)
+        self.assertIn("--low:#9198a1", page)
         self.assertIn("isIsoDate", page)
         self.assertIn(r"/^\d{4}-\d{2}-\d{2}$/", page)
         self.assertIn(" (overdue)", page)
@@ -1295,7 +1359,7 @@ class PostingsIOTest(Tmp):
                 {"id": "2", "company": "Acme", "location": "Tel Aviv, Israel", "commute": "train"},
             ]}, f)
         with open(vp, "w", encoding="utf-8") as f:
-            json.dump({"1": {"verdict": "Apply-Pending"}, "2": {"verdict": "Maybe"}}, f)
+            json.dump({"1": {"verdict": "High", "check_days": True}, "2": {"verdict": "Medium"}}, f)
         calls = []
         orig_locate = od.locate
         od.locate = lambda a, comp, city, addr=None: (calls.append((comp, city, addr)), {"station": "Tel Aviv-HaShalom", "walk_m": 500, "walk_min": 7, "status": "ok"})[1]
@@ -1340,13 +1404,13 @@ class PostingsIOTest(Tmp):
         with open(os.path.join(tdir, "prefilter.json"), "w", encoding="utf-8") as f:
             json.dump({"rows": [{"id": "gh-99", "company": "Acme", "title": "Senior C++ Engineer", "link": "https://example.com/99"}]}, f)
         with open(os.path.join(tdir, "verdicts.json"), "w", encoding="utf-8") as f:
-            json.dump({"gh-99": {"verdict": "Apply", "reason": "strong fit"}}, f)
+            json.dump({"gh-99": {"verdict": "High", "reason": "strong fit"}}, f)
         code, _, err = h.run_main(tk, ["--jobs-folder", jobs_dir, "add", "--company", "Acme", "--role", "Senior C++ Engineer"])
         self.assertEqual(code, 0, err)
         with open(os.path.join(jobs_dir, "Applications", "applications.json"), encoding="utf-8") as f:
             app = json.load(f)["applications"][0]
         self.assertEqual(app["job_id"], "gh-99")
-        self.assertEqual(app["triage"]["verdict"], "Apply")
+        self.assertEqual(app["triage"]["verdict"], "High")
 
 
 class ImportWhatsAppTest(Tmp):

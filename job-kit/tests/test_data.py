@@ -9,8 +9,8 @@ import helpers as h
 
 RAIL = os.path.join(h.DATA, "israel-rail.md")
 ISRAEL = (29.4, 33.4, 34.2, 35.95)  # lat min, lat max, lon min, lon max
-STATUSES = {"review", "skip-hint", "unread", "in-progress", "seen-skip"}
-VERDICTS = {"Apply", "Apply-Pending", "Maybe", "Skip"}
+STATUSES = {"review", "low-hint", "unread", "in-progress", "seen-low"}
+VERDICTS = {"High", "Medium", "Low"}
 ROW_FIELDS = {"id", "title", "company", "location", "mode", "link", "status", "level",
               "required", "matched", "gaps", "reasons", "hints", "file"}
 NEWER_FIELDS = {"commute", "location_check", "source"}  # missing only in results made by an older version
@@ -126,6 +126,29 @@ class CompanyDataTest(unittest.TestCase):
                 if isinstance(info.get("ats"), dict):
                     self.assertIn((info["ats"].get("ats") or "").lower(), fc.PREFIX)
                     self.assertTrue(info["ats"].get("id"))
+
+
+class MatchTermsTest(unittest.TestCase):
+    """Match levels are High / Medium / Low everywhere; only the migration script knows the old names."""
+    OLD = re.compile(r"Apply-Pending|\bMaybe\b|\bSkip\b|(?i:apply / maybe)|\bApply (?:rows?|postings)\b|\*\*Apply|skip-hint|seen-skip")
+
+    def test_docs_use_the_match_levels(self):
+        for name in ("SKILL.md", "README.md"):
+            for n, line in enumerate(h.read(os.path.join(h.SKILL, name)).splitlines(), 1):
+                with self.subTest(file=name, line=n):
+                    self.assertIsNone(self.OLD.search(line), "use High / Medium / Low")
+
+    def test_scripts_do_not_use_the_old_names(self):
+        old = re.compile(r"Apply-Pending|\bMaybe\b|[\"']Apply[\"']|[\"']Skip[\"']|Seen \(Skip\)|skip-hint|seen-skip")
+        for name in sorted(os.listdir(h.SCRIPTS)):
+            if name.endswith(".py") and name != "migrate_match_names.py":
+                with self.subTest(script=name):
+                    self.assertIsNone(old.search(h.read(os.path.join(h.SCRIPTS, name))))
+
+    def test_report_summary_shows_the_match_levels(self):
+        src = h.read(os.path.join(h.SCRIPTS, "build_index.py"))
+        pills = re.findall(r'<span class="pill[^>]*>\$\{[^}]*\} ([^<]+)</span>', src)
+        self.assertEqual(pills, ["High", "High \\u00b7 check days", "Medium", "Low", "Low in earlier runs"])
 
 
 def keys_read_by_scripts():
@@ -337,11 +360,11 @@ class TriageResultsTest(unittest.TestCase):
                     if o and o.get("status") == "ok":
                         self.assertIsInstance(o.get("walk_m"), (int, float), jid)
                         self.assertTrue(o.get("station"), jid)
-                    if v["verdict"] in ("Apply", "Maybe"):
-                        for k in ("strengths", "gaps") + (("question",) if v["verdict"] == "Maybe" else ()):
+                    if v["verdict"] in ("High", "Medium"):
+                        for k in ("strengths", "gaps") + (("question",) if v["verdict"] == "Medium" else ()):
                             if not v.get(k):
                                 h.warn(f"{label}: {v['verdict']} row {jid} has no {k}")
-                unranked = [r["id"] for r in pf["rows"] if r["status"] in ("review", "skip-hint") and r["id"] not in ver]
+                unranked = [r["id"] for r in pf["rows"] if r["status"] in ("review", "low-hint") and r["id"] not in ver]
                 if unranked:
                     h.warn(f"{label}: {len(unranked)} rows to rank have no verdict")
 

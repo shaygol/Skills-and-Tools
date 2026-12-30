@@ -58,7 +58,7 @@ class TestDashboardServer(unittest.TestCase):
         }
         ver = {
             "job-101": {
-                "verdict": "Apply",
+                "verdict": "High",
                 "reason": "Strong systems match.",
             }
         }
@@ -199,7 +199,7 @@ class TestDashboardServer(unittest.TestCase):
 
         # prior_verdicts() in triage_prefilter.py must override earlier Apply with Skip
         prior = tp.prior_verdicts(str(self.root), str(self.root / "Triage" / "Search - 2026-01-02"))
-        self.assertEqual(prior["job-101"]["verdict"], "Skip")
+        self.assertEqual(prior["job-101"]["verdict"], "Low")
         self.assertEqual(prior["job-101"]["run"], "dismissed")
 
         # build_results_page.py must mark dismissed row as Dismissed with orig_v preserved
@@ -215,7 +215,7 @@ class TestDashboardServer(unittest.TestCase):
         )
         sl_html = (run_dir / "jobs.html").read_text(encoding="utf-8")
         self.assertIn('"v": "Dismissed"', sl_html)
-        self.assertIn('"orig_v": "Apply"', sl_html)
+        self.assertIn('"orig_v": "High"', sl_html)
 
         # Restore job-101
         with self._req("/api/dismiss", method="POST", body={"id": "job-101", "restore": True}, headers=hdrs) as r:

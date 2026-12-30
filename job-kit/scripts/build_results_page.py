@@ -11,7 +11,7 @@ with its status, when and how it was sent, to whom, the resume copy that was sen
 the application status. Without --prefilter the page holds the Applications tab only.
 
 verdicts.json (written by the model after ranking) maps job ID to
-{"verdict": "Apply|Maybe|Skip", "reason": "one line"} plus, optionally, "strengths", "gaps",
+{"verdict": "High|Medium|Low", "reason": "one line"} plus "check_days": true on a High row whose office days are not confirmed, and, optionally, "strengths", "gaps",
 "question" and "notes" (a string or a list of strings each). Rows without a verdict show the
 pre-filter status. Clicking a row expands it: the assessment, the listing facts and the full
 posting text (read from --postings, by default the "postings" folder next to prefilter.json).
@@ -21,14 +21,14 @@ import argparse, html as html_mod, json, os, re, sys, urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
-from _common import refuse_inside_skill
+from _common import check_match_levels, refuse_inside_skill
 
 PAGE = r"""<!doctype html><html lang="en"><meta charset="utf-8"><title>__TITLE__</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:#fff;--fg:#1b1f24;--mut:#59636e;--line:#d8dee4;--soft:#e4eeff;--apply:#156e2f;--maybe:#7f5200;--skip:#57606a;--other:#0860ca}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1117;--fg:#e6edf3;--mut:#9aa4b8;--line:#30363d;--soft:#1f2d47;--apply:#3fb950;--maybe:#d29922;--skip:#9198a1;--other:#58a6ff}}
-:root[data-theme="dark"]{--bg:#0d1117;--fg:#e6edf3;--mut:#9aa4b8;--line:#30363d;--soft:#1f2d47;--apply:#3fb950;--maybe:#d29922;--skip:#9198a1;--other:#58a6ff}
+:root{--bg:#fff;--fg:#1b1f24;--mut:#59636e;--line:#d8dee4;--soft:#e4eeff;--high:#156e2f;--medium:#7f5200;--low:#57606a;--other:#0860ca}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1117;--fg:#e6edf3;--mut:#9aa4b8;--line:#30363d;--soft:#1f2d47;--high:#3fb950;--medium:#d29922;--low:#9198a1;--other:#58a6ff}}
+:root[data-theme="dark"]{--bg:#0d1117;--fg:#e6edf3;--mut:#9aa4b8;--line:#30363d;--soft:#1f2d47;--high:#3fb950;--medium:#d29922;--low:#9198a1;--other:#58a6ff}
 :root{--on:#fff}:root[data-theme="dark"]{--on:#0d1117}@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--on:#0d1117}}
 :root{color-scheme:light dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
 body{font:14px/1.45 system-ui,sans-serif;margin:0;min-height:100vh;background-color:var(--bg);background-image:linear-gradient(135deg,var(--bg) 45%,var(--soft));background-attachment:fixed;color:var(--fg);scrollbar-color:var(--line) transparent;accent-color:var(--other)}
@@ -45,7 +45,7 @@ button.on{border-color:var(--fg);font-weight:600}input{min-width:220px}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{position:sticky;top:0;z-index:1;background-color:var(--bg);background-image:linear-gradient(135deg,var(--bg) 45%,var(--soft));background-attachment:fixed;box-shadow:inset 0 -1px var(--line);white-space:nowrap;font-size:12px;color:var(--mut)}
 .tag{display:inline-block;padding:1px 8px;border-radius:10px;border:1px solid currentColor;font-size:12px;font-weight:600;white-space:nowrap}
-.Apply{color:var(--apply)}.Apply-Pending{color:var(--apply);border-style:dashed}.Maybe{color:var(--maybe)}.Skip{color:var(--skip)}.Other{color:var(--other)}
+.High{color:var(--high)}.High.days{border-style:dashed}.Medium{color:var(--medium)}.Low{color:var(--low)}.Other{color:var(--other)}
 td.n{max-width:520px;color:var(--mut)}a{color:var(--other);text-underline-offset:3px;text-decoration-thickness:1px}.wrap{overflow-x:auto}
 tr.row{cursor:pointer}tr.row:hover td{background:color-mix(in srgb,var(--line) 20%,transparent)}
 td.tw{width:28px;padding:7px 0 0 8px}
@@ -68,7 +68,7 @@ details.legend dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14p
 .det h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:14px 0 4px}
 .det ul{margin:0;padding-left:18px}.det dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 14px;margin:0}
 .det dt{color:var(--mut)}.det dd{margin:0}.desc.post p{margin:0 0 10px}.desc.post h4{margin:14px 0 4px;font-size:13px}.desc.post ul{margin:0 0 10px;padding-left:20px}.desc.post li{margin:2px 0}.desc{white-space:pre-wrap;max-width:900px;max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:4px}
-.q{border-left:3px solid var(--maybe);padding-left:8px}
+.q{border-left:3px solid var(--medium);padding-left:8px}
 .acts{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
 .acts button{font-size:12px;padding:4px 9px;cursor:pointer}
 .acts button:hover{border-color:var(--other);color:var(--other)}
@@ -87,10 +87,10 @@ details.legend dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14p
 #toast[hidden]{display:none}#toast button{margin-left:auto;background:transparent;color:inherit;border:1px solid currentColor;min-height:44px}
 .acts button.rej{color:var(--due)}
 button.pin{display:inline-flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;padding:4px;border:none;background:transparent;color:var(--mut);cursor:pointer}
-button.pin[aria-pressed="true"]{color:var(--maybe)}
+button.pin[aria-pressed="true"]{color:var(--medium)}
 @media(min-width:721px){.comcol,td.comcell,.whycol,td.whycell{display:none}td.pincell{width:40px;padding:4px 4px 0}}
 .acts button.pinact{display:inline-flex;align-items:center;gap:6px}
-.acts button.pinact[aria-pressed="true"]{color:var(--maybe)}
+.acts button.pinact[aria-pressed="true"]{color:var(--medium)}
 .stack-tags{display:flex;flex-wrap:wrap;gap:4px}.stack-tags span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 7px;color:var(--mut)}
 details.full summary{cursor:pointer;color:var(--mut);margin-top:14px;font-weight:600}
 th[aria-sort]{cursor:pointer}th[aria-sort]:hover{color:var(--fg)}
@@ -131,8 +131,8 @@ th[aria-sort="ascending"]::after{border-bottom:5px solid currentColor;border-top
  table,tbody,td{display:block;width:100%}
  tr{display:block}
  tr.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 0;border:1px solid var(--line);border-radius:12px;margin:12px;padding:12px 14px;background:var(--bg)}
- tr.row[data-v="Apply"],tr.row[data-v="Apply-Pending"]{border-color:var(--apply)}
- tr.row[data-v="Maybe"]{border-color:var(--maybe)}
+ tr.row[data-v="High"]{border-color:var(--high)}
+ tr.row[data-v="Medium"]{border-color:var(--medium)}
  tr.row:has(+tr.det){margin-bottom:0;border-radius:12px 12px 0 0;border-bottom-color:var(--line)}
  tr.row td{border:none;padding:0;max-width:none;width:auto}
  tr.row td.tw{display:none}
@@ -172,8 +172,8 @@ th[aria-sort="ascending"]::after{border-bottom:5px solid currentColor;border-top
  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
  .chips span{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 8px;color:var(--mut)}
  tr.det{margin:0 12px 12px;border:1px solid var(--line);border-top:none;border-radius:0 0 12px 12px;background:var(--bg)}
- tr.det[data-v="Apply"],tr.det[data-v="Apply-Pending"]{border-color:var(--apply)}
- tr.det[data-v="Maybe"]{border-color:var(--maybe)}
+ tr.det[data-v="High"]{border-color:var(--high)}
+ tr.det[data-v="Medium"]{border-color:var(--medium)}
  tr.det>td{display:flex;flex-direction:column;padding:6px 14px 14px;background:none}
  .acts{order:90}details.full{order:99}
  .acts button{flex:1 1 40%;min-height:44px}
@@ -218,12 +218,12 @@ function starSvg(on){const NS="http://www.w3.org/2000/svg",v=document.createElem
  const p=document.createElementNS(NS,"path");p.setAttribute("d","M12 2.5l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 18.3l-6.2 3.3L7 14.7 2 9.8l6.9-1z");p.setAttribute("fill",on?"currentColor":"none");p.setAttribute("stroke","currentColor");p.setAttribute("stroke-width","2");p.setAttribute("stroke-linejoin","round");v.appendChild(p);return v}
 function pinBtn(r){const on=pins.has(r.id),b=document.createElement("button");b.type="button";b.className="pin";b.dataset.fk="p:"+r.id;b.setAttribute("aria-pressed",on?"true":"false");b.setAttribute("aria-label",(on?"Unpin ":"Pin ")+r.title);b.title=on?"Unpin":"Pin";b.appendChild(starSvg(on));
  b.onclick=e=>{e.stopPropagation();on?pins.delete(r.id):pins.add(r.id);savePins();render()};return b}
-const VLABEL={Apply:"High","Apply-Pending":"High \u00b7 check days",Maybe:"Medium",Skip:"Low","Seen (Skip)":"Low"};
-const vmatch=(r,f)=>f==="All"?r.v!=="Dismissed":f==="High"?(r.v==="Apply"||r.v==="Apply-Pending"):f==="Medium"?r.v==="Maybe":f==="Low"?(r.v==="Skip"||r.v==="Seen (Skip)"):r.v===f;
+const vlabel=r=>r.days?"High \u00b7 check days":r.v==="Seen (Low)"?"Low":r.v;
+const vmatch=(r,f)=>f==="All"?r.v!=="Dismissed":f==="Low"?(r.v==="Low"||r.v==="Seen (Low)"):r.v===f;
 const fmatch=r=>vmatch(r,filter)&&(cf==="All"||r.commute===cf)&&(!q||(r.title+" "+r.company+" "+r.why+" "+r.loc+" "+(r.desc||"")).toLowerCase().includes(q));
 let filter="All",cf="All",q="",sortKey="rank",dir=1;const open=new Set(),picked=new Set();
-const order={Apply:0,"Apply-Pending":1,Maybe:2,Skip:4,"To rank":3,Unread:5,"In progress":6,"Seen (Skip)":7,Dismissed:8};
-DATA.rows.forEach((r,i)=>{r.rank=(order[r.v]??9)*1000-(r.score??0)*10+i*0.001;r.m=r.required?r.matched/r.required:0;});
+const order={High:0,Medium:2,"To rank":3,Low:4,Unread:5,"In progress":6,"Seen (Low)":7,Dismissed:8},vorder=r=>r.v==="High"&&r.days?1:order[r.v]??9;
+DATA.rows.forEach((r,i)=>{r.rank=vorder(r)*1000-(r.score??0)*10+i*0.001;r.m=r.required?r.matched/r.required:0;});
 const cnt=f=>DATA.rows.filter(r=>vmatch(r,f)).length;
 setSub(DATA.summary,DATA.brief||DATA.summary);
 function setSub(f,b){const e=document.getElementById("sub");e.textContent="";e.appendChild(el("span",f,"full"));e.appendChild(el("span",b,"brief"))}
@@ -236,7 +236,7 @@ const DEFS={"High":"Required skills match, the level fits, and the location and 
  "In progress":"Already tracked as an application.",
  "Dismissed":"Dismissed by you (hidden from All and skipped in future triage runs).",
  "Pinned":"Pinning a job floats it to the top of the list in any view.",
- "Score":"0 to 10: required skills matched (less for each gap), level, commute and work mode, and the verdict, unless the ranking set its own score.",
+ "Score":"0 to 10: required skills matched (less for each gap), level, commute and work mode, and the match level, unless the ranking set its own score.",
  "Near, Train, Far":"Near: your city or a nearby one. Train: a city on your train list. Far: anything else. Unknown: not worked out.",
  "Company policy":"The work mode comes from the company's general policy, not the posting; \"unconfirmed\" means it was read on the web.",
  "Action buttons":"When opened via the local dashboard server (Live), buttons save directly to disk. On file:// they copy a line for the agent and mark it \"not saved\" until pasted."};
@@ -322,8 +322,8 @@ function shortDesc(desc){if(!desc)return "";const lines=desc.split(/\r?\n/).map(
 function livePost(path,body){return LIVE.post(path,body)}
 function setDismiss(r,restore){
  const prevV=r.v;
- if(restore){r.v=r.orig_v||"Maybe";delete r.orig_v}else{r.orig_v=r.v;r.v="Dismissed";open.delete(r.id);picked.delete(r.id);updPick()}
- r.rank=(order[r.v]??9)*1000-(r.score??0)*10;
+ if(restore){r.v=r.orig_v||"Medium";delete r.orig_v}else{r.orig_v=r.v;r.v="Dismissed";open.delete(r.id);picked.delete(r.id);updPick()}
+ r.rank=vorder(r)*1000-(r.score??0)*10;
  if(IS_LIVE){
   render();
   livePost("/api/dismiss",{id:r.id,title:r.title,company:r.company,restore})
@@ -410,10 +410,10 @@ function renderRows(){
   tr.onclick=e=>{if(e.target.closest("a,input,button,label"))return;toggleRow(r.id)};
   const pc=cell(tr,"");const cb=document.createElement("input");cb.type="checkbox";cb.style.minWidth="auto";cb.checked=picked.has(r.id);
   cb.setAttribute("aria-label","Pick "+r.title);cb.onchange=()=>{cb.checked?picked.add(r.id):picked.delete(r.id);updPick()};const lb=el("label",null,"pk");lb.appendChild(cb);lb.appendChild(el("span","Pick"));pc.appendChild(lb);const pn=cell(tr,"","pincell");pn.appendChild(pinBtn(r));
-  {const t=cell(tr,"","vcol");if(!showV)t.classList.add("vhide");const tag=document.createElement("span");tag.className="tag "+(["Apply","Apply-Pending","Maybe","Skip"].includes(r.v)?r.v:r.v==="Seen (Skip)"?"Skip":"Other");tag.textContent=VLABEL[r.v]||r.v;t.appendChild(tag)}
+  {const t=cell(tr,"","vcol");if(!showV)t.classList.add("vhide");const tag=document.createElement("span");tag.className="tag "+(["High","Medium","Low"].includes(r.v)?r.v+(r.days?" days":""):r.v==="Seen (Low)"?"Low":"Other");tag.textContent=r.v==="Dismissed"?r.v:vlabel(r);t.appendChild(tag)}
   const sc=cell(tr,r.score!=null?r.score.toFixed(1):"-","d");sc.style.fontWeight="600";
   tr.dataset.v=r.v;const rc=cell(tr,r.title);
-  if(!showV&&r.v==="Apply-Pending"){const cd=el("span","Check days","tag st Apply-Pending");cd.title="Strong match; office days not confirmed yet.";rc.appendChild(cd)}
+  if(!showV&&r.v==="High"&&r.days){const cd=el("span","Check days","tag st High days");cd.title="Strong match; office days not confirmed yet.";rc.appendChild(cd)}
   const pend=pendMap[r.id]||"";
   const stVal=(r.app&&r.app.status)||pend;if(stVal){const local=!r.app&&stVal.endsWith("*"),b=document.createElement("span");b.className="tag st "+stCls(stVal.replace("*",""));b.textContent=local?stVal.slice(0,-1)+", not saved":stVal;b.title=r.app?"Application tracked":"Marked in this browser only. Paste the copied line in the chat to save it.";rc.appendChild(b)}
   if(r.why)rc.appendChild(el("div",r.why,"why2"));
@@ -429,7 +429,7 @@ function labelCells(tr,names){[...tr.children].forEach((td,i)=>{td.dataset.label
 filter=cnt("High")?"High":cnt("Medium")?"Medium":"All";
 render();
 // ---- Applications tab (data from track.py) ----
-function stCls(s){return ["offer","accepted"].includes(s)?"Apply":["ready","outreach"].includes(s)?"Maybe":["rejected","withdrawn","no-response"].includes(s)?"Skip":"Other"}
+function stCls(s){return ["offer","accepted"].includes(s)?"High":["ready","outreach"].includes(s)?"Medium":["rejected","withdrawn","no-response"].includes(s)?"Low":"Other"}
 const APPS=DATA.apps||[],CLOSED=["accepted","rejected","withdrawn","no-response"];
 const isIsoDate=d=>{if(typeof d!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(d))return false;const [y,m,day]=d.split("-").map(Number),dt=new Date(y,m-1,day);return dt.getFullYear()===y&&dt.getMonth()===m-1&&dt.getDate()===day};
 const pad=n=>String(n).padStart(2,"0"),now=new Date(),TODAY=now.getFullYear()+"-"+pad(now.getMonth()+1)+"-"+pad(now.getDate());
@@ -455,7 +455,7 @@ function adetail(a){const tr=el("tr",null,"det"),td=el("td");tr.id="ad-"+a.id;td
   files.forEach(([k,f])=>{d2.appendChild(el("dt",k));const dd=el("dd");flink(dd,f.sent_copy||f.path,f.href);
    dd.appendChild(el("span","  sent "+(f.date||"")+", from "+(f.path||"")+", sha256 "+(f.sha256||""),"mut"));d2.appendChild(dd)});td.appendChild(d2)}
  if(a.triage){td.appendChild(el("h2","From triage"));const d4=el("dl");
-  if(a.triage.verdict){d4.appendChild(el("dt","Verdict"));d4.appendChild(el("dd",a.triage.verdict))}
+  if(a.triage.verdict){d4.appendChild(el("dt","Match"));d4.appendChild(el("dd",vlabel({v:a.triage.verdict,days:a.triage.check_days})))}
   if(a.triage.reason){d4.appendChild(el("dt","Reason"));d4.appendChild(el("dd",a.triage.reason))}
   d4.appendChild(el("dt","Shortlist"));const dd=el("dd");flink(dd,a.triage.folder||"shortlist",a.triage.href);d4.appendChild(dd);td.appendChild(d4)}
  const ev=(a.events||[]).slice().sort((x,y)=>{const dx=isIsoDate(x.date)?x.date:"",dy=isIsoDate(y.date)?y.date:"";if(!dx&&!dy)return 0;if(!dx)return 1;if(!dy)return -1;return dy.localeCompare(dx)});
@@ -570,9 +570,9 @@ def weighted_score(r, v, verdict):
     else:
         loc_pts = 0.5
 
-    v_pts = {"Apply": 1.5, "Apply-Pending": 1.2, "Maybe": 0.8}.get(verdict, 0.0)
+    v_pts = {"High": 1.2 if v.get("check_days") else 1.5, "Medium": 0.8}.get(verdict, 0.0)
     total = skill_pts + lvl_pts + loc_pts + v_pts
-    if verdict in ("Skip", "Seen (Skip)"):
+    if verdict in ("Low", "Seen (Low)"):
         total = min(total, 4.9)
     return round(max(0.0, min(10.0, total)), 1)
 
@@ -632,7 +632,7 @@ def main():
     if not a.prefilter and not a.applications:
         ap.error("give --prefilter, --applications or both")
     pf = json.load(open(a.prefilter, encoding="utf-8")) if a.prefilter else {"rows": [], "read": 0}
-    ver = json.load(open(a.verdicts, encoding="utf-8")) if a.verdicts and os.path.exists(a.verdicts) else {}
+    ver = check_match_levels(json.load(open(a.verdicts, encoding="utf-8")), a.verdicts) if a.verdicts and os.path.exists(a.verdicts) else {}
     pdir = a.postings or (os.path.join(os.path.dirname(os.path.abspath(a.prefilter)), "postings") if a.prefilter else "")
     inferred_jobs = a.jobs_folder or (os.path.dirname(os.path.dirname(os.path.abspath(a.applications))) if a.applications else (os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(a.prefilter)))) if a.prefilter else ""))
     apps = load_apps(a.applications, a.jobs_folder, a.out) if a.applications else None
@@ -656,7 +656,7 @@ def main():
     def desc(jid):
         return texts.get(jid, "")[:100000]
 
-    label = {"review": "To rank", "skip-hint": "To rank", "unread": "Unread", "in-progress": "In progress", "seen-skip": "Seen (Skip)"}
+    label = {"review": "To rank", "low-hint": "To rank", "unread": "Unread", "in-progress": "In progress", "seen-low": "Seen (Low)"}
     rows = []
     for r in pf["rows"]:
         v = ver.get(r["id"], {})
@@ -675,6 +675,8 @@ def main():
                    "hints": r["reasons"] + r["hints"], "desc": desc(r["id"]),
                    "requirements": r.get("requirements") or [], "nice_to_have": r.get("nice_to_have") or [], "stack": r.get("stack") or [],
                    **{k: v[k] for k in ("strengths", "gaps", "question", "notes", "office") if v.get(k)}}
+        if v.get("verdict") == "High" and v.get("check_days"):
+            row_obj["days"] = True
         if is_dismissed:
             row_obj["orig_v"] = orig_verdict
         rows.append(row_obj)

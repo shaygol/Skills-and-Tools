@@ -2,7 +2,7 @@
 
 An agent skill for job applications (works with Antigravity, Claude Code, and other `SKILL.md`-compatible agents). One package, five options:
 
-- **Triage:** give it a job-search link (LinkedIn), search parameters, saved searches from your config, or a few postings and it reads them, ranks each against your master resume, level and location, and writes an apply / maybe / skip shortlist. It then offers to run Build on the ones you pick. Browsing is read-only.
+- **Triage:** give it a job-search link (LinkedIn), search parameters, saved searches from your config, or a few postings and it reads them, ranks each against your master resume, level and location, and writes a shortlist ranked by match (High / Medium / Low). It then offers to run Build on the ones you pick. Browsing is read-only.
 - **Build:** a resume tailored to a job posting, from your master resume, in your own design, fitted to your page limit.
 - **Review:** a 100-point score (ATS readability, 6-second scan, XYZ impact, keyword match, writing, accuracy) and, for a full review, a panel of six reviewers run as subagents: ATS parser, technical recruiter, local-market recruiter, hiring manager, domain engineer and fact checker.
 - **Recruit:** a short cover letter and a private tailoring note with keywords, gaps, interview stories, likely questions and an offer-stage checklist.
@@ -33,6 +33,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `data/israel-rail.md` | Generic Israel Railways stations and lines (no personal data) |
 | `data/israel-companies.json` | Generic catalog of Israeli tech company office addresses, public hybrid notes, and live-verified ATS endpoints |
 | `LICENSE` | MIT License |
+| `scripts/migrate_match_names.py` | One-time migration: renames the match values of older results to High / Medium / Low, with a backup |
 | `scripts/recheck_open.py` | Checks whether shortlisted postings are still open and hides the closed ones; runs alone, or after a search with `--recheck` |
 | `scripts/fetch_careers.py` | Fetches open positions from company careers pages (Greenhouse, Lever, Ashby, SmartRecruiters, Comeet, Workday, Oracle Recruiting Cloud, Phenom) in the same posting format |
 | `scripts/postings_io.py` | Saves and reads postings: one JSON line per job in `postings.jsonl` (older one-Markdown-file-per-job folders are still read); also a command for adding a posting read in the browser or pasted |
@@ -107,7 +108,7 @@ flowchart TD
   subgraph S2["2. TRIAGE"]
     direction LR
     S21["2.1 triage_prefilter.py"]:::py
-    S22["2.2 Ranking + Apply-Pending"]:::ai
+    S22["2.2 Ranking by match"]:::ai
     S23["2.3 office_distance.py"]:::py
     S24["2.4 Triage Report"]:::ai
     S21 --> S22 --> S23
@@ -177,11 +178,11 @@ flowchart TD
   OTH --> POSTS
   POSTS --> S21
   CFG --> S21
-  OLD -- "seen-skip, in-progress" --> S21
+  OLD -- "seen-low, in-progress" --> S21
   S21 --> PRE
   PRE --> S22
   S22 -- "verdict, reason, notes" --> VER
-  VER -- "Apply, Apply-Pending, Maybe" --> S23
+  VER -- "High and Medium rows" --> S23
   S23 -- "adds office" --> VER
 ```
 
@@ -228,7 +229,7 @@ Everything below lives in the jobs folder. The scripts write these files; the ag
 |---|---|---|
 | `Triage/<run>/postings/postings.jsonl` | every intake script, `postings_io.py add` | One JSON object per line: `id`, `title`, `company`, `location`, `mode`, `posted`, `link`, `source`, `body` |
 | `Triage/<run>/prefilter.json` | `triage_prefilter.py` | `read`, `duplicates_dropped`, `reposts_merged`, `candidate_years`, `rows` (below) |
-| `Triage/<run>/verdicts.json` | the agent, then `office_distance.py` | By job id: `verdict` (`Apply`, `Apply-Pending`, `Maybe`, `Skip`), `reason`, `strengths?`, `gaps?`, `question?`, `notes?`, `score?` (0 to 10, replaces the computed score), `office?` |
+| `Triage/<run>/verdicts.json` | the agent, then `office_distance.py` | By job id: `verdict` (`High`, `Medium`, `Low`), `check_days?` (a High row whose office days are not confirmed), `reason`, `strengths?`, `gaps?`, `question?`, `notes?`, `score?` (0 to 10, replaces the computed score), `office?` |
 | `Triage/<run>/addresses.json` | the agent | Job id to street address |
 | `Triage/dismissed.json` | `serve_dashboard.py`, `recheck_open.py` | By job id: `date`, `title`, `company`, `reason` |
 | `Triage/_all/` | `build_index.py` | All runs merged, newest first. Generated: do not edit |
@@ -240,7 +241,7 @@ Everything below lives in the jobs folder. The scripts write these files; the ag
 
 - From the posting: `id`, `title`, `company`, `location`, `mode`, `posted`, `link`, `source`, `file`
 - Read by the script: `years`, `level`, `location_check`, `commute`, `required` and `matched` (counts), `requirements`, `nice_to_have`, `stack`, `gaps`
-- Outcome: `status`, `reasons`, `hints`. `status` is `review`, `skip-hint`, `unread`, `in-progress` or `seen-skip` (skipped in an earlier run, or dismissed)
+- Outcome: `status`, `reasons`, `hints`. `status` is `review`, `low-hint`, `unread`, `in-progress` or `seen-low` (ranked Low in an earlier run, or dismissed)
 
 **An `applications` entry in `applications.json`:**
 

@@ -93,12 +93,12 @@ def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
             nk = _norm_row_key(r)
             if jid not in merged_rows and nk in seen_keys:
                 continue
-            # Prefer real verdicts over seen-skip when merging across runs
+            # Prefer real verdicts over seen-low when merging across runs
             if jid not in merged_rows:
                 merged_rows[jid] = r
                 if nk[1]:
                     seen_keys[nk] = jid
-            elif merged_rows[jid].get("status") == "seen-skip" and r.get("status") != "seen-skip":
+            elif merged_rows[jid].get("status") == "seen-low" and r.get("status") != "seen-low":
                 merged_rows[jid] = r
             if jid in ver and jid not in merged_ver:
                 merged_ver[jid] = ver[jid]
@@ -132,13 +132,7 @@ def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
     finally:
         sys.argv = argv_bak
 
-    counts = {"Apply": 0, "Apply-Pending": 0, "Maybe": 0, "Skip": 0, "seen_skip": 0}
-    for r in merged_rows.values():
-        v = (merged_ver.get(r.get("id", "")) or {}).get("verdict")
-        if v in counts:
-            counts[v] += 1
-        elif r.get("status") == "seen-skip":
-            counts["seen_skip"] += 1
+    counts = count_matches(merged_rows.values(), merged_ver)
 
     return {
         "name": "All Runs (Combined)",
@@ -147,6 +141,21 @@ def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
         "report_md": "",
         "counts": counts,
     }
+
+
+def count_matches(rows, verdicts) -> dict[str, int]:
+    """Rows per match level; High rows that still need their office days confirmed are counted apart."""
+    counts = {"High": 0, "check_days": 0, "Medium": 0, "Low": 0, "seen_low": 0}
+    for r in rows:
+        v = verdicts.get(r.get("id", "")) or {}
+        level = v.get("verdict")
+        if level == "High" and v.get("check_days"):
+            counts["check_days"] += 1
+        elif level in ("High", "Medium", "Low"):
+            counts[level] += 1
+        elif r.get("status") == "seen-low":
+            counts["seen_low"] += 1
+    return counts
 
 
 def gather_triage_runs(root: Path) -> list[dict]:
@@ -170,7 +179,6 @@ def gather_triage_runs(root: Path) -> list[dict]:
                 if cands:
                     report = cands[0]
 
-        counts = {"Apply": 0, "Apply-Pending": 0, "Maybe": 0, "Skip": 0, "seen_skip": 0}
         pf_path = sub / "prefilter.json"
         ver_path = sub / "verdicts.json"
         pf_rows = []
@@ -185,12 +193,7 @@ def gather_triage_runs(root: Path) -> list[dict]:
                 ver = json.loads(ver_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 ver = {}
-        for r in pf_rows:
-            v = (ver.get(r.get("id", "")) or {}).get("verdict")
-            if v in counts:
-                counts[v] += 1
-            elif r.get("status") == "seen-skip":
-                counts["seen_skip"] += 1
+        counts = count_matches(pf_rows, ver)
 
         runs.append({
             "name": sub.name,
@@ -364,21 +367,21 @@ HTML_TEMPLATE = r"""<!doctype html>
 :root{
   --bg:#f6f8fa;--card:#ffffff;--fg:#1f2328;--mut:#59636e;--line:#d0d7de;
   --acc:#0969da;--acc-fg:#0757b5;--acc-bg:#ddf4ff;--tag-bg:#eff1f3;--soft:#e4eeff;
-  --apply:#1a7f37;--maybe:#7f5200;--ok:var(--apply);
+  --high:#1a7f37;--medium:#7f5200;--ok:var(--high);
   color-scheme:light;
 }
 @media(prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#9aa4b8;--line:#30363d;
     --acc:#58a6ff;--acc-fg:#79b8ff;--acc-bg:#1f6feb33;--tag-bg:#21262d;--soft:#1f2d47;
-    --apply:#3fb950;--maybe:#d29922;
+    --high:#3fb950;--medium:#d29922;
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
   --bg:#0d1117;--card:#161b22;--fg:#e6edf3;--mut:#9aa4b8;--line:#30363d;
   --acc:#58a6ff;--acc-fg:#79b8ff;--acc-bg:#1f6feb33;--tag-bg:#21262d;--soft:#1f2d47;
-  --apply:#3fb950;--maybe:#d29922;
+  --high:#3fb950;--medium:#d29922;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -431,9 +434,9 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid var(
 select.prep-sel{display:none;width:100%}
 .pills{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .pill{padding:1px 8px;border-radius:12px;border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--mut);font-variant-numeric:tabular-nums}
-.pill.apply{color:var(--apply);border-color:var(--apply)}
+.pill.high{color:var(--high);border-color:var(--high)}
 .pill.pending{border-style:dashed}
-.pill.maybe{color:var(--maybe);border-color:var(--maybe)}
+.pill.medium{color:var(--medium);border-color:var(--medium)}
 
 main{flex:1;min-height:0;display:flex;flex-direction:column}
 iframe#frame{flex:1;width:100%;border:none;background:var(--bg)}
@@ -902,11 +905,11 @@ function renderSubbar() {
   if (state.view === "report" && DATA.triage_runs.length) {
     const c = DATA.triage_runs[state.runIdx].counts;
     const countsHtml = [
-      c.Apply ? `<span class="pill apply">${c.Apply} Apply</span>` : "",
-      c["Apply-Pending"] ? `<span class="pill apply pending">${c["Apply-Pending"]} Apply-Pending</span>` : "",
-      c.Maybe ? `<span class="pill maybe">${c.Maybe} Maybe</span>` : "",
-      `<span class="pill">${c.Skip} Skip</span>`,
-      c.seen_skip ? `<span class="pill">${c.seen_skip} seen-skip</span>` : ""
+      c.High ? `<span class="pill high">${c.High} High</span>` : "",
+      c.check_days ? `<span class="pill high pending">${c.check_days} High \u00b7 check days</span>` : "",
+      c.Medium ? `<span class="pill medium">${c.Medium} Medium</span>` : "",
+      `<span class="pill">${c.Low} Low</span>`,
+      c.seen_low ? `<span class="pill">${c.seen_low} Low in earlier runs</span>` : ""
     ].filter(Boolean).join("");
     subbar.hidden = false;
     subbar.innerHTML = `<div class="pills">${countsHtml}</div>`;
