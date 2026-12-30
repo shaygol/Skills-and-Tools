@@ -33,7 +33,7 @@ class Blocked(Exception):
 
 
 def fetch(url, timeout=20, tries=4):
-    delay = 1.0
+    delay = 5.0
     for n in range(tries):
         req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"})
         try:
@@ -42,18 +42,25 @@ def fetch(url, timeout=20, tries=4):
                     raise Blocked("redirected to a sign-in wall")
                 return r.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
-            if e.code == 404:
+            if e.code in (404, 410):
                 return ""
             if e.code in (403, 999):
                 raise Blocked(f"HTTP {e.code} (bot check)")
             if e.code == 429 or e.code >= 500:
-                time.sleep(delay + random.uniform(0, 1))
-                delay = min(delay * 2, 30)
+                wait = delay
+                ra = e.headers.get("Retry-After") if getattr(e, "headers", None) else None
+                if ra:
+                    try:
+                        wait = max(wait, min(float(ra), 60.0))
+                    except ValueError:
+                        pass
+                time.sleep(wait + random.uniform(0, 2.0))
+                delay = min(delay * 2, 60.0)
                 continue
             raise
         except urllib.error.URLError:
             time.sleep(delay)
-            delay = min(delay * 2, 30)
+            delay = min(delay * 2, 60.0)
     raise Blocked("repeated failures or rate limiting")
 
 
@@ -92,7 +99,10 @@ def parse_detail(page):
         re.search(r'class="[^"]*description__text[^"]*"[^>]*>(.*?)</section>', page, re.S)
     d["description"] = text_of(m.group(1)) if m else ""
     top = page.split("show-more-less-html")[0]
-    d["closed"] = bool(re.search(r"closed-job|no longer accepting applications", top, re.I))
+    # A paused job ("Not currently accepting applications" when signed in) shows no notice on the
+    # public page; its Apply control is just missing.
+    no_apply = "top-card-layout__title" in page and "apply-link" not in page
+    d["closed"] = no_apply or bool(re.search(r"closed-job|no longer accepting applications", top, re.I))
     for key, label in (("seniority", "Seniority level"), ("employmentType", "Employment type"),
                        ("jobFunction", "Job function"), ("industries", "Industries")):
         m = re.search(re.escape(label) + r".*?description__job-criteria-text[^>]*>(.*?)</span>", page, re.S | re.I)
@@ -109,6 +119,76 @@ def save(out, job, mode):
     postings_io.add(out, {"id": jid, "title": job["title"], "company": job["company"], "location": job["location"],
                           "mode": mode, "posted": job["date"], "link": f"https://www.linkedin.com/jobs/view/{jid}/",
                           "source": "LinkedIn", "body": body})
+
+
+def prior_known_ids(jobs_folder):
+    """Return job IDs already saved in any Triage/*/postings folder or dismissed in Triage/dismissed.json."""
+    out = set()
+    if not jobs_folder:
+        return out
+    triage = os.path.join(jobs_folder, "Triage")
+    if os.path.isdir(triage):
+        for entry in os.listdir(triage):
+            pdir = os.path.join(triage, entry, "postings")
+            if os.path.isdir(pdir):
+                out |= postings_io.known_ids(pdir)
+    dis = os.path.join(triage, "dismissed.json")
+    if os.path.isfile(dis):
+        try:
+            d = json.load(open(dis, encoding="utf-8"))
+            if isinstance(d, dict):
+                out |= {str(k) for k in d}
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def _compact_place(s):
+    return re.sub(r"[^a-z0-9\u0590-\u05ff]+", "", (s or "").lower())
+
+
+def location_matcher(config_path):
+    """Conservative card-level location filter: keep workable cities, remote, district/country-only,
+    or non-ASCII cards; skip only cards that explicitly name a different ASCII city before fetching detail."""
+    if not config_path or not os.path.isfile(config_path):
+        return None
+    cfg = parse_config(open(config_path, encoding="utf-8", errors="replace").read())
+    workable = []
+    for key in ("city", "nearby_cities", "train_cities"):
+        val = cfg.get(key)
+        if isinstance(val, str) and val.strip():
+            workable.append(val.strip())
+        elif isinstance(val, list):
+            workable.extend(str(x).strip() for x in val if str(x).strip())
+    if not workable:
+        return None
+    tokens = {_compact_place(w) for w in workable if _compact_place(w)}
+    market = _compact_place(str(cfg.get("market") or ""))
+    broad_first = ("district", "area", "region", "metropolitan", "country", "state")
+    country_names = {market, "israel", "unitedstates", "usa", "uk", "unitedkingdom", "germany", "canada", "europe"} - {""}
+    ascii_only_cfg = all(all(ord(ch) < 128 for ch in t) for t in tokens)
+
+    def keep(loc):
+        raw = (loc or "").strip()
+        if not raw:
+            return True
+        low = raw.lower()
+        if "remote" in low:
+            return True
+        # Keep non-ASCII locations (e.g. Hebrew city names) when config cities are ASCII.
+        if ascii_only_cfg and any(ord(ch) >= 128 for ch in raw):
+            return True
+        comp = _compact_place(raw)
+        if comp in country_names or any(t in comp for t in tokens):
+            return True
+        first_raw = raw.split(",")[0].strip().lower()
+        if any(w in first_raw for w in broad_first):
+            return True
+        if _compact_place(first_raw) in country_names:
+            return True
+        return False
+
+    return keep
 
 
 def company_matcher(jobs_folder=None, no_api_only=False):
@@ -314,6 +394,7 @@ def main():
     ap.add_argument("--catalog-only", action="store_true", help="keep only companies present in israel-companies.json")
     ap.add_argument("--no-api-only", action="store_true", help="keep only catalog companies without a public ATS API")
     ap.add_argument("--list-searches", action="store_true", help="print the saved searches and exit")
+    ap.add_argument("--recheck", action="store_true", help="after the search, hide shortlisted LinkedIn postings that have closed (needs --config)")
     ap.add_argument("--out")
     ap.add_argument("--delay", type=float, default=3.0, help="seconds between requests (plus up to 50%% jitter)")
     ap.add_argument("--max-pages", type=int, help="optional cap; default none, until results end")
@@ -327,6 +408,8 @@ def main():
         return 0
     if not a.out:
         sys.exit("--out is required")
+    if a.recheck and not a.config:
+        sys.exit("--recheck needs --config")
     refuse_inside_skill(a.out)
     if a.from_targets:
         if not a.config:
@@ -349,23 +432,32 @@ def main():
         runs = [("", filters(a))]
     jf = os.path.dirname(os.path.abspath(a.config)) if a.config else None
     keep_co = company_matcher(jf, no_api_only=a.no_api_only) if (a.catalog_only or a.no_api_only) else None
+    keep_loc = location_matcher(a.config) if a.config else None
+    prior_ids = prior_known_ids(jf)
     os.makedirs(a.out, exist_ok=True)
-    total = 0
-    for name, params in runs:
-        saved_n, msg, blocked = crawl(a, params, name, keep_co)
+    total, blocked = 0, False
+    for idx, (name, params) in enumerate(runs):
+        if idx > 0 and a.delay > 0:
+            time.sleep(a.delay + random.uniform(0, a.delay / 2))
+        saved_n, msg, blocked = crawl(a, params, name, keep_co, keep_loc, prior_ids)
         total += saved_n
         print(f"[{name or 'search'}] {msg}")
         if blocked:
-            left = [n for n, _ in runs[runs.index((name, params)) + 1:]]
+            left = [n for n, _ in runs[idx + 1:]]
             if left:
                 print(f"not run, because the site pushed back: {', '.join(left)}")
             break
     if len(runs) > 1:
         print(f"total saved={total}")
+    if a.recheck and blocked:
+        print("recheck not run, because the site pushed back")
+    elif a.recheck:
+        import recheck_open
+        recheck_open.recheck(jf, "linkedin", a.config, a.delay, a.base)
     return 0
 
 
-def crawl(a, params, name, keep_company=None):
+def crawl(a, params, name, keep_company=None, keep_location=None, prior_ids=None):
     mode = WT.get((params.get("f_WT") or "").split(",")[0], "")
     key = re.sub(r"[^\w-]", "_", name)[:40] if name else ""
     sp = os.path.join(a.out, f"crawl-state{'-' + key if key else ''}.json")
@@ -377,8 +469,9 @@ def crawl(a, params, name, keep_company=None):
     def pause():
         time.sleep(a.delay + random.uniform(0, a.delay / 2))
 
-    known = postings_io.known_ids(a.out)
-    page, errors, stop, blocked = state["next_page"], 0, "results ended", False
+    known = postings_io.known_ids(a.out) | (set(prior_ids) if prior_ids else set())
+    use_loc = keep_location if mode != "Remote" else None
+    page, errors, skipped_loc, skipped_places, stop, blocked = state["next_page"], 0, 0, set(), "results ended", False
     try:
         while not (a.max_pages and page > a.max_pages):
             url = f"{a.base}/seeMoreJobPostings/search?" + urllib.parse.urlencode({**params, "start": (page - 1) * 10})
@@ -389,6 +482,10 @@ def crawl(a, params, name, keep_company=None):
                 if c["id"] in known:
                     continue
                 if keep_company and not keep_company(c["company"]):
+                    continue
+                if use_loc and not use_loc(c["location"]):
+                    skipped_loc += 1
+                    skipped_places.add((c["location"] or "").split(",")[0].strip())
                     continue
                 pause()
                 det = parse_detail(fetch(f"{a.base}/jobPosting/{c['id']}"))
@@ -414,7 +511,11 @@ def crawl(a, params, name, keep_company=None):
     except Blocked as e:
         stop, blocked = f"stopped: {e}; run again later to resume", True
     json.dump(state, open(sp, "w"))
-    return state["saved"], f"saved={state['saved']} closed={state['closed']} next_page={state['next_page']} {stop}", blocked
+    if state["closed"] >= 5 and state["saved"] == 0:
+        print(f"[warn] all {state['closed']} postings looked closed; LinkedIn apply-link markup may have changed", file=sys.stderr)
+    places = ", ".join(sorted(p for p in skipped_places if p)[:6])
+    loc_note = f" skipped_loc={skipped_loc}" + (f" ({places})" if places else "") if skipped_loc else ""
+    return state["saved"], f"saved={state['saved']} closed={state['closed']}{loc_note} next_page={state['next_page']} {stop}", blocked
 
 
 if __name__ == "__main__":

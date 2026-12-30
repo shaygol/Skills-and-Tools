@@ -49,7 +49,7 @@ def _norm_row_key(r: dict) -> tuple[str, str, str]:
 
 
 def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
-    """Merge all Triage runs (newest first, deduplicated by job ID and company/title/location) into Triage/_all/shortlist.html."""
+    """Merge all Triage runs (newest first, deduplicated by job ID and company/title/location) into Triage/_all/jobs.html."""
     if len(runs) < 2:
         return None
     triage_dir = root / "Triage"
@@ -105,7 +105,7 @@ def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
 
     pf_out = combined_dir / "prefilter.json"
     ver_out = combined_dir / "verdicts.json"
-    sl_out = combined_dir / "shortlist.html"
+    sl_out = combined_dir / "jobs.html"
     p_out_dir = combined_dir / "postings"
     p_out_dir.mkdir(parents=True, exist_ok=True)
     with (p_out_dir / "postings.jsonl").open("w", encoding="utf-8", newline="\n") as pf_jl:
@@ -114,7 +114,7 @@ def build_combined_run(root: Path, runs: list[dict]) -> dict | None:
     pf_out.write_text(json.dumps({"read": total_read, "reposts_merged": total_reposts, "rows": list(merged_rows.values())}, indent=2), encoding="utf-8")
     ver_out.write_text(json.dumps(merged_ver, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # Build combined shortlist.html using build_results_page.py from the same skill scripts/
+    # Build combined jobs.html using build_results_page.py from the same skill scripts/
     import build_results_page
     argv_bak = sys.argv
     sys.argv = [
@@ -157,7 +157,9 @@ def gather_triage_runs(root: Path) -> list[dict]:
     for sub in sorted(triage_dir.iterdir(), key=_run_sort_key, reverse=True):
         if sub.name.startswith("_") or not sub.is_dir():
             continue
-        shortlist = sub / "shortlist.html"
+        shortlist = sub / "jobs.html"
+        if not shortlist.exists():
+            shortlist = sub / "shortlist.html"
         if not shortlist.exists():
             continue
         report = triage_dir / f"Triage - {sub.name}.md"
@@ -278,7 +280,7 @@ def gather_applications(root: Path) -> dict | None:
     }
 
 
-PREP_NAME = re.compile(r"prep|company[ _-]?profile|interview[ _-]?plan", re.IGNORECASE)
+PREP_NAME = re.compile(r"prep|company[ _-]?profile|interview[ _-]?plan|debrief", re.IGNORECASE)
 PREP_NOT_COMPANY = {"prep", "triage", "applications", "backup", "templates", "resume"}
 
 
@@ -830,7 +832,7 @@ function renderNav() {
     { id: "shortlist", label: "Jobs" },
     ...(DATA.triage_runs[state.runIdx]?.report_md ? [{ id: "report", label: "Report" }] : []),
     ...(DATA.applications ? [{ id: "apps", label: "Applications", count: DATA.applications.active }] : []),
-    ...(DATA.prep.length ? [{ id: "prep", label: "Prep" }] : [])
+    ...(DATA.prep.length ? [{ id: "prep", label: "Interviews" }] : [])
   ];
   nav.innerHTML = items.map(it => {
     const cntHtml = it.count ? `<span class="cnt" aria-hidden="true">${it.count}</span><span class="sr"> (${it.count} active)</span>` : "";

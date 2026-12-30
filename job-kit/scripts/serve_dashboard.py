@@ -18,6 +18,7 @@ import hmac
 import json
 import mimetypes
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -188,7 +189,7 @@ class DashboardServer(ThreadingHTTPServer):
                     "--prefilter", str(pf),
                     "--verdicts", str(sub / "verdicts.json"),
                     "--jobs-folder", str(self.jobs_folder),
-                    "--out", str(sub / "shortlist.html"),
+                    "--out", str(sub / "jobs.html"),
                     "--title", sub.name,
                 ]
                 if apps_file.is_file():
@@ -274,7 +275,7 @@ class DashboardServer(ThreadingHTTPServer):
             if res.returncode != 0:
                 raise RuntimeError(res.stderr.strip() or res.stdout.strip() or "track.py failed")
 
-        # track.py already rebuilds applications.html, _all/shortlist.html, and index.html;
+        # track.py already rebuilds applications.html, _all/jobs.html, and index.html;
         # schedule a quick refresh of per-run shortlists too.
         self.schedule_rebuild(delay=0.3)
         return {"ok": True, "status": status, "id": job_id}
@@ -409,8 +410,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             )
             if "</head>" in text:
                 text = text.replace("</head>", bridge + "\n</head>", 1)
+            elif "<script>" in text:
+                text = text.replace("<script>", bridge + "\n<script>", 1)
             else:
-                text = bridge + text
+                m = re.match(r"(?is)^\s*<!doctype[^>]*>\s*", text)
+                text = (text[:m.end()] + bridge + "\n" + text[m.end():]) if m else (bridge + text)
             data = text.encode("utf-8")
             ctype = "text/html; charset=utf-8"
 
