@@ -296,6 +296,15 @@ class DocsTest(unittest.TestCase):
             with self.subTest(doc=doc):
                 self.assertEqual(sorted(n for n in named if not os.path.isfile(os.path.join(h.SCRIPTS, n))), [])
 
+    def test_reviewer_files_match_the_skill(self):
+        folder = os.path.join(h.SKILL, "reviewers")
+        named = set(re.findall(r"`reviewers/([\w.-]+\.md)`", h.read(os.path.join(h.SKILL, "SKILL.md"))))
+        self.assertEqual(named, set(os.listdir(folder)))
+        self.assertEqual(sorted(n[0] for n in named if n[0].isdigit()), list("123456"))
+        scored = re.findall(r"\b([A-F]) \((\d+)\)", "".join(h.read(os.path.join(folder, n)) for n in named))
+        weights = dict(re.findall(r"(?m)^- \*\*([A-F])\. [^(]*\((\d+)\)", h.read(os.path.join(h.SKILL, "SKILL.md"))))
+        self.assertEqual((sorted(scored), len(weights)), (sorted(weights.items()), 6), "each category is scored by one reviewer, at its weight")
+
     def test_every_script_is_in_the_readme(self):
         readme = h.read(os.path.join(h.SKILL, "README.md"))
         missing = [f for f in os.listdir(h.SCRIPTS) if f.endswith(".py") and not f.startswith("_") and f"scripts/{f}" not in readme]

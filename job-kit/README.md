@@ -4,7 +4,7 @@ An agent skill for job applications (works with Antigravity, Claude Code, and ot
 
 - **Triage:** give it a job-search link (LinkedIn), search parameters, saved searches from your config, or a few postings and it reads them, ranks each against your master resume, level and location, and writes a shortlist ranked by match (High / Medium / Low). It then offers to run Build on the ones you pick. Browsing is read-only.
 - **Build:** a resume tailored to a job posting, from your master resume, in your own design, fitted to your page limit.
-- **Review:** a 100-point score (ATS readability, 6-second scan, XYZ impact, keyword match, writing, accuracy) and, for a full review, a panel of six reviewers run as subagents: ATS parser, technical recruiter, local-market recruiter, hiring manager, domain engineer and fact checker.
+- **Review:** a 100-point score (ATS readability, 6-second scan, XYZ impact, keyword match, writing, accuracy) and, for a full review, a panel of six reviewers run as subagents: ATS parser, technical recruiter, local-market recruiter, hiring manager, domain expert and fact checker. Every finding gets a decision in the report, and a script checks that none was left out.
 - **Recruit:** a short cover letter and a private tailoring note with keywords, gaps, interview stories, likely questions and an offer-stage checklist.
 
 - **Track:** a record of each application (what was sent, to whom, when, with which resume, status and next step), kept in your jobs folder, with an Applications tab on the result page and follow-ups that are due.
@@ -38,6 +38,8 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `scripts/fetch_careers.py` | Fetches open positions from company careers pages (Greenhouse, Lever, Ashby, SmartRecruiters, Comeet, Workday, Oracle Recruiting Cloud, Phenom) in the same posting format |
 | `scripts/postings_io.py` | Saves and reads postings: one JSON line per job in `postings.jsonl` (older one-Markdown-file-per-job folders are still read); also a command for adding a posting read in the browser or pasted |
 | `scripts/triage_prefilter.py` | De-duplicates and pre-sorts saved postings against your config and master (with Delta Triage and optional `company_policies.json` cache) |
+| `reviewers/` | One file per resume reviewer (who they are, what they get, what they must answer) and the shared answer format |
+| `scripts/check_review.py` | Checks that a review report has a decision for every reviewer finding and a row for every experience bullet |
 | `scripts/render_and_check.py` | Renders a resume/cover letter HTML to PDF via headless Edge/Chrome and checks page limit, placeholders and banned phrases |
 | `templates/` | Four one-page ATS-friendly resume templates (`resume-modern.html` default, `resume-classic.html`, `resume-compact.html`, `resume-editorial.html`) with placeholder content |
 | `tests/` | Leak checks, data sanity checks and script tests (`python tests/run_tests.py`) |

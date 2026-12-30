@@ -1,6 +1,6 @@
 """Script tests on fake fixtures and local mock servers. Nothing here touches the network or the
 user's own files."""
-import contextlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, types, unittest, urllib.error, zipfile
+import contextlib, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, types, unittest, urllib.error, zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -309,6 +309,19 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(cfg["github"], [])
         cfg = self.tp.parse_config("city: Haifa # home\nmax_commute: 60 min  # door to door\n")
         self.assertEqual((cfg["city"], cfg["max_commute"]), ("Haifa", "60 min"), "a comment after one space")
+
+    def test_title_level_depends_on_the_candidate(self):
+        senior = self.tp.own_levels({"seniority": "Senior"})
+        staff = self.tp.own_levels({"seniority": ["Senior", "Staff"], "current_title_line": "Engineer, Core Group"})
+        cases = [("Senior Engineer", False, False), ("Staff Engineer", True, False), ("Principal Engineer", True, True),
+                 ("Senior Staff Engineer", True, False), ("Staff/Principal Engineer", True, False),
+                 ("Senior/Staff/Principal Engineer", False, False), ("Senior Principal Engineer", True, True),
+                 ("Director, Hardware/Software", True, True)]
+        for title, for_senior, for_staff in cases:
+            with self.subTest(title=title):
+                self.assertEqual((self.tp.title_above(title, senior), self.tp.title_above(title, staff)), (for_senior, for_staff))
+        self.assertEqual(self.tp.own_levels({"seniority": "", "current_title_line": "Staff Engineer, Core Group"}), {"staff"})
+        self.assertEqual(self.tp.own_levels({"seniority": "Principal"}), {"staff", "principal"})
 
     def test_place_and_years(self):
         self.assertEqual(self.tp.place("Ra'anana"), self.tp.place("Raanana"))
@@ -1449,6 +1462,21 @@ class EarlierRunsTest(Tmp):
         self.assertEqual(rows["cm-1"]["status"], "seen-low")
         self.assertIn("(cached)", rows["cm-2"]["mode"])
 
+    def test_staff_title_is_flagged_only_above_the_config_level(self):
+        body = "Requirements\n- 7+ years of C++ on Linux networking and embedded systems development"
+        postings = os.path.join(self.tmp, "postings")
+        postings_io.add(postings, {"id": "1", "title": "Staff Engineer", "company": "Acme", "location": "Haifa, Israel",
+                                   "mode": "Hybrid 2 days", "body": body})
+        got = []
+        for n, level in enumerate(("Senior", "Senior, Staff")):
+            cfg, out = os.path.join(self.tmp, f"c{n}.md"), os.path.join(self.tmp, f"out{n}")
+            h.write(h.read(CONFIG).replace("market: israel", f"market: israel\nseniority: {level}"), cfg)
+            code, _, err = h.run_main(h.load("triage_prefilter"), ["--postings", postings, "--config", cfg, "--master", MASTER, "--out", out])
+            self.assertEqual(code, 0, err)
+            row = json.loads(h.read(os.path.join(out, "prefilter.json")))["rows"][0]
+            got.append((row["level"], row["status"]))
+        self.assertEqual(got, [("above", "low-hint"), ("ok", "review")])
+
 
 class SkillFolderGuardTest(unittest.TestCase):
     """The skill folder is public: every script that writes refuses to write there."""
@@ -1792,6 +1820,55 @@ class UpdateSkillTest(Tmp):
             self.assertFalse(os.path.exists(os.path.join(skill_dir, "tests")))
             self.assertFalse(os.path.exists(os.path.join(self.tmp, "escape.txt")))
             self.assertEqual(h.read(os.path.join(skill_dir, "private", "keep.txt")), "secret\n")
+
+
+class CheckReviewTest(Tmp):
+    """A review report must account for every reviewer finding and every experience bullet."""
+    RESUME = ("## Summary\nEngineer.\n\n## Professional Experience\n### Acme\n- **Build & release tools:** wrote the build tool.\n"
+              "- Led the move to a new test runner.\n\n## Skills\n- **Languages:** Python\n")
+    REPORT = ("PDF SHA-256: {sha}\n\n| Bullet | Signals |\n|---|---|\n| **Build &amp; release tools** | platform engineer |\n"
+              "| \"Led the move to a new...\" | senior engineer |\n\nTier 1 (R4-1): shorten the line.\n\n"
+              "| # | Finding | Decision |\n|---|---|---|\n| R4-1 | parts list | **FIX** |\n| R4-10 | no numbers | CLOSED |\n")
+
+    def review(self, report=None, answer="VERDICT: maybe\nFINDINGS:\nR4-1 | major | \"wrote\" | parts list\nR4-10 | major | \"\" | no numbers\n"):
+        pdf, resume, path = (os.path.join(self.tmp, n) for n in ("cv.pdf", "cv.md", "Review 1.md"))
+        h.write("fake pdf", pdf)
+        h.write(self.RESUME, resume)
+        sha = hashlib.sha256(Path(pdf).read_bytes()).hexdigest()
+        h.write((report or self.REPORT).replace("{sha}", sha[:16]), path)
+        if answer:
+            h.write(answer, self.tmp, "Review 1 - reviewers", "R4.md")
+        return h.run_main(h.load("check_review"), ["--report", path, "--resume", resume, "--pdf", pdf])
+
+    def test_complete_report_passes_and_names_missing_reviewers(self):
+        code, out, err = self.review()
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(re.findall(r"reviewer (\d) has no saved answer", out), list("12356"))
+
+    def test_each_omission_fails(self):
+        r = self.REPORT
+        cases = {
+            "R4-1 has no decision": r.replace("| R4-1 | parts list | **FIX** |\n", ""),
+            "R4-10 has no decision": r.replace("| CLOSED |", "| |"),
+            "R4-1 is marked FIX but no fix names it": r.replace("Tier 1 (R4-1): shorten the line.", "All fixed."),
+            "R4-10 has more than one decision: CLOSED, FIX": r + "| R4-10 | no numbers | FIX |\n",
+            'no table row for the bullet "build release tools"': r.replace("Build &amp; release tools", "Tools"),
+            'no table row for the bullet "led the move to a"': r.replace("Led the move", "Led a move"),
+            "does not name the reviewed PDF": r.replace("{sha}", "0" * 16),
+        }
+        for message, report in cases.items():
+            with self.subTest(message):
+                code, out, _ = self.review(report)
+                self.assertEqual((code, out.count("MISSING:")), (1, 1), out)
+                self.assertIn(message, out)
+
+    def test_unusable_answers_fail(self):
+        code, out, _ = self.review(answer=None)
+        self.assertEqual(code, 1)
+        self.assertIn("no saved reviewer answers", out)
+        code, out, _ = self.review(answer="Looks good to me.")
+        self.assertEqual(code, 1)
+        self.assertIn("R4.md has no VERDICT line", out)
 
 
 if __name__ == "__main__":
