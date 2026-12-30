@@ -138,6 +138,11 @@ class MatchTermsTest(unittest.TestCase):
                 with self.subTest(file=name, line=n):
                     self.assertIsNone(self.OLD.search(line), "use High / Medium / Low")
 
+    def test_match_names_are_migrated_before_pages_are_rebuilt(self):
+        doc = h.read(os.path.join(h.SKILL, "SKILL.md")).split("## 8. Upgrades and migrations")[1]
+        self.assertLess(doc.index("migrate_match_names.py"), doc.index("build_results_page.py"),
+                        "the page builders stop on the old names, so that migration comes first")
+
     def test_scripts_do_not_use_the_old_names(self):
         old = re.compile(r"Apply-Pending|\bMaybe\b|[\"']Apply[\"']|[\"']Skip[\"']|Seen \(Skip\)|(?i:skip[- ]hint|seen-skip)")
         for name in sorted(os.listdir(h.SCRIPTS)):
