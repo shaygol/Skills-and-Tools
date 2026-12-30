@@ -678,13 +678,14 @@ class MigrateMatchNamesTest(Tmp):
                   "3": {"verdict": "Maybe", "reason": "Skip if onsite"}, "4": {"verdict": "Skip", "reason": "far"}}, self.RUN, "verdicts.json")
         self.put("**1 Apply**, **2 Maybe**\n| 1 | **Apply-Pending** | https://example.com/Skip/1 |\n| 2 | Skip | [Apply](https://example.com/a)\nApply to it before May. previously Apply in X\n",
                  "Triage", "Triage - Search - 2026-01-01.md")
+        self.put("Counts: 0 Apply / 1 Skip\n### Previously Skipped (`seen-skip`)\n- **Seen-skip:** 2, 3 skip hints\n", self.RUN, "Triage - Search.md")
         self.put({"version": 1, "applications": [{"id": "a", "company": "Acme", "role": "Engineer", "status": "applied", "notes": "Maybe call",
                                                   "triage": {"verdict": "Apply-Pending", "reason": "ask"}}]}, "Applications", "applications.json")
 
     def test_converts_everything_and_keeps_a_backup(self):
         mod = h.load("migrate_match_names")
         code, out, err = h.run_main(mod, ["--jobs-folder", self.tmp, "--dry-run"])
-        self.assertIn("4 files to change", out, err)
+        self.assertIn("5 files to change", out, err)
         self.assertEqual(self.zips(), [])
         code, out, err = h.run_main(mod, ["--jobs-folder", self.tmp])
         self.assertEqual(code, 0, err)
@@ -698,7 +699,10 @@ class MigrateMatchNamesTest(Tmp):
         self.assertEqual((app["triage"]["verdict"], app["triage"]["check_days"], app["notes"]), ("High", True, "Maybe call"))
         self.assertEqual(self.text("Triage", "Triage - Search - 2026-01-01.md"),
                          "**1 High**, **2 Medium**\n| 1 | **High \u00b7 check days** | https://example.com/Skip/1 |\n| 2 | Low | [Apply](https://example.com/a)\nApply to it before May. previously High in X\n")
+        self.assertEqual(self.text(self.RUN, "Triage - Search.md"),
+                         "Counts: 0 High / 1 Low\n### Previously Low (`seen-low`)\n- **Seen-low:** 2, 3 low hints\n")
         self.assertIn('"days": true', self.text(self.RUN, "jobs.html"))
+        self.assertIn('"High"', self.text("Applications", "applications.html"))
         with zipfile.ZipFile(os.path.join(self.tmp, self.zips()[0])) as z:
             self.assertEqual(json.loads(z.read("Triage/Search - 2026-01-01/verdicts.json"))["1"]["verdict"], "Apply")
         self.assertIn("0 files to change", h.run_main(mod, ["--jobs-folder", self.tmp])[1])

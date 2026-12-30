@@ -197,7 +197,7 @@ class TestDashboardServer(unittest.TestCase):
         data = json.loads(dp.read_text(encoding="utf-8"))
         self.assertIn("job-101", data)
 
-        # prior_verdicts() in triage_prefilter.py must override earlier Apply with Skip
+        # prior_verdicts() in triage_prefilter.py must override an earlier High with Low
         prior = tp.prior_verdicts(str(self.root), str(self.root / "Triage" / "Search - 2026-01-02"))
         self.assertEqual(prior["job-101"]["verdict"], "Low")
         self.assertEqual(prior["job-101"]["run"], "dismissed")

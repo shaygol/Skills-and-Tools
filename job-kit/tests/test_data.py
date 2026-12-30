@@ -130,7 +130,7 @@ class CompanyDataTest(unittest.TestCase):
 
 class MatchTermsTest(unittest.TestCase):
     """Match levels are High / Medium / Low everywhere; only the migration script knows the old names."""
-    OLD = re.compile(r"Apply-Pending|\bMaybe\b|\bSkip\b|(?i:apply / maybe)|\bApply (?:rows?|postings)\b|\*\*Apply|skip-hint|seen-skip")
+    OLD = re.compile(r"Apply-Pending|\bMaybe\b|\bSkip\b|(?i:apply / maybe)|\bApply (?:rows?|postings)\b|\*\*Apply|(?i:skip[- ]hint|seen-skip)")
 
     def test_docs_use_the_match_levels(self):
         for name in ("SKILL.md", "README.md"):
@@ -139,7 +139,7 @@ class MatchTermsTest(unittest.TestCase):
                     self.assertIsNone(self.OLD.search(line), "use High / Medium / Low")
 
     def test_scripts_do_not_use_the_old_names(self):
-        old = re.compile(r"Apply-Pending|\bMaybe\b|[\"']Apply[\"']|[\"']Skip[\"']|Seen \(Skip\)|skip-hint|seen-skip")
+        old = re.compile(r"Apply-Pending|\bMaybe\b|[\"']Apply[\"']|[\"']Skip[\"']|Seen \(Skip\)|(?i:skip[- ]hint|seen-skip)")
         for name in sorted(os.listdir(h.SCRIPTS)):
             if name.endswith(".py") and name != "migrate_match_names.py":
                 with self.subTest(script=name):

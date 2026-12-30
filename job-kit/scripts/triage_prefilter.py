@@ -2,7 +2,7 @@
 """Deterministic pre-filter for job-kit Triage.
 
 Reads saved postings (postings.jsonl, or old one-Markdown-file-per-job folders), the user's config and master resume,
-and writes a de-duplicated, pre-sorted table with facts and skip hints. It does not
+and writes a de-duplicated, pre-sorted table with facts and low hints. It does not
 decide the match (High / Medium / Low): the model does that for the rows marked "review" and
 spot-checks the hints. Standard library only.
 

@@ -31,7 +31,9 @@ def text(s):
         t = re.sub(r"\bApply-Pending\b", "High \u00b7 check days", t)
         t = re.sub(r"\bMaybe\b", "Medium", t)
         t = re.sub(r"\bSkip\b", "Low", t)
-        t = t.replace("seen-skip", "seen-low").replace("skip-hint", "low-hint").replace("skip hints", "low hints")
+        t = re.sub(r"\b([Pp])reviously [Ss]kipped\b", r"\1reviously Low", t)
+        t = re.sub(r"\b([Ss])een-skip\b", r"\1een-low", t)
+        t = re.sub(r"\bskip([- ]hints?)\b", r"low\1", t)
         parts[i] = t
     return "".join(parts)
 
@@ -83,7 +85,7 @@ def plan(jobs):
         new = fn(json.loads(raw))
         if new != old:
             changes[p] = json.dumps(new, ensure_ascii=False, indent=2)
-    for p in [*(triage.glob("Triage - *.md") if triage.is_dir() else []), *(d / "prefilter.md" for d in runs)]:
+    for p in [*(triage.glob("Triage - *.md") if triage.is_dir() else []), *(p for d in runs for p in d.glob("*.md"))]:
         if p.is_file():
             raw = p.read_text(encoding="utf-8")
             if text(raw) != raw:
@@ -107,7 +109,7 @@ def backup(jobs, paths):
 
 
 def rebuild(jobs, runs):
-    import build_results_page
+    import build_results_page, track
     apps = jobs / "Applications" / "applications.json"
     for d in runs:
         if not (d / "prefilter.json").is_file():
@@ -120,6 +122,14 @@ def rebuild(jobs, runs):
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 build_results_page.main()
+        finally:
+            sys.argv = argv
+    if apps.is_file():
+        argv = sys.argv
+        sys.argv = ["track", "--jobs-folder", str(jobs), "page"]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                track.main()
         finally:
             sys.argv = argv
     maybe_rebuild_index(str(jobs))
