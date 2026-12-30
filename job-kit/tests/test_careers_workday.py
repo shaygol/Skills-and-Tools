@@ -1,6 +1,6 @@
 """fetch_careers.py on Workday and Oracle careers sites, with get/post_json patched (no network)."""
-import json, os, shutil, sys, unittest
-sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
+import json, os, shutil, tempfile, unittest
+
 import helpers as h
 
 H = "nv.wd5"
@@ -13,7 +13,6 @@ def wd_list(offset):
 
 class WorkdayOracleTest(unittest.TestCase):
     def setUp(self):
-        import tempfile
         self.tmp = tempfile.mkdtemp(prefix="jobkit-test-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.fc = h.load("fetch_careers")
@@ -77,10 +76,8 @@ class WorkdayOracleTest(unittest.TestCase):
         self.assertIn("locations=aaa   Haifa (2)", out)
 
     def test_blocked_keeps_what_was_read(self):
-        calls = {"n": 0}
         base = self.fake_get
         def flaky(url, timeout=30):
-            calls["n"] += 1
             if "JR2" in url:
                 raise OSError("blocked by the site's bot protection (HTTP 429); run again later")
             return base(url)

@@ -56,14 +56,22 @@ def main():
             for t in s:
                 yield from (flat(t) if isinstance(t, unittest.TestSuite) else [t])
         suite = unittest.TestSuite(t for t in flat(suite) if a.pattern.lower() in t.id().lower())
-    res = unittest.TextTestRunner(verbosity=2 if a.v else 1).run(suite)
+    res = unittest.TextTestRunner(verbosity=2 if a.v else 1, buffer=True).run(suite)  # output of failing tests only
 
     w = h.warnings()
     if w:
         print(f"\nWarnings ({len(w)}, not failures):")
         for x in w:
             print("  - " + x)
-    print("\nOK: no leaks found and all checks passed." if res.wasSuccessful() else "\nFAILED: see above.")
+    if not res.wasSuccessful():
+        print("\nFAILED: see above.")
+    elif not res.testsRun:
+        print("\nFAILED: no test matches.")
+        return 1
+    else:
+        print(f"\nOK: {res.testsRun - len(res.skipped)} checks passed" + (f", {len(res.skipped)} skipped." if res.skipped else "."))
+    if not cfg:
+        print("Your own values were NOT checked for leaks: no personal config. Pass --config PATH to check them.")
     return 0 if res.wasSuccessful() else 1
 
 

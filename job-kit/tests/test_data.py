@@ -4,6 +4,7 @@ The rail data and config.example.md checks always run. The config and results ch
 personal config / Triage results are found (see helpers.py) and print only IDs and counts.
 """
 import json, os, re, subprocess, sys, unittest, urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 import helpers as h
 
@@ -134,9 +135,10 @@ class MatchTermsTest(unittest.TestCase):
 
     def test_docs_use_the_match_levels(self):
         for name in ("SKILL.md", "README.md"):
-            for n, line in enumerate(h.read(os.path.join(h.SKILL, name)).splitlines(), 1):
-                with self.subTest(file=name, line=n):
-                    self.assertIsNone(self.OLD.search(line), "use High / Medium / Low")
+            with self.subTest(file=name):
+                lines = h.read(os.path.join(h.SKILL, name)).splitlines()
+                self.assertEqual([n for n, line in enumerate(lines, 1) if self.OLD.search(line)], [],
+                                 "old match names on these lines: use High / Medium / Low")
 
     def test_match_names_are_migrated_before_pages_are_rebuilt(self):
         doc = h.read(os.path.join(h.SKILL, "SKILL.md")).split("## 8. Upgrades and migrations")[1]
@@ -306,15 +308,16 @@ class DocsTest(unittest.TestCase):
         self.assertRegex(m.group(1), r"(?m)^name:\s*[\"']?job-kit[\"']?\s*$")
         self.assertRegex(m.group(1), r"(?m)^description:\s*\S")
 
-    def test_scripts_compile_and_show_help(self):
-        for f in sorted(os.listdir(h.SCRIPTS)):
-            if not f.endswith(".py"):
-                continue
-            with self.subTest(script=f):
-                compile(h.read(os.path.join(h.SCRIPTS, f)), f, "exec")
-                r = subprocess.run([sys.executable, os.path.join(h.SCRIPTS, f), "--help"], capture_output=True,
-                                   text=True, timeout=60, env=h.subprocess_env(), encoding="utf-8")
-                self.assertEqual(r.returncode, 0, r.stderr[-500:])
+    def test_scripts_show_help(self):
+        """Each script starts on its own, in a real process: imports resolve and the arguments parse."""
+        def run(f):
+            return subprocess.run([sys.executable, os.path.join(h.SCRIPTS, f), "--help"], capture_output=True,
+                                  text=True, timeout=60, env=h.subprocess_env(), encoding="utf-8")
+        scripts = sorted(f for f in os.listdir(h.SCRIPTS) if f.endswith(".py"))
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+            for f, r in zip(scripts, pool.map(run, scripts)):
+                with self.subTest(script=f):
+                    self.assertEqual(r.returncode, 0, r.stderr[-500:])
 
 
 class TriageResultsTest(unittest.TestCase):

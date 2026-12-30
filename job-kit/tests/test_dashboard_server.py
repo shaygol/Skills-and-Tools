@@ -4,11 +4,10 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
+import shutil
 import sys
 import tempfile
 import threading
-import time
 import unittest
 import urllib.error
 import urllib.request
@@ -18,15 +17,19 @@ TESTS_DIR = Path(__file__).resolve().parent
 SCRIPTS_DIR = TESTS_DIR.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import helpers as h  # noqa: E402
 import serve_dashboard as sd  # noqa: E402
 import triage_prefilter as tp  # noqa: E402
 
 
 class TestDashboardServer(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory(prefix="jobkit-dash-test-")
-        self.root = Path(self._tmp.name)
-        (self.root / "Triage" / "Search - 2026-01-01" / "postings").mkdir(parents=True)
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Build the jobs folder and its pages once; every test works on its own copy."""
+        tmp = tempfile.TemporaryDirectory(prefix="jobkit-dash-test-")
+        cls.addClassCleanup(tmp.cleanup)
+        cls.built = Path(tmp.name) / "jobs"
+        (cls.built / "Triage" / "Search - 2026-01-01" / "postings").mkdir(parents=True)
         # Minimal prefilter + verdicts so build_results_page and build_index work
         pf = {
             "read": 1,
@@ -62,7 +65,7 @@ class TestDashboardServer(unittest.TestCase):
                 "reason": "Strong systems match.",
             }
         }
-        run_dir = self.root / "Triage" / "Search - 2026-01-01"
+        run_dir = cls.built / "Triage" / "Search - 2026-01-01"
         (run_dir / "prefilter.json").write_text(json.dumps(pf), encoding="utf-8")
         (run_dir / "verdicts.json").write_text(json.dumps(ver), encoding="utf-8")
         (run_dir / "postings" / "postings.jsonl").write_text(
@@ -71,26 +74,25 @@ class TestDashboardServer(unittest.TestCase):
                         "link": "https://example.com/jobs/101", "source": "greenhouse", "body": "C++ Linux systems"}) + "\n",
             encoding="utf-8",
         )
-        subprocess.run(
-            [sys.executable, str(SCRIPTS_DIR / "build_results_page.py"),
-             "--prefilter", str(run_dir / "prefilter.json"),
-             "--verdicts", str(run_dir / "verdicts.json"),
-             "--jobs-folder", str(self.root),
-             "--out", str(run_dir / "jobs.html"),
-             "--title", "Search - 2026-01-01"],
-            check=True, stdout=subprocess.DEVNULL,
-        )
-        subprocess.run(
-            [sys.executable, str(SCRIPTS_DIR / "build_index.py"), "--jobs-folder", str(self.root)],
-            check=True, stdout=subprocess.DEVNULL,
-        )
-        self.srv = sd.DashboardServer(self.root, port=0, idle_close=1.0, startup_grace=5.0)
-        self.thread = threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+        for script, args in [("build_results_page", ["--prefilter", str(run_dir / "prefilter.json"), "--verdicts", str(run_dir / "verdicts.json"),
+                                                     "--out", str(run_dir / "jobs.html"), "--title", "Search - 2026-01-01"]),
+                             ("build_index", [])]:
+            code, _, err = h.run_main(h.load(script), ["--jobs-folder", str(cls.built), *args])
+            assert code == 0, err
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="jobkit-dash-test-")
+        self.root = Path(self._tmp.name) / "jobs"
+        shutil.copytree(self.built, self.root)
+        self.srv = sd.DashboardServer(self.root, port=0, idle_close=60.0, startup_grace=300.0)
+        self.thread = threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         self.thread.start()
         self.base = f"http://127.0.0.1:{self.srv.port}"
 
     def tearDown(self) -> None:
         self.srv.stop_event.set()
+        if self.srv._rebuild_timer is not None:  # a save schedules a rebuild; do not let it outlive the test
+            self.srv._rebuild_timer.cancel()
         self.srv.shutdown()
         self.srv.server_close()
         self.thread.join(timeout=2.0)
@@ -202,17 +204,10 @@ class TestDashboardServer(unittest.TestCase):
         self.assertEqual(prior["job-101"]["verdict"], "Low")
         self.assertEqual(prior["job-101"]["run"], "dismissed")
 
-        # build_results_page.py must mark dismissed row as Dismissed with orig_v preserved
+        # The rebuild that follows a save marks the row as Dismissed and keeps the original match
         run_dir = self.root / "Triage" / "Search - 2026-01-01"
-        subprocess.run(
-            [sys.executable, str(SCRIPTS_DIR / "build_results_page.py"),
-             "--prefilter", str(run_dir / "prefilter.json"),
-             "--verdicts", str(run_dir / "verdicts.json"),
-             "--jobs-folder", str(self.root),
-             "--out", str(run_dir / "jobs.html"),
-             "--title", "Search - 2026-01-01"],
-            check=True, stdout=subprocess.DEVNULL,
-        )
+        self.assertIsNotNone(self.srv._rebuild_timer, "a save schedules a rebuild")
+        self.srv._run_rebuild()
         sl_html = (run_dir / "jobs.html").read_text(encoding="utf-8")
         self.assertIn('"v": "Dismissed"', sl_html)
         self.assertIn('"orig_v": "High"', sl_html)
@@ -234,6 +229,7 @@ class TestDashboardServer(unittest.TestCase):
             self.assertEqual(r.status, 200)
             self.assertEqual(json.loads(r.read().decode("utf-8"))["status"], "applied")
 
+        self.assertIsNotNone(self.srv._rebuild_timer, "a save schedules a rebuild")
         apps_file = self.root / "Applications" / "applications.json"
         self.assertTrue(apps_file.is_file())
         apps = json.loads(apps_file.read_text(encoding="utf-8"))
@@ -261,7 +257,7 @@ class TestDashboardServer(unittest.TestCase):
         self.assertFalse(self.srv.should_shutdown())
         self.srv.client_disconnected()
         self.assertFalse(self.srv.should_shutdown())
-        time.sleep(1.1)
+        self.srv.last_activity -= self.srv.idle_close  # the idle time has passed
         self.assertTrue(self.srv.should_shutdown())
 
 

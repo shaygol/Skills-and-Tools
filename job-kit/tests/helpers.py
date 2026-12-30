@@ -9,7 +9,7 @@ Paths the tests may read, set by run_tests.py (or by hand, as environment variab
 
 Personal values are read at run time only and never printed in full (see mask()).
 """
-import contextlib, fnmatch, glob, http.server, importlib.util, io, json, os, re, sys, threading, urllib.parse
+import contextlib, fnmatch, functools, glob, http.server, importlib.util, io, json, os, re, sys, threading, urllib.parse
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(TESTS)
@@ -54,18 +54,33 @@ def mask(value):
     return (v[:2] + "***" if len(v) > 4 else "***") + f" ({len(v)} chars)"
 
 
+@functools.lru_cache(maxsize=None)
+def _code(path):
+    with open(path, "rb") as f:
+        return compile(f.read(), path, "exec")
+
+
 def load(name):
-    """Import a skill script as a module, without running its main()."""
+    """Import a skill script as a fresh module, without running its main(). Tests patch the module they
+    get, so only the compiled code is shared between calls, never the module."""
     path = os.path.join(SCRIPTS, name + ".py")
-    spec = importlib.util.spec_from_file_location("jobkit_" + name, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_file_location("jobkit_" + name, path))
+    exec(_code(path), mod.__dict__)
     return mod
 
 
 def read(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read()
+
+
+def write(data, *parts):
+    """Write text, or anything else as JSON, to the joined path; make its folder first. Returns the path."""
+    path = os.path.join(*parts)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(data if isinstance(data, str) else json.dumps(data))
+    return path
 
 
 def run_main(mod, argv):
@@ -278,7 +293,8 @@ class MockServer:
         self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
 
     def __enter__(self):
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        # shutdown() waits for the next poll, 0.5 s by default
+        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         return self
 
     def __exit__(self, *a):
