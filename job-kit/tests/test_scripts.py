@@ -625,6 +625,15 @@ class CareersTest(Tmp):
         code, out, _ = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
         self.assertIn("total new postings: 0", out)
 
+    def test_reports_titles_dropped_by_the_filter(self):
+        code, out, err = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
+        self.assertEqual(code, 0, err)
+        self.assertIn("dropped by title: 2", out)
+        with open(os.path.join(self.tmp, "title-filtered.txt"), encoding="utf-8") as f:
+            listed = [line.split("\t")[1] for line in f.read().splitlines()]
+        self.assertEqual(sorted(listed), ["Sales Manager", "Software Engineer"])  # the London role is out by place, not by title
+        self.assertEqual(sorted(r["id"] for r in postings_io.load(self.tmp)), ["gh-11", "lv-abc"])
+
     def test_one_company(self):
         h.run_main(self.fc, ["--config", CONFIG, "--company", "beta labs", "--out", self.tmp])
         self.assertEqual([r["id"] for r in postings_io.load(self.tmp)], ["lv-abc"])

@@ -41,7 +41,8 @@ Config block (in job-kit.config.md):
 Positions are kept when their location mentions Israel or one of the cities in the config (city,
 nearby_cities, train_cities), and, if keywords are set (per company, or `careers_keywords` for
 all), when the title contains one of them. Job IDs are prefixed by system ("gh-123") so they never
-clash with LinkedIn IDs. Rerunning skips IDs already saved.
+clash with LinkedIn IDs. Rerunning skips IDs already saved. Positions in the right place that only the title
+filter dropped are counted, and listed in title-filtered.txt in the output folder (rewritten on every run).
 """
 import argparse, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
@@ -51,6 +52,7 @@ from _common import curl_fallback, load_policies, parse_config, refuse_inside_sk
 
 UA = "job-kit-triage/1.0 (personal job search)"
 PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or", "phenom": "ph"}
+DROPPED_NAME = "title-filtered.txt"  # not .md or .jsonl, so postings_io never reads it as a posting
 BACKOFF = (4, 10, 16, 22)  # seconds to wait after a 429 / challenge page, one wait per retry
 
 
@@ -472,6 +474,16 @@ def save(out, company, system, j):
     return jid
 
 
+def write_dropped(out, dropped):
+    """List the positions only the title filter dropped, so a missing keyword shows up. `dropped`: {company: {id: title}}."""
+    path = os.path.join(out, DROPPED_NAME)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        for name in sorted(dropped, key=str.lower):
+            for title in sorted(dropped[name].values(), key=str.lower):
+                f.write(f"{name}\t{title}\n")
+    return path
+
+
 def location_facets(node, key="", out=None):
     """Leaves (id, name, count) of the location facets in a Workday listing response, by facet key."""
     out = {} if out is None else out
@@ -567,6 +579,7 @@ def main():
             config_value(a.config, "extra_keywords"),
         )
     total = 0
+    dropped = {}
     known = postings_io.known_ids(a.out)
     for c in comps:
         if c.get("_no_public_api"):
@@ -583,11 +596,15 @@ def main():
             title_pats = [_term_pattern(k) for k in gkw]
         else:
             title_pats = derived_pats
+        missed = dropped.setdefault(c["name"], {})
 
         def keep(j):
             loc = (j["location"] or "").lower()
             in_place = not loc or any(p and p in loc for p in places) or j["mode"] == "Remote" and "israel" in loc
-            return in_place and (not title_pats or any(p.search(j["title"]) for p in title_pats))
+            if in_place and title_pats and not any(p.search(j["title"]) for p in title_pats):
+                missed[j["id"]] = " ".join(j["title"].split())
+                return False
+            return in_place
 
         try:
             if system == "smartrecruiters":
@@ -610,8 +627,12 @@ def main():
             known.add(save(a.out, c["name"], system, j))
             new += 1
         total += new
-        print(f"[{c['name']}] {system}: kept {len(jobs)}, new {new}")
+        print(f"[{c['name']}] {system}: kept {len(jobs)}, new {new}, dropped by title {len(missed)}")
     print(f"total new postings: {total}")
+    path = write_dropped(a.out, dropped)
+    n_dropped = sum(len(v) for v in dropped.values())
+    if n_dropped:
+        print(f"dropped by title: {n_dropped} (listed in {path}; add a missing term to extra_keywords in the config)")
     if a.recheck:
         import recheck_open
         recheck_open.recheck(os.path.dirname(os.path.abspath(a.config)), "careers", a.config)
