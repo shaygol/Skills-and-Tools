@@ -7,6 +7,23 @@ import shutil
 import subprocess
 import sys
 
+MATCH_LEVELS = ("High", "Medium", "Low")
+
+
+def check_match_levels(verdicts, path):
+    """Stop on an unknown match level (a typo, or a file from before the rename) instead of misreading it."""
+    for jid, v in verdicts.items():
+        level = v.get("verdict") if isinstance(v, dict) else None
+        if level and level not in MATCH_LEVELS:
+            sys.exit(f"{path}: job {jid} has the match level {level!r}; use {', '.join(MATCH_LEVELS)}. "
+                     "For results from an older version run migrate_match_names.py --jobs-folder <jobs folder> once.")
+    return verdicts
+
+
+def match_label(v):
+    """What the user reads: a High match may still need its office days confirmed."""
+    return "High \u00b7 check days" if v.get("verdict") == "High" and v.get("check_days") else v.get("verdict", "")
+
 
 def refuse_inside_skill(path):
     """Personal data and results must live in the user's jobs folder, never in this (public) skill folder."""

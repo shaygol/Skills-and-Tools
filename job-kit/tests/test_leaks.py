@@ -4,7 +4,7 @@ packaged zip, and .gitignore covers every file the skill writes for a user.
 The generic checks run everywhere. The personal checks read the real config (see helpers.py) at run
 time to learn what to look for; nothing personal is stored in this file or printed in full.
 """
-import os, re, subprocess, unittest, zipfile
+import functools, os, re, subprocess, unittest, zipfile
 
 import helpers as h
 
@@ -17,6 +17,7 @@ LINKEDIN = re.compile(r"linkedin\.com/in/([A-Za-z0-9_%-]+)", re.I)
 USER_PATH = re.compile(r"(?:[A-Za-z]:[\\/]+Users[\\/]+|/home/|/Users/)([A-Za-z0-9._-]+)")
 
 
+@functools.lru_cache(maxsize=None)
 def texts():
     """(where, relative path, text) for every text file of the skill folder and of the zip."""
     out = []

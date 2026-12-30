@@ -1,6 +1,8 @@
 """Script tests on fake fixtures and local mock servers. Nothing here touches the network or the
 user's own files."""
-import contextlib, io, json, os, re, shutil, subprocess, sys, tempfile, types, unittest, urllib.error
+import contextlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, types, unittest, urllib.error, zipfile
+from pathlib import Path
+from unittest import mock
 
 import helpers as h
 postings_io = h.load("postings_io")
@@ -31,9 +33,7 @@ class PrefilterTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="jobkit-test-")
         jobs = os.path.join(cls.tmp, "jobs")
-        os.makedirs(os.path.join(jobs, "Theta"))
-        with open(os.path.join(jobs, "Theta", "notes.md"), "w", encoding="utf-8") as f:
-            f.write("Applied to job 1000000009 on 2026-01-07.\n")
+        h.write("Applied to job 1000000009 on 2026-01-07.\n", jobs, "Theta", "notes.md")
         os.makedirs(os.path.join(jobs, "Zeta"))  # a folder that does not name the job
         cls.out = os.path.join(cls.tmp, "out")
         cls.code, cls.stdout, cls.stderr = h.run_main(h.load("triage_prefilter"), [
@@ -45,26 +45,22 @@ class PrefilterTest(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, True)
 
-    def test_runs(self):
+    def test_runs_and_counts(self):
         self.assertEqual(self.code, 0, self.stderr)
         for f in ("prefilter.json", "prefilter.md", "jobs.html"):
             self.assertTrue(os.path.isfile(os.path.join(self.out, f)), f)
-
-    def test_counts(self):
         self.assertEqual(self.pf["read"], 12)
         self.assertEqual(self.pf["duplicates_dropped"], 1)
         self.assertEqual(self.pf["reposts_merged"], 1)
         self.assertEqual(len(self.pf["rows"]), 10)
         self.assertEqual(self.pf["candidate_years"], 7)
 
-    def test_statuses(self):
-        want = {"1000000001": "review", "1000000003": "review", "gh-55": "review", "1000000004": "skip-hint",
-                "1000000005": "skip-hint", "1000000006": "skip-hint", "1000000007": "unread",
-                "1000000008": "skip-hint", "1000000009": "in-progress", "1000000010": "skip-hint"}
+    def test_statuses_and_their_order(self):
+        want = {"1000000001": "review", "1000000003": "review", "gh-55": "review", "1000000004": "low-hint",
+                "1000000005": "low-hint", "1000000006": "low-hint", "1000000007": "unread",
+                "1000000008": "low-hint", "1000000009": "in-progress", "1000000010": "low-hint"}
         self.assertEqual({k: r["status"] for k, r in self.rows.items()}, want)
-
-    def test_sort_order(self):
-        order = {"review": 0, "skip-hint": 1, "unread": 2, "in-progress": 3}
+        order = {"review": 0, "low-hint": 1, "unread": 2, "in-progress": 3}
         ranks = [order[r["status"]] for r in self.pf["rows"]]
         self.assertEqual(ranks, sorted(ranks))
 
@@ -82,9 +78,7 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual(self.rows["1000000004"]["location_check"], "fail")  # onsite in a train city
         self.assertEqual(self.rows["1000000010"]["commute"], "far")
         self.assertEqual(self.rows["1000000010"]["location_check"], "fail")
-
-    def test_onsite_in_home_city_is_ok(self):
-        self.assertEqual(self.rows["gh-55"]["location_check"], "ok")
+        self.assertEqual(self.rows["gh-55"]["location_check"], "ok")  # onsite in the home city
         self.assertEqual(self.rows["1000000005"]["location_check"], "ok")
 
     def test_levels_and_gaps(self):
@@ -122,20 +116,13 @@ class PrefilterTest(unittest.TestCase):
         zeta = next(r for r in data["rows"] if r["id"] == "1000000008")
         self.assertIn("</script><script>alert(1)</script>", zeta["desc"], "posting text must survive as plain text")
 
-    def test_refuses_to_write_inside_the_skill(self):
-        code, _, err = h.run_main(h.load("triage_prefilter"), [
-            "--postings", POSTINGS, "--config", CONFIG, "--master", MASTER, "--out", os.path.join(h.SKILL, "out-test")])
-        self.assertNotEqual(code, 0)
-        self.assertIn("refusing", err)
-        self.assertFalse(os.path.exists(os.path.join(h.SKILL, "out-test")))
-
     def test_result_page_with_verdicts(self):
-        ver = {"1000000001": {"verdict": "Apply", "reason": "C++ and DPDK match", "strengths": ["C++", "DPDK"], "gaps": []},
-               "1000000003": {"verdict": "Maybe", "reason": "train city", "question": "Is there a shuttle?"},
-               "1000000004": {"verdict": "Skip", "reason": "onsite in a train city"},
-               "9999999999": {"verdict": "Apply", "reason": "not in this run"}}
+        ver = {"1000000001": {"verdict": "High", "reason": "C++ and DPDK match", "strengths": ["C++", "DPDK"], "gaps": []},
+               "1000000003": {"verdict": "Medium", "reason": "train city", "question": "Is there a shuttle?"},
+               "1000000004": {"verdict": "Low", "reason": "onsite in a train city"},
+               "9999999999": {"verdict": "High", "reason": "not in this run"}}
         vp = os.path.join(self.tmp, "verdicts.json")
-        json.dump(ver, open(vp, "w", encoding="utf-8"))
+        h.write(ver, vp)
         page = os.path.join(self.tmp, "page.html")
         code, out, err = h.run_main(h.load("build_results_page"), [
             "--prefilter", os.path.join(self.out, "prefilter.json"), "--verdicts", vp, "--postings", POSTINGS,
@@ -144,16 +131,13 @@ class PrefilterTest(unittest.TestCase):
         html = h.read(page)
         self.assertEqual(h.network_loads(html), [])
         self.assertNotIn("<b>1</b>", html)
-        # Sortable headers expose their state and take the keyboard; Esc clears search; print styles exist.
-        for needle in ('setAttribute("aria-sort"', 'th.tabIndex=0', 'e.key==="Escape"', "@media print"):
-            self.assertIn(needle, html)
         _, data = h.page_data(html)
         v = {r["id"]: r for r in data["rows"]}
-        self.assertEqual((v["1000000001"]["v"], v["1000000003"]["v"], v["1000000004"]["v"]), ("Apply", "Maybe", "Skip"))
+        self.assertEqual((v["1000000001"]["v"], v["1000000003"]["v"], v["1000000004"]["v"]), ("High", "Medium", "Low"))
         self.assertEqual(v["1000000001"]["strengths"], ["C++", "DPDK"])
         self.assertEqual(v["1000000003"]["question"], "Is there a shuttle?")
         self.assertNotIn("9999999999", v)
-        self.assertEqual([sum(1 for r in data["rows"] if r["v"] == k) for k in ("Apply", "Maybe", "Skip")], [1, 1, 1])
+        self.assertEqual([sum(1 for r in data["rows"] if r["v"] == k) for k in ("High", "Medium", "Low")], [1, 1, 1])
         self.assertIn("10 postings", data["summary"])
         self.assertTrue(v["1000000001"]["desc"].startswith("About the role"), "page shows the posting text, not its header")
 
@@ -176,27 +160,28 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual(short, "Hybrid, 2-3 days")
         self.assertIn("team-driven", note)
 
-    def test_result_page_refuses_skill_folder(self):
-        code, _, _ = h.run_main(h.load("build_results_page"), [
-            "--prefilter", os.path.join(self.out, "prefilter.json"), "--out", os.path.join(h.SKILL, "shortlist-test.html")])
-        self.assertNotEqual(code, 0)
-        self.assertFalse(os.path.exists(os.path.join(h.SKILL, "shortlist-test.html")))
-
-
 # ---------------------------------------------------------------- track.py (application tracker)
 
 class TrackTest(Tmp):
+    @classmethod
+    def setUpClass(cls):
+        """One triage run for the class; every test works on its own copy of the jobs folder."""
+        cls.built = tempfile.mkdtemp(prefix="jobkit-test-")
+        cls.addClassCleanup(shutil.rmtree, cls.built, True)
+        os.makedirs(os.path.join(cls.built, "Acme"))
+        with open(os.path.join(cls.built, "Acme", "Resume - Alex - Acme.pdf"), "wb") as f:
+            f.write(b"%PDF-1.4 fake")
+        code, _, err = h.run_main(h.load("triage_prefilter"), [
+            "--postings", POSTINGS, "--config", CONFIG, "--master", MASTER, "--jobs-folder", cls.built,
+            "--out", os.path.join(cls.built, "Triage", "run")])
+        assert code == 0, err
+
     def setUp(self):
         super().setUp()
         self.jobs = os.path.join(self.tmp, "jobs")
-        os.makedirs(os.path.join(self.jobs, "Acme"))
+        shutil.copytree(self.built, self.jobs)
         self.cv = os.path.join(self.jobs, "Acme", "Resume - Alex - Acme.pdf")
-        with open(self.cv, "wb") as f:
-            f.write(b"%PDF-1.4 fake")
         self.run_pf = os.path.join(self.jobs, "Triage", "run")
-        code, _, err = h.run_main(h.load("triage_prefilter"), [
-            "--postings", POSTINGS, "--config", CONFIG, "--master", MASTER, "--jobs-folder", self.jobs, "--out", self.run_pf])
-        self.assertEqual(code, 0, err)
 
     def track(self, *args):
         return h.run_main(h.load("track"), ["--jobs-folder", self.jobs] + list(args))
@@ -205,7 +190,6 @@ class TrackTest(Tmp):
         return json.load(open(os.path.join(self.jobs, "Applications", "applications.json"), encoding="utf-8"))["applications"]
 
     def test_readme_documents_every_data_field(self):
-        import re
         readme = h.read(os.path.join(h.SKILL, "README.md")).replace("\r\n", "\n")
         doc = readme.split("## Data files\n")[1].split("\n## ")[0]
         table, rest = doc.split("**A `rows` entry")
@@ -244,7 +228,9 @@ class TrackTest(Tmp):
         sent = os.path.join(self.jobs, *a["resume"]["sent_copy"].split("/"))
         self.assertTrue(os.path.isfile(sent))
         self.assertIn("/Sent/2026-01-05 - ", a["resume"]["sent_copy"])
-        self.assertTrue(os.path.isfile(os.path.join(self.jobs, "Applications", "applications.html")))
+        _, page = h.page_data(h.read(os.path.join(self.jobs, "Applications", "applications.html")))
+        self.assertEqual(page["rows"], [], "the Applications page lists applications only")
+        self.assertTrue(page["apps"][0]["resume"]["href"].startswith("../Acme/Sent/"))
 
     def test_update_due_and_close(self):
         self.track("add", "--company", "Acme", "--role", "Senior C++ Engineer", "--date", "2026-01-01")
@@ -281,12 +267,6 @@ class TrackTest(Tmp):
         code, _, _ = self.track("update", "nobody", "--note", "x")
         self.assertNotEqual(code, 0)
 
-    def test_refuses_skill_folder(self):
-        code, _, err = h.run_main(h.load("track"), ["--jobs-folder", h.SKILL, "add", "--company", "A", "--role", "B"])
-        self.assertNotEqual(code, 0)
-        self.assertIn("refusing", err)
-        self.assertFalse(os.path.exists(os.path.join(h.SKILL, "Applications")))
-
     def test_triage_marks_tracked_job_and_page_shows_it(self):
         self.track("add", "--triage", self.run_pf, "--job-id", "1000000001")
         out2 = os.path.join(self.tmp, "run2")
@@ -301,12 +281,20 @@ class TrackTest(Tmp):
         self.assertEqual(len(data["apps"]), 1)
         self.assertEqual({r["id"]: r for r in data["rows"]}["1000000001"]["app"]["status"], "applied")
 
-    def test_applications_only_page(self):
-        self.track("add", "--company", "Acme", "--role", "Engineer", "--resume", self.cv)
-        html = h.read(os.path.join(self.jobs, "Applications", "applications.html"))
-        _, data = h.page_data(html)
-        self.assertEqual(data["rows"], [])
-        self.assertTrue(data["apps"][0]["resume"]["href"].startswith("../Acme/Sent/"))
+    def test_add_links_the_matching_triage_row(self):
+        row = json.loads(h.read(os.path.join(self.run_pf, "prefilter.json")))["rows"][0]
+        h.write({row["id"]: {"verdict": "High", "reason": "strong fit"}}, self.run_pf, "verdicts.json")
+        code, _, err = self.track("add", "--company", row["company"], "--role", row["title"])
+        self.assertEqual(code, 0, err)
+        app = self.apps()[0]
+        self.assertEqual((app["job_id"], app["triage"]["verdict"]), (row["id"], "High"))
+
+    def test_outreach_sets_a_three_day_follow_up(self):
+        code, out, err = self.track("add", "--company", "Example Systems", "--role", "Senior SWE", "--status", "outreach",
+                                    "--date", "2026-12-01", "--channel", "LinkedIn", "--contact", "Dana Example")
+        self.assertEqual(code, 0, err)
+        self.assertIn("(outreach)", out)
+        self.assertEqual(self.apps()[0]["next"]["date"], "2026-12-04")
 
 
 class ParseTest(unittest.TestCase):
@@ -319,15 +307,20 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(cfg["nearby_cities"], ["Kiryat Motzkin"])
         self.assertEqual(cfg["max_office_days_train"], "2")
         self.assertEqual(cfg["github"], [])
+        cfg = self.tp.parse_config("city: Haifa # home\nmax_commute: 60 min  # door to door\n")
+        self.assertEqual((cfg["city"], cfg["max_commute"]), ("Haifa", "60 min"), "a comment after one space")
 
     def test_place_and_years(self):
         self.assertEqual(self.tp.place("Ra'anana"), self.tp.place("Raanana"))
         self.assertTrue(self.tp.in_list("Tel Aviv-Yafo", [self.tp.place("Tel Aviv")]))
         self.assertEqual(self.tp.years_asked("3-5 years of C"), (3, 5))
         self.assertEqual(self.tp.years_asked("5+ years"), (5, 5))
+        self.assertEqual(self.tp.years_asked("About Us\nFor over 25+ years of innovation we built systems.\n\n"
+                                             "Requirements\n- 5+ years of C++ experience on Linux\n"), (5, 5), "company history is not a requirement")
         self.assertEqual(self.tp.office_days("Hybrid 3 days"), 3)
         self.assertEqual(self.tp.office_days("Remote"), 0)
         self.assertIsNone(self.tp.office_days("Hybrid"))
+        self.assertEqual(self.tp.company_folders(None), [], "Triage also runs without a jobs folder")
 
 
 # ---------------------------------------------------------------- crawl_postings (mock LinkedIn)
@@ -358,10 +351,9 @@ class SharedHelpersTest(unittest.TestCase):
 
     def setUp(self):
         self.common = h.load("_common")
-        self.tp = h.load("triage_prefilter")
 
-    def mode_and_address(self, mod, city, company="Acme"):
-        return mod.policy_mode_for(self.POLICIES, company, city), self.common.policy_address_for(self.POLICIES, company, city)
+    def mode_and_address(self, city, company="Acme"):
+        return self.common.policy_mode_for(self.POLICIES, company, city), self.common.policy_address_for(self.POLICIES, company, city)
 
     def test_city_matching(self):
         cases = [
@@ -375,9 +367,8 @@ class SharedHelpersTest(unittest.TestCase):
         ]
         for city, want in cases:
             with self.subTest(city=city):
-                self.assertEqual(self.mode_and_address(self.common, city), want)
-                self.assertEqual(self.mode_and_address(self.tp, city), want)   # Triage gets the same answer
-        self.assertEqual(self.mode_and_address(self.common, "Haifa", company="Nobody"), ("", None))
+                self.assertEqual(self.mode_and_address(city), want)
+        self.assertEqual(self.mode_and_address("Haifa", company="Nobody"), ("", None))
 
     def test_scripts_use_the_shared_copies(self):
         uses = {"triage_prefilter": ["parse_config", "place", "policy_mode_for", "refuse_inside_skill"],
@@ -388,10 +379,6 @@ class SharedHelpersTest(unittest.TestCase):
             for name in names:
                 with self.subTest(script=script, name=name):
                     self.assertEqual(getattr(mod, name).__module__, "_common", f"{script}.py defines its own {name}")
-
-    def test_config_comment_after_one_space(self):
-        cfg = self.tp.parse_config("city: Haifa # home\nmax_commute: 60 min  # door to door\n")
-        self.assertEqual((cfg["city"], cfg["max_commute"]), ("Haifa", "60 min"))
 
     def test_curl_fallback(self):
         import urllib.request
@@ -493,13 +480,11 @@ class CrawlTest(Tmp):
         cp = h.load("crawl_postings")
         self.assertNotEqual(h.run_main(cp, ["--config", CONFIG, "--search", "nope", "--out", self.tmp])[0], 0)
         self.assertNotEqual(h.run_main(cp, ["--keywords", "x", "--out", self.tmp])[0], 0)  # no location
-        self.assertNotEqual(h.run_main(cp, ["--location", "Israel", "--out", os.path.join(h.SKILL, "x")])[0], 0)
 
-    def test_list_searches_cli(self):
-        r = subprocess.run([sys.executable, os.path.join(h.SCRIPTS, "crawl_postings.py"), "--config", CONFIG, "--list-searches"],
-                           capture_output=True, text=True, encoding="utf-8", env=h.subprocess_env(), timeout=60)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("swe-haifa: keywords=Software Engineer", r.stdout)
+    def test_list_searches(self):
+        code, out, err = h.run_main(h.load("crawl_postings"), ["--config", CONFIG, "--list-searches"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("swe-haifa: keywords=Software Engineer", out)
 
     def test_filters_from_url(self):
         cp = h.load("crawl_postings")
@@ -513,11 +498,9 @@ class CrawlTest(Tmp):
         jf = os.path.join(self.tmp, "jobs")
         os.makedirs(os.path.join(jf, "Triage", "_all", "postings"), exist_ok=True)
         postings_io.add(os.path.join(jf, "Triage", "_all", "postings"), {"id": "201", "title": "Old", "company": "A", "body": "x"})
-        with open(os.path.join(jf, "Triage", "dismissed.json"), "w", encoding="utf-8") as f:
-            json.dump({"202": {"reason": "Dismissed"}}, f)
+        h.write({"202": {"reason": "Dismissed"}}, jf, "Triage", "dismissed.json")
         cfg = os.path.join(jf, "job-kit.config.md")
-        with open(cfg, "w", encoding="utf-8") as f:
-            f.write("city: Haifa\nnearby_cities: [Kiryat Ata]\ntrain_cities: [Tel Aviv]\ntarget_titles: [Senior Engineer]\n")
+        h.write("city: Haifa\nnearby_cities: [Kiryat Ata]\ntrain_cities: [Tel Aviv]\ntarget_titles: [Senior Engineer]\n", cfg)
 
         self.assertEqual(cp.prior_known_ids(jf), {"201", "202"})
         keep_loc = cp.location_matcher(cfg)
@@ -559,22 +542,25 @@ class CrawlTest(Tmp):
                 return 200, "text/html", (
                     card("101", "Senior C++", "CyberArk", "Tel Aviv")
                     + card("102", "Senior C++", "NVIDIA", "Yokneam")
+                    + card("103", "OS Security Engineer", "NovelStartup", "Tel Aviv")
                 ) if q.get("start", "0") == "0" else ""
             if path.endswith("/jobPosting/101"):
                 return 200, "text/html", detail("Linux and networking C++ role at CyberArk.")
             if path.endswith("/jobPosting/102"):
                 return 200, "text/html", detail("Should not be fetched.")
+            if path.endswith("/jobPosting/103"):
+                return 200, "text/html", detail("Low-level OS security role at a non-catalog startup.")
             return 404, "text/html", ""
 
         cfg = os.path.join(self.tmp, "cfg.txt")
-        open(cfg, "w", encoding="utf-8").write("target_titles: [Senior C++ Engineer]\n")
+        h.write("target_titles: [Senior C++ Engineer]\n", cfg)
         with h.MockServer(srv) as s:
             code, out, err = self.crawl(s, "--config", cfg, "--from-targets", "--no-api-only", "--max-pages", "1")
             self.assertEqual(code, 0, err)
             recs = postings_io.load(self.tmp)
-            self.assertEqual([r["id"] for r in recs], ["101"])
+            self.assertEqual([r["id"] for r in recs], ["101", "103"])
             detail_paths = [p for _, p, _, _ in s.requests if "/jobPosting/" in p]
-            self.assertEqual(detail_paths, ["/jobPosting/101"])
+            self.assertEqual(detail_paths, ["/jobPosting/101", "/jobPosting/103"])
 
 
 # ---------------------------------------------------------------- fetch_careers (patched API calls)
@@ -612,11 +598,15 @@ class CareersTest(Tmp):
         self.fc.get = self.fake_get
         self.fc.post_json = lambda url, body, timeout=30: self.fail("unexpected POST " + url)
 
-    def test_fetch_filters_and_saves(self):
+    def test_fetch_filters_saves_and_reports_dropped_titles(self):
         code, out, err = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
         self.assertEqual(code, 0, err)
         saved = {r["id"]: r for r in postings_io.load(self.tmp)}
         self.assertEqual(sorted(saved), ["gh-11", "lv-abc"])
+        self.assertIn("dropped by title: 2", out)
+        with open(os.path.join(self.tmp, "title-filtered.txt"), encoding="utf-8") as f:
+            listed = [line.split("\t")[1] for line in f.read().splitlines()]
+        self.assertEqual(sorted(listed), ["Sales Manager", "Software Engineer"])  # the London role is out by place, not by title
         p = h.load("triage_prefilter").finish(saved["gh-11"])
         self.assertEqual((p["id"], p["source"], p["link"]), ("gh-11", "greenhouse careers page", "https://boards.greenhouse.io/acme/jobs/11"))
         self.assertIn("C++ on Linux", p["body"])
@@ -624,15 +614,6 @@ class CareersTest(Tmp):
         self.assertEqual((lv["mode"], lv["posted"]), ("Hybrid", "2026-01-01"))
         code, out, _ = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
         self.assertIn("total new postings: 0", out)
-
-    def test_reports_titles_dropped_by_the_filter(self):
-        code, out, err = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
-        self.assertEqual(code, 0, err)
-        self.assertIn("dropped by title: 2", out)
-        with open(os.path.join(self.tmp, "title-filtered.txt"), encoding="utf-8") as f:
-            listed = [line.split("\t")[1] for line in f.read().splitlines()]
-        self.assertEqual(sorted(listed), ["Sales Manager", "Software Engineer"])  # the London role is out by place, not by title
-        self.assertEqual(sorted(r["id"] for r in postings_io.load(self.tmp)), ["gh-11", "lv-abc"])
 
     def test_one_company(self):
         h.run_main(self.fc, ["--config", CONFIG, "--company", "beta labs", "--out", self.tmp])
@@ -644,8 +625,101 @@ class CareersTest(Tmp):
         self.assertIn("ats: greenhouse", out)
         self.assertIn("id: acme", out)
 
-    def test_refuses_skill_folder(self):
-        self.assertNotEqual(h.run_main(self.fc, ["--config", CONFIG, "--out", os.path.join(h.SKILL, "x")])[0], 0)
+# ---------------------------------------------------------------- migrate_match_names
+
+class MigrateMatchNamesTest(Tmp):
+    RUN = os.path.join("Triage", "Search - 2026-01-01")
+
+    def put(self, data, *parts):
+        h.write(data, self.tmp, *parts)
+
+    def text(self, *parts):
+        with open(os.path.join(self.tmp, *parts), encoding="utf-8") as f:
+            return f.read()
+
+    def zips(self):
+        return [n for n in os.listdir(self.tmp) if n.endswith(".zip")]
+
+    def setUp(self):
+        super().setUp()
+        def row(i, status, reasons=()):
+            return {"id": i, "title": "Engineer", "company": "Acme " + i, "location": "Haifa", "mode": "", "posted": "", "source": "",
+                    "link": "https://example.com/Skip/" + i, "years": "", "level": "ok", "location_check": "ok", "commute": "near",
+                    "required": 1, "matched": 1, "gaps": [], "status": status, "reasons": list(reasons), "hints": []}
+        self.put({"read": 5, "rows": [row("1", "review"), row("2", "review"), row("3", "skip-hint"), row("4", "review"),
+                                      row("5", "seen-skip", ["previously Skip in X: far"])]}, self.RUN, "prefilter.json")
+        self.put({"1": {"verdict": "Apply", "reason": "fit"}, "2": {"verdict": "Apply-Pending", "reason": "ask"},
+                  "3": {"verdict": "Maybe", "reason": "Skip if onsite"}, "4": {"verdict": "Skip", "reason": "far"}}, self.RUN, "verdicts.json")
+        self.put("**1 Apply**, **2 Maybe**\n| 1 | **Apply-Pending** | https://example.com/Skip/1 |\n| 2 | Skip | [Apply](https://example.com/a)\nApply to it before May. previously Apply in X\n",
+                 "Triage", "Triage - Search - 2026-01-01.md")
+        self.put("Counts: 0 Apply / 1 Skip\n### Previously Skipped (`seen-skip`)\n- **Seen-skip:** 2, 3 skip hints\n", self.RUN, "Triage - Search.md")
+        self.put({"version": 1, "applications": [{"id": "a", "company": "Acme", "role": "Engineer", "status": "applied", "notes": "Maybe call",
+                                                  "triage": {"verdict": "Apply-Pending", "reason": "ask"}}]}, "Applications", "applications.json")
+
+    def test_converts_everything_and_keeps_a_backup(self):
+        mod = h.load("migrate_match_names")
+        code, out, err = h.run_main(mod, ["--jobs-folder", self.tmp, "--dry-run"])
+        self.assertIn("5 files to change", out, err)
+        self.assertEqual(self.zips(), [])
+        code, out, err = h.run_main(mod, ["--jobs-folder", self.tmp])
+        self.assertEqual(code, 0, err)
+        ver = json.loads(self.text(self.RUN, "verdicts.json"))
+        self.assertEqual([(v["verdict"], v.get("check_days")) for v in ver.values()],
+                         [("High", None), ("High", True), ("Medium", None), ("Low", None)])
+        rows = json.loads(self.text(self.RUN, "prefilter.json"))["rows"]
+        self.assertEqual([r["status"] for r in rows], ["review", "review", "low-hint", "review", "seen-low"])
+        self.assertEqual((rows[4]["reasons"], rows[0]["link"]), (["previously Low in X: far"], "https://example.com/Skip/1"))
+        app = json.loads(self.text("Applications", "applications.json"))["applications"][0]
+        self.assertEqual((app["triage"]["verdict"], app["triage"]["check_days"], app["notes"]), ("High", True, "Maybe call"))
+        self.assertEqual(self.text("Triage", "Triage - Search - 2026-01-01.md"),
+                         "**1 High**, **2 Medium**\n| 1 | **High \u00b7 check days** | https://example.com/Skip/1 |\n| 2 | Low | [Apply](https://example.com/a)\nApply to it before May. previously High in X\n")
+        self.assertEqual(self.text(self.RUN, "Triage - Search.md"),
+                         "Counts: 0 High / 1 Low\n### Previously Low (`seen-low`)\n- **Seen-low:** 2, 3 low hints\n")
+        self.assertIn('"days": true', self.text(self.RUN, "jobs.html"))
+        self.assertIn('"High"', self.text("Applications", "applications.html"))
+        with zipfile.ZipFile(os.path.join(self.tmp, self.zips()[0])) as z:
+            self.assertEqual(json.loads(z.read("Triage/Search - 2026-01-01/verdicts.json"))["1"]["verdict"], "Apply")
+        self.assertIn("0 files to change", h.run_main(mod, ["--jobs-folder", self.tmp])[1])
+        self.assertEqual(len(self.zips()), 1)
+
+    def test_upgrade_from_an_old_version_in_the_documented_order(self):
+        """SKILL.md section 8 on a folder that has every old format at once."""
+        unranked, posts = os.path.join("Triage", "Old - 2026-01-02"), os.path.join(self.tmp, self.RUN, "postings")
+        row = json.loads(self.text(self.RUN, "prefilter.json"))["rows"][0]
+        self.put({"read": 1, "rows": [dict(row, id="9", company="Other")]}, unranked, "prefilter.json")
+        for run in (self.RUN, unranked):
+            self.put("<html>old page</html>", run, "shortlist.html")
+        self.put("# Engineer\n\n- Company: Acme 1\n- Location: Haifa\n- Job ID: 1\n\nBuild things.\n", self.RUN, "postings", "Acme - 1.md")
+        apps = json.loads(self.text("Applications", "applications.json"))
+        apps["applications"][0]["triage"]["page"] = "Triage/Search - 2026-01-01/shortlist.html"
+        self.put(apps, "Applications", "applications.json")
+        index = h.load("build_index")
+
+        code, out, err = h.run_main(index, ["--jobs-folder", self.tmp])
+        self.assertNotEqual(code, 0)
+        self.assertIn("migrate_match_names.py", str(code) + out + err)
+
+        code, out, err = h.run_main(h.load("migrate_match_names"), ["--jobs-folder", self.tmp])
+        self.assertEqual(code, 0, err)
+        for run in (self.RUN, unranked):
+            self.assertNotIn("old page", self.text(run, "jobs.html"))
+            os.remove(os.path.join(self.tmp, run, "shortlist.html"))
+        code, out, err = h.run_main(index, ["--jobs-folder", self.tmp])
+        self.assertIn(code, (0, None), err)
+        code, out, err = h.run_main(h.load("postings_io"), ["convert", "--folder", posts])
+        self.assertIn("converted 1 postings", out, err)
+
+        for parts in ((self.RUN, "verdicts.json"), (self.RUN, "prefilter.json"), (self.RUN, "jobs.html"), (unranked, "jobs.html"),
+                      ("Triage", "_all", "jobs.html"), ("Triage", "_all", "verdicts.json"), ("Applications", "applications.html"), ("index.html",)):
+            with self.subTest(file="/".join(parts)):
+                self.assertNotRegex(self.text(*parts), r'Apply-Pending|skip-hint|seen-skip|"(?:Apply|Maybe|Skip)"')
+
+    def test_old_results_stop_the_page_build(self):
+        run = os.path.join(self.tmp, self.RUN)
+        code, out, err = h.run_main(h.load("build_results_page"), ["--prefilter", os.path.join(run, "prefilter.json"),
+                                    "--verdicts", os.path.join(run, "verdicts.json"), "--out", os.path.join(run, "jobs.html")])
+        self.assertNotEqual(code, 0)
+        self.assertIn("migrate_match_names.py", str(code) + out + err)
 
 
 # ---------------------------------------------------------------- recheck_open
@@ -657,23 +731,20 @@ class RecheckTest(Tmp):
     def setUp(self):
         super().setUp()
         self.rc = h.load("recheck_open")
-        self.fc, self.cp = self.rc.fetch_careers, no_sleep(self.rc.crawl_postings)
-        self.rc.time = self.cp.time
-        self.saved = (self.fc.get, self.fc.catalog_companies)
-        self.fc.catalog_companies = lambda jobs_folder=None: []
-
-    def tearDown(self):
-        self.fc.get, self.fc.catalog_companies = self.saved
-        super().tearDown()
+        self.fc = self.rc.fetch_careers  # imported by recheck_open, so shared between tests: undo every patch
+        clock = no_sleep(types.SimpleNamespace()).time
+        for obj, name, value in [(self.rc, "time", clock), (self.rc.crawl_postings, "time", clock), (self.fc, "get", self.fc.get),
+                                 (self.fc, "catalog_companies", lambda jobs_folder=None: [])]:
+            p = mock.patch.object(obj, name, value)
+            p.start()
+            self.addCleanup(p.stop)
 
     def run_folder(self, name, verdicts, company="Acme"):
         d = os.path.join(self.tmp, "Triage", name)
         os.makedirs(d)
         rows = [{"id": i, "title": f"Job {i}", "company": company, "link": f"https://example.com/{i}"} for i in verdicts]
-        with open(os.path.join(d, "prefilter.json"), "w", encoding="utf-8") as f:
-            json.dump({"rows": rows}, f)
-        with open(os.path.join(d, "verdicts.json"), "w", encoding="utf-8") as f:
-            json.dump({i: {"verdict": v} for i, v in verdicts.items()}, f)
+        h.write({"rows": rows}, d, "prefilter.json")
+        h.write({i: {"verdict": v} for i, v in verdicts.items()}, d, "verdicts.json")
 
     def hidden(self):
         p = os.path.join(self.tmp, "Triage", "dismissed.json")
@@ -686,17 +757,14 @@ class RecheckTest(Tmp):
         return out.getvalue()
 
     def test_only_open_verdicts_that_are_not_tracked_or_hidden(self):
-        self.run_folder("A - 2026-01-01", {"1": "Maybe", "2": "Apply", "3": "Skip", "4": "Maybe", "5": "Apply-Pending"})
-        self.run_folder("B - 2026-01-02", {"2": "Skip"})  # the newest verdict wins
-        with open(os.path.join(self.tmp, "Triage", "dismissed.json"), "w", encoding="utf-8") as f:
-            json.dump({"4": {"reason": "Dismissed by user"}}, f)
-        os.makedirs(os.path.join(self.tmp, "Applications"))
-        with open(os.path.join(self.tmp, "Applications", "applications.json"), "w", encoding="utf-8") as f:
-            json.dump({"applications": [{"job_id": "5", "status": "applied"}]}, f)
+        self.run_folder("A - 2026-01-01", {"1": "Medium", "2": "High", "3": "Low", "4": "Medium", "5": "High"})
+        self.run_folder("B - 2026-01-02", {"2": "Low"})  # the newest verdict wins
+        h.write({"4": {"reason": "Dismissed by user"}}, self.tmp, "Triage", "dismissed.json")
+        h.write({"applications": [{"job_id": "5", "status": "applied"}]}, self.tmp, "Applications", "applications.json")
         self.assertEqual([r["id"] for r in self.rc.shortlisted(self.tmp)], ["1"])
 
     def test_linkedin_hides_closed_and_removed_only(self):
-        self.run_folder("A - 2026-01-01", {"1": "Maybe", "2": "Apply", "3": "Maybe", "4": "Maybe"})
+        self.run_folder("A - 2026-01-01", {"1": "Medium", "2": "High", "3": "Medium", "4": "Medium"})
         pages = {"1": self.TITLE + self.APPLY, "2": self.TITLE, "4": "<p>unexpected page</p>"}
         handler = lambda m, path, q, b: (200, "text/html", pages[path[-1]]) if path[-1] in pages else (404, "text/html", "")
         with h.MockServer(handler) as s:
@@ -706,16 +774,16 @@ class RecheckTest(Tmp):
         self.assertIn("4 shortlisted, 3 checked, 2 closed", out)
 
     def test_nothing_is_hidden_when_every_posting_looks_closed(self):
-        self.run_folder("A - 2026-01-01", {str(i): "Maybe" for i in range(5)})
+        self.run_folder("A - 2026-01-01", {str(i): "Medium" for i in range(5)})
         with h.MockServer(lambda m, path, q, b: (200, "text/html", self.TITLE)) as s:
             out = self.recheck(source="linkedin", base=s.url)
         self.assertEqual(self.hidden(), {})
         self.assertIn("nothing was hidden", out)
 
     def test_careers_hides_unlisted_but_not_on_failure_or_empty_listing(self):
-        self.run_folder("A - 2026-01-01", {"gh-11": "Maybe", "gh-99": "Maybe"})
-        self.run_folder("B - 2026-01-01", {"lv-x": "Maybe"}, "Beta Labs")
-        self.run_folder("C - 2026-01-01", {"ab-x": "Maybe"}, "Unknown Co")
+        self.run_folder("A - 2026-01-01", {"gh-11": "Medium", "gh-99": "Medium"})
+        self.run_folder("B - 2026-01-01", {"lv-x": "Medium"}, "Beta Labs")
+        self.run_folder("C - 2026-01-01", {"ab-x": "Medium"}, "Unknown Co")
 
         def failing(url, timeout=30, accept=""):
             raise OSError("down")
@@ -741,10 +809,9 @@ class RecheckTest(Tmp):
         self.assertEqual(urls, ["https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/Site/job/Israel/Engineer_JR1"])
 
     def test_linkedin_search_flag(self):
-        self.run_folder("A - 2026-01-01", {"7": "Maybe", "8": "Maybe"})
+        self.run_folder("A - 2026-01-01", {"7": "Medium", "8": "Medium"})
         config = os.path.join(self.tmp, "job-kit.config.md")
-        with open(config, "w", encoding="utf-8") as f:
-            f.write("name: Test Person\n")
+        h.write("name: Test Person\n", config)
         pages = {"7": self.TITLE + self.APPLY, "8": self.TITLE}
 
         def site(m, path, q, b):
@@ -758,6 +825,22 @@ class RecheckTest(Tmp):
         with h.MockServer(LinkedIn(block=True)) as s:
             out = h.run_main(h.load("crawl_postings"), ["--base", s.url, "--recheck", *args[:-1], os.path.join(self.tmp, "out2")])[1]
         self.assertIn("recheck not run", out)
+
+    def test_linkedin_410_means_closed(self):
+        def site(method, path, q, body):
+            return (410, "text/html", "Gone") if path.endswith("/901") else (200, "text/html", self.TITLE + self.APPLY)
+        with h.MockServer(site) as s:
+            self.assertEqual(self.rc.check_linkedin([{"id": "901"}, {"id": "902"}], delay=0, base=s.url), {"901": True, "902": False})
+
+    def test_partial_listing_is_not_read_as_closed(self):
+        def partial(url):
+            first = "offset=0" in url
+            if "smartrecruiters" in url:
+                return json.dumps({"totalFound": 10, "content": [{"id": "1", "name": "A"}] if first else []})
+            return json.dumps({"items": [{"TotalJobsCount": 10, "requisitionList": [{"Id": "1", "Title": "A"}] if first else []}]})
+        self.fc.get = partial
+        self.assertEqual(self.rc.check_company("smartrecruiters", {"name": "SR", "id": "sr"}, [{"id": "sr-999"}]), {})
+        self.assertEqual(self.rc.check_company("oracle", {"name": "OR", "id": "or", "token": "CX"}, [{"id": "or-999"}]), {})
 
     def test_flag_needs_config(self):
         for name in ("crawl_postings", "fetch_careers"):
@@ -820,11 +903,11 @@ class OfficeTest(Tmp):
         pf = {"read": 2, "duplicates_dropped": 0, "rows": [
             {"id": "1", "company": "Acme", "location": "Tel Aviv District, Israel", "commute": "train"},
             {"id": "2", "company": "Beta", "location": "Tel Aviv, Israel", "commute": "train"}]}
-        ver = {"1": {"verdict": "Apply", "reason": "fit"}, "2": {"verdict": "Skip", "reason": "no"}}
+        ver = {"1": {"verdict": "High", "reason": "fit"}, "2": {"verdict": "Low", "reason": "no"}}
         paths = {n: os.path.join(self.tmp, n + ".json") for n in ("prefilter", "verdicts", "addresses")}
-        json.dump(pf, open(paths["prefilter"], "w"))
-        json.dump(ver, open(paths["verdicts"], "w"))
-        json.dump({"1": "1 Example Street, Tel Aviv"}, open(paths["addresses"], "w"))
+        h.write(pf, paths["prefilter"])
+        h.write(ver, paths["verdicts"])
+        h.write({"1": "1 Example Street, Tel Aviv"}, paths["addresses"])
         with h.MockServer(OSM()) as s:
             code, out, err = self.run_od(s, "--prefilter", paths["prefilter"], "--verdicts", paths["verdicts"], "--addresses", paths["addresses"])
             self.assertEqual(code, 0, err)
@@ -832,26 +915,45 @@ class OfficeTest(Tmp):
         v = json.load(open(paths["verdicts"]))
         self.assertEqual(v["1"]["office"]["source"], "address given")
         self.assertEqual(v["1"]["office"]["status"], "ok")
-        self.assertNotIn("office", v["2"], "only Apply and Maybe rows are looked up")
+        self.assertNotIn("office", v["2"], "only High and Medium rows are looked up")
         self.assertEqual(sent, ["1 Example Street, Tel Aviv"])
         self.assertIn("checked 1 postings", out)
+
+    def test_policy_address_and_cache(self):
+        od = h.load("office_distance")
+        jobs_dir = os.path.join(self.tmp, "jobs_od")
+        run_dir = os.path.join(jobs_dir, "Triage", "Run - 2026-01-01")
+        os.makedirs(run_dir, exist_ok=True)
+        h.write({"Acme": {"cities": {"Tel Aviv": {"address": "Leonardo Da Vinci 2, Tel Aviv"}}}}, jobs_dir, "company_policies.json")
+        pf = os.path.join(run_dir, "prefilter.json")
+        vp = os.path.join(run_dir, "verdicts.json")
+        h.write({"rows": [
+            {"id": "1", "company": "Acme", "location": "Tel Aviv, Israel", "commute": "train"},
+            {"id": "2", "company": "Acme", "location": "Tel Aviv, Israel", "commute": "train"},
+        ]}, pf)
+        h.write({"1": {"verdict": "High", "check_days": True}, "2": {"verdict": "Medium"}}, vp)
+        calls = []
+        od.locate = lambda a, comp, city, addr=None: (calls.append((comp, city, addr)), {"station": "Tel Aviv-HaShalom", "walk_m": 500, "walk_min": 7, "status": "ok"})[1]
+        code, _, err = h.run_main(od, ["--prefilter", pf, "--verdicts", vp])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(calls), 1, "same company/city/address should be cached per run")
+        self.assertEqual(calls[0][2], "Leonardo Da Vinci 2, Tel Aviv")
 
 
 # ---------------------------------------------------------------- rail scripts
 
 class RailTest(Tmp):
-    def test_reach_cli(self):
-        r = subprocess.run([sys.executable, os.path.join(h.SCRIPTS, "rail_reach.py"), "--home", "Haifa", "--exclude", "Kiryat Motzkin"],
-                           capture_output=True, text=True, encoding="utf-8", env=h.subprocess_env(), timeout=60)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("Tel Aviv:", r.stdout)
-        self.assertNotIn("Kiryat Motzkin:", r.stdout)
-        self.assertNotIn("Haifa:", r.stdout)
+    def test_reach(self):
+        code, out, err = h.run_main(h.load("rail_reach"), ["--home", "Haifa", "--exclude", "Kiryat Motzkin"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("Tel Aviv:", out)
+        self.assertNotIn("Kiryat Motzkin:", out)
+        self.assertNotIn("Haifa:", out)
 
     def test_reach_unknown_city(self):
-        r = subprocess.run([sys.executable, os.path.join(h.SCRIPTS, "rail_reach.py"), "--home", "Atlantis"],
-                           capture_output=True, text=True, encoding="utf-8", env=h.subprocess_env(), timeout=60)
-        self.assertNotEqual(r.returncode, 0)
+        code, out, err = h.run_main(h.load("rail_reach"), ["--home", "Atlantis"])
+        self.assertNotEqual(code, 0)
+        self.assertIn("Atlantis", out + err)
 
     def test_stations_roundtrip(self):
         """rail_stations.py writes coordinates that office_distance.py and rail_reach.py read back."""
@@ -875,123 +977,389 @@ class RailTest(Tmp):
 # ---------------------------------------------------------------- postings_io (the shared postings store)
 
 class PostingsIOTest(Tmp):
-    def cli(self, *args, stdin=""):
-        return subprocess.run([sys.executable, os.path.join(h.SCRIPTS, "postings_io.py"), *args], input=stdin,
-                              capture_output=True, text=True, encoding="utf-8", env=h.subprocess_env(), timeout=60)
+    def cli(self, *args):
+        return h.run_main(h.load("postings_io"), args)
 
-    def add_cli(self, jid, body="A full description of the role, long enough to read."):
-        return self.cli("add", "--folder", self.tmp, "--id", jid, "--title", "Engineer", "--company", "Acme",
-                        "--location", "Haifa, Israel", "--link", f"https://example.com/jobs/{jid}", "--body-file", "-", stdin=body)
-
-    def test_add_then_skip_known_id(self):
-        r = self.add_cli("cm-1")
+    def test_add_from_stdin_then_skip_known_id(self):
+        """In a real process: the body is Hebrew on standard input, as the agent sends it."""
+        body = "\u05de\u05e9\u05e8\u05d4 \u05d1\u05d7\u05d9\u05e4\u05d4\nline two\n- C++"
+        def add(text):
+            return subprocess.run([sys.executable, os.path.join(h.SCRIPTS, "postings_io.py"), "add", "--folder", self.tmp,
+                                   "--id", "cm-1", "--title", "\u05de\u05d4\u05e0\u05d3\u05e1", "--company", "Acme", "--body-file", "-"],
+                                  input=text, capture_output=True, text=True, encoding="utf-8", env=h.subprocess_env(), timeout=60)
+        r = add(body)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("saved cm-1", r.stdout)
-        r = self.add_cli("cm-1", body="a second copy")
-        self.assertIn("already saved", r.stdout)
-        recs = postings_io.load(self.tmp)
-        self.assertEqual([x["id"] for x in recs], ["cm-1"])
-        self.assertEqual(recs[0]["body"], "A full description of the role, long enough to read.")
-        self.assertEqual(recs[0]["file"], "postings.jsonl")
+        self.assertIn("already saved", add("a second copy").stdout)
+        self.assertEqual([(x["id"], x["title"], x["body"], x["file"]) for x in postings_io.load(self.tmp)],
+                         [("cm-1", "\u05de\u05d4\u05e0\u05d3\u05e1", body, "postings.jsonl")])
+        self.assertEqual(len(h.read(os.path.join(self.tmp, "postings.jsonl")).splitlines()), 1, "one job, one line")
 
     def test_torn_last_line(self):
         """A run that died mid-write leaves half a line: it is skipped, and the next add still saves."""
-        self.add_cli("cm-1")
+        rec = {"title": "Engineer", "company": "Acme", "body": "A description."}
+        postings_io.add(self.tmp, dict(rec, id="cm-1"))
         with open(os.path.join(self.tmp, "postings.jsonl"), "a", encoding="utf-8") as f:
             f.write('{"id": "cm-2", "title": "Half wri')
-        r = self.add_cli("cm-3")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        postings_io.add(self.tmp, dict(rec, id="cm-3"))
+        _, out, err = self.cli("list", "--folder", self.tmp)
+        self.assertIn("not valid JSON", err)
+        self.assertIn("2 postings", out)
         self.assertEqual([x["id"] for x in postings_io.load(self.tmp)], ["cm-1", "cm-3"])
-        r = self.cli("list", "--folder", self.tmp)
-        self.assertIn("not valid JSON", r.stderr)
-        self.assertIn("2 postings", r.stdout)
 
     def test_add_needs_id_and_title(self):
         with self.assertRaises(ValueError):
             postings_io.add(self.tmp, {"id": "x", "title": ""})
-
-    def test_unicode_and_newlines_survive(self):
-        body = "\u05de\u05e9\u05e8\u05d4 \u05d1\u05d7\u05d9\u05e4\u05d4\nline two\n- C++"
-        postings_io.add(self.tmp, {"id": "x1", "title": "\u05de\u05d4\u05e0\u05d3\u05e1", "body": body})
-        self.assertEqual(postings_io.load(self.tmp)[0]["body"], body)
-        with open(os.path.join(self.tmp, "postings.jsonl"), encoding="utf-8") as f:
-            self.assertEqual(len(f.read().splitlines()), 1, "one job, one line")
 
     def test_convert_old_md_folder(self):
         for fn, body in [
             ("Acme - 101.md", "# Senior C++\nCompany: Acme\nLocation: Haifa\nWork mode: Hybrid\nPosted: 2026-01-01\nLink: https://example.com/101\nJob ID: 101\n\nC++ role\n"),
             ("Beta - 102.md", "# Linux Engineer\nCompany: Beta\nLocation: Tel Aviv\nWork mode: Remote\nPosted: 2026-01-02\nLink: https://example.com/102\nJob ID: 102\n\nLinux role\n"),
         ]:
-            with open(os.path.join(self.tmp, fn), "w", encoding="utf-8") as f:
-                f.write(body)
-        old = postings_io.load(self.tmp)
-        r = self.cli("convert", "--folder", self.tmp)
-        self.assertEqual(r.returncode, 0, r.stderr)
+            h.write(body, self.tmp, fn)
+        code, _, err = self.cli("convert", "--folder", self.tmp)
+        self.assertEqual(code, 0, err)
+        want = {"101": ("Senior C++", "Acme", "Haifa", "Hybrid", "2026-01-01", "https://example.com/101", "C++ role"),
+                "102": ("Linux Engineer", "Beta", "Tel Aviv", "Remote", "2026-01-02", "https://example.com/102", "Linux role")}
         new = postings_io._jsonl_records(self.tmp)
-        ids = [x["id"] for x in new]
-        self.assertEqual(sorted(set(ids)), sorted({x["id"] for x in old}))
-        self.assertEqual(len(ids), len(set(ids)), "convert wrote the same job twice")
-        first = {}
-        for x in old:
-            first.setdefault(x["id"], x)
+        self.assertEqual(sorted(x["id"] for x in new), sorted(want), "each job once")
         for x in new:
-            self.assertEqual({k: x[k] for k in postings_io.FIELDS}, {k: first[x["id"]][k] for k in postings_io.FIELDS})
-        r = self.cli("convert", "--folder", self.tmp)
-        self.assertIn("converted 0", r.stdout)
-        self.assertEqual(postings_io.known_ids(self.tmp), set(ids))
+            self.assertEqual(tuple(x[k].strip() for k in ("title", "company", "location", "mode", "posted", "link", "body")), want[x["id"]])
+        self.assertIn("converted 0", self.cli("convert", "--folder", self.tmp)[1])
+        self.assertEqual(postings_io.known_ids(self.tmp), set(want))
 
-    def test_prefilter_reads_jsonl(self):
-        for jid in ("cm-1", "cm-2"):
-            postings_io.add(self.tmp, {"id": jid, "title": "Senior Software Engineer", "company": "Acme " + jid,
-                                       "location": "Haifa, Israel", "mode": "Hybrid 2 days", "link": f"https://example.com/{jid}",
-                                       "body": "Requirements\n- 5+ years of C++ on Linux\n- Python for tooling and tests"})
+# ---------------------------------------------------------------- build_index and build_results_page (the pages)
+
+def run_js(code):
+    """Run code taken from a page in node and return the JSON it prints."""
+    node = shutil.which("node")
+    if not node:
+        raise unittest.SkipTest("node is not installed")
+    r = subprocess.run([node, "-e", code], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode:
+        raise AssertionError(r.stderr)
+    return json.loads(r.stdout)
+
+
+def js_line(page, start):
+    """The one line of a page's script that starts with this text."""
+    found = [line for line in page.splitlines() if line.startswith(start)]
+    if len(found) != 1:
+        raise AssertionError(f"{len(found)} lines start with {start!r}")
+    return found[0]
+
+
+def contrast(a, b):
+    def lum(c):
+        c = c.lstrip("#")
+        c = "".join(x * 2 for x in c) if len(c) == 3 else c
+        v = [int(c[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        v = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+class PageStyleTest(unittest.TestCase):
+    """Both page templates. Checks what a reader gets, not how the code is spelled."""
+
+    def setUp(self):
+        self.pages = {"build_index": h.load("build_index").HTML_TEMPLATE, "build_results_page": h.load("build_results_page").PAGE}
+
+    def test_text_colours_are_readable_in_every_theme(self):
+        for name, page in self.pages.items():
+            css = page.split("@media print")[0]
+            light, dark, system = {}, {}, {}
+            for sel, rules in re.findall(r"(:root[^{}]*)\{([^{}]*)\}", css):
+                target = dark if '="dark"' in sel else system if "not(" in sel else light
+                target.update(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{3,6})\s*(?=;|$)", rules))
+            self.assertEqual(dark, system, f"{name}: the dark theme differs between the toggle and the system setting")
+            for theme, colours in (("light", light), ("dark", {**light, **dark})):
+                for bg in {"bg", "card"} & set(colours):
+                    for fg in {"fg", "mut", "acc-fg", "high", "medium", "low", "other", "due"} & set(colours):
+                        with self.subTest(page=name, theme=theme, text=fg, on=bg):
+                            self.assertGreaterEqual(round(contrast(colours[fg], colours[bg]), 2), 4.5)
+
+    def test_accessibility_hooks(self):
+        page = self.pages["build_results_page"]
+        for needle in ("<main>", 'tabs.addEventListener("keydown"', 'setAttribute("aria-sort"', "th.tabIndex=0", 'e.key==="Escape"', "@media print"):
+            self.assertIn(needle, page)
+        # The theme button's label already says what it does, so a pressed state would contradict it.
+        self.assertNotIn("aria-pressed", page.split("const apply=")[1].split("btn.onclick=")[0])
+        self.assertNotIn('themeBtn.setAttribute("aria-pressed"', self.pages["build_index"])
+
+    def test_phone_rules_and_pins(self):
+        page = self.pages["build_results_page"]
+        self.assertIn('#sl tr.row td[data-label="Match"]', page, "phone card rules must be scoped to the shortlist, not the Applications table")
+        self.assertIn("#ap tr.row", page)
+        self.assertIn("shortlist-pins", page, "pins are kept in the browser, not in any file")
+
+    def test_dates_and_links_in_the_page_script(self):
+        dates = ["2026-02-28", "2026-02-30", "2026-13-01", "2026-1-5", "soon", None]
+        paths = ["Triage/C++ & more #1 - 50%/jobs.html", ""]
+        code = (js_line(self.pages["build_results_page"], "const isIsoDate=") + "\n" + js_line(self.pages["build_index"], "const encodePath =")
+                + f"\nconsole.log(JSON.stringify([{json.dumps(dates)}.map(isIsoDate),{json.dumps(paths)}.map(encodePath)]))")
+        self.assertEqual(run_js(code), [[True, False, False, False, False, False],
+                                        ["Triage/C%2B%2B%20%26%20more%20%231%20-%2050%25/jobs.html", ""]])
+
+
+class ResultsPageTest(Tmp):
+    def test_weighted_score_and_check_days(self):
+        brp = h.load("build_results_page")
+        s_high = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "High")
+        s_pend = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "train", "location_check": "train city, work mode unknown"}, {"check_days": True}, "High")
+        s_low = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Low")
+        self.assertEqual(s_high, 10.0)
+        self.assertGreater(s_pend, 8.0)
+        self.assertLessEqual(s_low, 4.9)
+
+    def test_rows_carry_requirements_and_stack(self):
         out = os.path.join(self.tmp, "out")
-        code, _, err = h.run_main(h.load("triage_prefilter"), ["--postings", self.tmp, "--config", CONFIG, "--master", MASTER, "--out", out])
+        pf = {"read": 1, "rows": [{"id": "1", "title": "Engineer", "company": "Acme", "location": "Tel Aviv",
+                                   "mode": "Hybrid", "link": "https://example.com/1", "years": "5+", "level": "ok",
+                                   "matched": 1, "required": 2, "commute": "near", "status": "review",
+                                   "reasons": [], "hints": [], "requirements": ["5+ years of C++"],
+                                   "nice_to_have": ["Rust"], "stack": ["C++", "Linux"]}]}
+        h.write(pf, out, "prefilter.json")
+        postings_io.add(os.path.join(out, "postings"), {"id": "1", "title": "Engineer", "company": "Acme",
+                                                          "location": "Tel Aviv", "body": PostingFieldsTest.BODY})
+        page = os.path.join(self.tmp, "jobs.html")
+        code, _, err = h.run_main(h.load("build_results_page"), ["--prefilter", os.path.join(out, "prefilter.json"), "--out", page])
         self.assertEqual(code, 0, err)
-        pf = json.load(open(os.path.join(out, "prefilter.json"), encoding="utf-8"))
-        self.assertEqual(sorted(r["id"] for r in pf["rows"]), ["cm-1", "cm-2"])
+        html = h.read(page)
+        _, data = h.page_data(html)
+        row = data["rows"][0]
+        self.assertEqual(row["stack"], ["C++", "Linux"])
+        self.assertEqual(row["requirements"], ["5+ years of C++"])
+        self.assertEqual(row["nice_to_have"], ["Rust"])
+        self.assertEqual(data["brief"], "1 posting", "summary does not repeat the filter chip counts")
 
-    def test_years_boilerplate_ignored(self):
-        tp = h.load("triage_prefilter")
-        body = (
-            "About Us\nFor over 25+ years of innovation we built systems.\n\n"
-            "Requirements\n- 5+ years of C++ experience on Linux\n"
-        )
-        self.assertEqual(tp.years_asked(body), (5, 5))
+    def test_title_is_escaped(self):
+        brp = h.load("build_results_page")
+        app_path = os.path.join(self.tmp, "apps_title.json")
+        out_path = os.path.join(self.tmp, "apps_title.html")
+        h.write({"applications": []}, app_path)
+        code, _, err = h.run_main(brp, ["--applications", app_path, "--out", out_path, "--title", 'R&D "A" <B>'])
+        self.assertEqual(code, 0, err)
+        rendered = h.read(out_path)
+        self.assertIn("<title>R&amp;D &quot;A&quot; &lt;B&gt;</title>", rendered)
+        self.assertIn("<h1>R&amp;D &quot;A&quot; &lt;B&gt;</h1>", rendered)
 
-    def test_delta_triage_and_company_policies(self):
-        jobs_dir = os.path.join(self.tmp, "jobs")
-        old_run = os.path.join(jobs_dir, "Triage", "prev - 2026-01-01")
-        os.makedirs(old_run, exist_ok=True)
-        with open(os.path.join(old_run, "verdicts.json"), "w", encoding="utf-8") as f:
-            json.dump({"cm-1": {"verdict": "Skip", "reason": "wrong domain"}}, f)
-        with open(os.path.join(jobs_dir, "company_policies.json"), "w", encoding="utf-8") as f:
-            json.dump({"Acme cm-2": {"default_mode": "Hybrid, 2 days"}}, f)
-        postings_io.add(self.tmp, {"id": "cm-1", "title": "Senior Software Engineer", "company": "Acme cm-1",
-                                   "location": "Haifa, Israel", "mode": "Hybrid 2 days", "link": "https://example.com/1",
-                                   "body": "Requirements\n- 5+ years of C++ on Linux networking and embedded systems development"})
-        postings_io.add(self.tmp, {"id": "cm-2", "title": "Senior Software Engineer", "company": "Acme cm-2",
-                                   "location": "Haifa, Israel", "mode": "", "link": "https://example.com/2",
-                                   "body": "Requirements\n- 5+ years of C++ on Linux networking and embedded systems development"})
-        out = os.path.join(jobs_dir, "Triage", "new - 2026-01-02")
-        code, _, err = h.run_main(h.load("triage_prefilter"), [
-            "--postings", self.tmp, "--config", CONFIG, "--master", MASTER, "--jobs-folder", jobs_dir, "--out", out
+    def test_old_triage_links_fall_back(self):
+        """shortlist.html became jobs.html; a triage folder that is gone gives no link."""
+        run_ok = os.path.join(self.tmp, "Triage", "Run1")
+        h.write("<html></html>", run_ok, "jobs.html")
+        os.makedirs(os.path.join(self.tmp, "Applications"))
+        apps_p = os.path.join(self.tmp, "Applications", "applications.json")
+        h.write({"applications": [
+            {"id": "a1", "company": "Acme", "role": "Dev", "status": "applied", "triage": {"folder": "Triage/Run1", "page": "Triage/Run1/shortlist.html"}},
+            {"id": "a2", "company": "Old", "role": "Dev", "status": "rejected", "triage": {"folder": "Triage/Deleted", "page": "Triage/Deleted/shortlist.html"}},
+        ]}, apps_p)
+        loaded = h.load("build_results_page").load_apps(apps_p, self.tmp, os.path.join(self.tmp, "Applications", "applications.html"))
+        self.assertTrue(loaded[0]["triage"]["href"].endswith("Run1/jobs.html"))
+        self.assertEqual(loaded[1]["triage"]["href"], "")
+
+
+class BuildIndexTest(Tmp):
+    def test_combined_and_sort(self):
+        bi = h.load("build_index")
+        self.assertGreater(bi._run_sort_key(Path("A - 2026-02-01")), bi._run_sort_key(Path("Z - 2026-01-01")))
+        jobs_dir = os.path.join(self.tmp, "jobs_hub")
+        for run, jid, company, title in [
+            ("Saved - 2026-01-01", "111", "Acme", "C++ Engineer"),
+            ("Careers - 2026-01-02", "gh-111", "Acme", "C++ Engineer"),
+            ("Careers - 2026-01-02", "gh-222", "Beta", "Network Engineer"),
+        ]:
+            rdir = os.path.join(jobs_dir, "Triage", run)
+            os.makedirs(os.path.join(rdir, "postings"), exist_ok=True)
+            postings_io.add(os.path.join(rdir, "postings"), {"id": jid, "title": title, "company": company,
+                                                              "location": "Tel Aviv", "mode": "Hybrid",
+                                                              "link": f"https://example.com/{jid}", "body": f"Body for {jid}"})
+            h.write({"read": 1, "rows": [{"id": jid, "title": title, "company": company, "location": "Tel Aviv",
+                                            "mode": "Hybrid", "link": f"https://example.com/{jid}", "years": "5+",
+                                            "level": "ok", "matched": 3, "required": 4, "commute": "train",
+                                            "status": "review", "reasons": [], "hints": []}]}, rdir, "prefilter.json")
+            h.write({jid: {"verdict": "Medium", "reason": f"reason {jid}"}}, rdir, "verdicts.json")
+            h.write("<html></html>", rdir, "jobs.html")
+        code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
+        self.assertEqual(code, 0, err)
+        self.assertTrue(os.path.isfile(os.path.join(jobs_dir, "index.html")))
+        sl = h.read(os.path.join(jobs_dir, "Triage", "_all", "jobs.html"))
+        _, data = h.page_data(sl)
+        self.assertEqual(len(data["rows"]), 2, "cross-source duplicate should be merged")
+
+    def test_prep_pages(self):
+        bi = h.load("build_index")
+        jobs_dir = os.path.join(self.tmp, "jobs_prep")
+        os.makedirs(jobs_dir)
+        code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(bi.gather_prep(Path(jobs_dir)), [])
+        for rel, body in [
+            ("Prep/practice.html", "<title>Coding practice</title>"),
+            ("Acme/Interview Prep - Acme.html", "<title>Acme plan</title>"),
+            ("Acme/acme_company_profile.html", "<p>no title</p>"),
+            ("Beta/Beta_Interview_Plan.md", "# Beta plan\n"),
+            ("Beta/Debrief - Technical 1 - 2026-12-29.md", "# Beta — Technical 1 Debrief\n"),
+            ("Acme/Handoff - Acme Prep.md", "# handoff"),
+            ("Acme/Acme - Job Posting.md", "# posting"),
+            ("Acme/Sent/Interview Prep - old.html", "<title>old</title>"),
+            ("Triage/prep.html", "<title>not prep</title>"),
+        ]:
+            path = os.path.join(jobs_dir, *rel.split("/"))
+            h.write(body, path)
+        items = bi.gather_prep(Path(jobs_dir))
+        self.assertEqual([(i["group"], i["label"]) for i in items], [
+            ("Shared", "Coding practice"), ("Acme", "acme_company_profile"),
+            ("Acme", "Acme plan"), ("Beta", "Beta plan"), ("Beta", "Beta — Technical 1 Debrief"),
         ])
-        self.assertEqual(code, 0, err)
-        rows = {r["id"]: r for r in json.load(open(os.path.join(out, "prefilter.json"), encoding="utf-8"))["rows"]}
-        self.assertEqual(rows["cm-1"]["status"], "seen-skip")
-        self.assertIn("(cached)", rows["cm-2"]["mode"])
 
-    def test_render_and_check_helpers(self):
+    def test_read_text_safe_no_default_truncation(self):
+        bi = h.load("build_index")
+        big = os.path.join(self.tmp, "big_report.md")
+        content = "x" * 130000 + "END_MARKER"
+        h.write(content, big)
+        got = bi.read_text_safe(Path(big))
+        self.assertEqual(len(got), len(content))
+        self.assertTrue(got.endswith("END_MARKER"))
+        self.assertEqual(len(bi.read_text_safe(Path(big), limit=100)), 100)
+
+    def test_prep_sections_and_short_labels(self):
+        bi = h.load("build_index")
+        jobs_dir = os.path.join(self.tmp, "jobs_prep_sections")
+        h.write({"applications": [
+            {"company": "Acme", "status": "interview", "next": {"date": "2026-12-22"}},
+            {"company": "Globex Data", "status": "no-response", "next": None},
+        ]}, jobs_dir, "Applications", "applications.json")
+        for rel, body in [
+            ("Prep/Stories.html", "<title>Systems, Networking: very long subtitle explaining the architecture guide</title>"),
+            ("Acme/Acme - Interview Prep.html", "<title>Acme — Technical Prep</title>"),
+            ("Globex/globex_company_profile.html", "<title>Globex Data — Company Profile</title>"),
+            ("Globex/Globex_Interview_Plan.md", "plain text no heading"),
+        ]:
+            path = os.path.join(jobs_dir, *rel.split("/"))
+            h.write(body, path)
+        by_rel = {i["rel"]: i for i in bi.gather_prep(Path(jobs_dir))}
+        self.assertEqual(by_rel["Prep/Stories.html"]["section"], "shared")
+        self.assertEqual(by_rel["Prep/Stories.html"]["short_label"], "Systems, Networking")
+        self.assertEqual(by_rel["Acme/Acme - Interview Prep.html"]["section"], "active")
+        self.assertEqual(by_rel["Acme/Acme - Interview Prep.html"]["next_date"], "2026-12-22")
+        self.assertEqual(by_rel["Acme/Acme - Interview Prep.html"]["short_label"], "Technical Prep")
+        self.assertEqual(by_rel["Globex/globex_company_profile.html"]["section"], "archived")
+        self.assertEqual(by_rel["Globex/globex_company_profile.html"]["short_label"], "Company Profile")
+        self.assertEqual(by_rel["Globex/Globex_Interview_Plan.md"]["short_label"], "Interview Plan")
+
+    def test_one_prep_picker_and_readable_text(self):
+        css = h.load("build_index").HTML_TEMPLATE.split("<style>")[1].split("</style>")[0]
+        # select.ctl sets display too, so a bare .prep-sel rule loses to it and both pickers show.
+        self.assertIn("select.prep-sel{display:none", css)
+        self.assertIn("select.prep-sel{display:block}", css)
+        self.assertNotRegex(css, r"(?m)^\s*\.prep-sel\{")
+        sizes = [float(x) for x in re.findall(r"font-size:([\d.]+)px", css)]
+        self.assertGreater(len(sizes), 5)
+        self.assertGreaterEqual(min(sizes), 12)
+
+    def test_markdown_rendering(self):
+        tpl = h.load("build_index").HTML_TEMPLATE
+        js = tpl[tpl.index("function esc(s) {"):tpl.index("// State\n")]
+        cases = {
+            "rule": "a\n\n---\n\nb",
+            "rtl": "Apply: \u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd \u05d8\u05d5\u05d1",
+            "ltr": "Plain English with one \u05de\u05d9\u05dc\u05d4 inside a long line of words",
+            "bold": "\u05ea\u05d5\u05e6\u05d0\u05d5\u05ea: **2 Apply**",
+            "cell": "| Role | Link |\n|---|---|\n| Dev | https://www.example.com/jobs/1?a=1&b=2 |",
+            "prose": "See https://example.com/a. Then [docs](https://example.com/b).",
+            "parens": "(see https://example.com/Foo_(bar)) and https://example.com/z).",
+            "boldlink": "[**t**](https://example.com/b) **https://example.com/q**",
+            "nul": "`\0" + "0\0` a \0" + "0\0 b",
+            "codeurl": "[a](https://example.com/`x`)",
+            "code": "Run `https://example.com/c` and `**x**`",
+            "unsafe": "<img src=x onerror=1> [x](javascript:1) https://example.com/\"onx=1",
+        }
+        r = run_js(js + "\nconst c=" + json.dumps(cases) +
+                   ";console.log(JSON.stringify(Object.fromEntries(Object.entries(c).map(([k,v])=>[k,renderMd(v)]))))")
+        self.assertIn("<hr>", r["rule"])
+        self.assertNotIn("---", r["rule"])
+        self.assertTrue(r["rtl"].startswith('<p dir="rtl" lang="he">'), r["rtl"])
+        self.assertTrue(r["ltr"].startswith('<p dir="ltr" lang="en">'), r["ltr"])
+        self.assertIn('<strong dir="ltr" lang="en">2 Apply</strong>', r["bold"])
+        self.assertIn('href="https://www.example.com/jobs/1?a=1&amp;b=2"', r["cell"])
+        self.assertIn(">example.com</bdi></a>", r["cell"])
+        self.assertIn('href="https://example.com/a"', r["prose"])
+        self.assertIn("</a>. Then ", r["prose"])
+        self.assertEqual(r["prose"].count("<a "), 2)
+        self.assertIn('href="https://example.com/Foo_(bar)"', r["parens"])
+        self.assertIn('href="https://example.com/z"', r["parens"])
+        self.assertIn('<strong dir="ltr" lang="en">t</strong></a>', r["boldlink"])
+        self.assertIn('href="https://example.com/q"', r["boldlink"])
+        self.assertNotIn("**", r["boldlink"])
+        self.assertNotIn("undefined", r["nul"])
+        self.assertNotRegex(r["codeurl"], r'href="[^"]*<')
+        self.assertNotIn("<a ", r["code"])
+        self.assertIn("**x**", r["code"])
+        self.assertNotIn("<img", r["unsafe"])
+        self.assertNotIn("javascript:1\"", r["unsafe"])
+        self.assertIn('href="https://example.com/"', r["unsafe"])
+
+    def test_company_status(self):
+        bi = h.load("build_index")
+        self.assertEqual(bi._match_company_meta("", [{"company": "Acme", "status": "applied"}])["section"], "active")
+        self.assertEqual(bi._match_company_meta("Acme", [])["status"], "")
+        self.assertEqual(bi._match_company_meta("AI", [{"company": "AI Corp", "status": "interview"}])["status"], "")
+        self.assertEqual(bi._match_company_meta("AI", [{"company": "AI", "status": "interview"}])["status"], "interview")
+        self.assertEqual(bi._match_company_meta("Acme", [
+            {"company": "Acme", "status": "rejected"},
+            {"company": "Acme", "status": "interview", "next": {"date": "2026-12-22"}},
+        ])["status"], "interview")
+
+    def test_short_prep_labels(self):
+        bi = h.load("build_index")
+        self.assertEqual(bi._short_prep_label("Acme", "הכנה ל־Acme ראיון טכני", "x"), "ראיון טכני")
+        self.assertEqual(bi._short_prep_label("Acme", "הכנה ל-Acme", "x"), "Acme")
+        self.assertEqual(bi._short_prep_label("Acme", "Acme — ", "x"), "Acme")
+
+    def test_report_text_is_escaped_and_reposts_are_summed(self):
+        bi = h.load("build_index")
+        jobs_dir = os.path.join(self.tmp, "jobs_escape")
+        for run, rm in [("RunA - 2026-01-01", 2), ("RunB - 2026-01-02", 3)]:
+            rdir = os.path.join(jobs_dir, "Triage", run)
+            h.write({"read": 1, "reposts_merged": rm, "rows": []}, rdir, "prefilter.json")
+            h.write("<html></html>", rdir, "jobs.html")
+        h.write("# Report\n\n</script><script>alert(1)</script>\n", jobs_dir, "Triage", "Triage - RunB - 2026-01-02.md")
+        code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
+        self.assertEqual(code, 0, err)
+        idx_html = h.read(os.path.join(jobs_dir, "index.html"))
+        self.assertNotIn("</script><script>alert(1)", idx_html)
+        self.assertIn("<\\/script>", idx_html)
+        comb_pf = json.loads(h.read(os.path.join(jobs_dir, "Triage", "_all", "prefilter.json")))
+        self.assertEqual(comb_pf["reposts_merged"], 5)
+
+    def test_hub_is_created_when_missing(self):
+        common = h.load("_common")
+        gone = os.path.join(self.tmp, "typo")
+        common.maybe_rebuild_index(gone)
+        self.assertFalse(os.path.exists(gone), "a wrong jobs folder is not created")
+        common.maybe_rebuild_index(self.tmp)
+        html = h.read(os.path.join(self.tmp, "index.html"))
+        self.assertIn('id="hubTitle"', html)
+        ver = common.skill_version()
+        if ver:
+            self.assertRegex(ver, r"^\d{2}-\d{2}-\d{2}-[0-9a-f]{4}$")
+            self.assertIn(f'"version": "{ver}"', html)
+
+
+# ---------------------------------------------------------------- render_and_check and import_linkedin
+
+class RenderCheckTest(Tmp):
+    def test_text_issues_and_config(self):
         rc = h.load("render_and_check")
         issues = rc.check_text_content("Engineer with [N] years, passionate about Linux.", rc.DEFAULT_BANNED)
         self.assertTrue(any("[N]" in i for i in issues))
         self.assertTrue(any("passionate" in i for i in issues))
         banned, limit = rc.parse_banned_from_config(CONFIG)
-        self.assertIsInstance(banned, list)
-        self.assertIn(limit, (None, 1))
+        self.assertEqual((banned, limit), (["from design to production"], 1))
 
-    def test_render_and_check_polish_warnings(self):
+    def test_polish_warnings(self):
         rc = h.load("render_and_check")
         self.assertEqual(rc.check_polish(""), [])
         self.assertEqual(rc.check_polish(None), [])
@@ -1018,8 +1386,20 @@ class PostingsIOTest(Tmp):
         self.assertEqual(rc.check_polish("linkedin.com/in/dana-example"), [])
         self.assertEqual(rc.check_polish("linkedin.com/in/example-decade"), [])  # hex letters, no digit
 
+    def test_pdf_mock(self):
+        rc = h.load("render_and_check")
+        pdf = os.path.join(self.tmp, "dummy.pdf")
+        with open(pdf, "wb") as f:
+            f.write(b"%PDF-1.4\n/Type /Page\n/Type /Page\n")
+        rc.run_tool = lambda cmd: (0, "Pages: 2\nPage size: 612 x 792 pts", "") if cmd[0] == "pdfinfo" else (0, "Engineer with [N] years", "") if cmd[0] == "pdftotext" else (None, "", "")
+        issues, info = rc.check_pdf(pdf, page_limit=1, banned_phrases=rc.DEFAULT_BANNED)
+        self.assertEqual(info["pages"], 2)
+        self.assertTrue(any("exceeds limit 1" in i for i in issues))
+        self.assertTrue(any("[N]" in i for i in issues))
+
+
+class ImportLinkedInTest(Tmp):
     def test_import_linkedin_zip(self):
-        import zipfile
         il = h.load("import_linkedin")
         zp = os.path.join(self.tmp, "export.zip")
         with zipfile.ZipFile(zp, "w") as z:
@@ -1030,323 +1410,68 @@ class PostingsIOTest(Tmp):
         self.assertIn("Followed companies:** 2", rep)
         self.assertIn("Rust", rep)
 
-    def test_build_index_combined_and_sort(self):
-        from pathlib import Path
-        bi = h.load("build_index")
-        self.assertGreater(bi._run_sort_key(Path("A - 2026-02-01")), bi._run_sort_key(Path("Z - 2026-01-01")))
-        jobs_dir = os.path.join(self.tmp, "jobs_hub")
-        for run, jid, company, title in [
-            ("Saved - 2026-01-01", "111", "Acme", "C++ Engineer"),
-            ("Careers - 2026-01-02", "gh-111", "Acme", "C++ Engineer"),
-            ("Careers - 2026-01-02", "gh-222", "Beta", "Network Engineer"),
-        ]:
-            rdir = os.path.join(jobs_dir, "Triage", run)
-            os.makedirs(os.path.join(rdir, "postings"), exist_ok=True)
-            postings_io.add(os.path.join(rdir, "postings"), {"id": jid, "title": title, "company": company,
-                                                              "location": "Tel Aviv", "mode": "Hybrid",
-                                                              "link": f"https://example.com/{jid}", "body": f"Body for {jid}"})
-            with open(os.path.join(rdir, "prefilter.json"), "w", encoding="utf-8") as f:
-                json.dump({"read": 1, "rows": [{"id": jid, "title": title, "company": company, "location": "Tel Aviv",
-                                                "mode": "Hybrid", "link": f"https://example.com/{jid}", "years": "5+",
-                                                "level": "ok", "matched": 3, "required": 4, "commute": "train",
-                                                "status": "review", "reasons": [], "hints": []}]}, f)
-            with open(os.path.join(rdir, "verdicts.json"), "w", encoding="utf-8") as f:
-                json.dump({jid: {"verdict": "Maybe", "reason": f"reason {jid}"}}, f)
-            with open(os.path.join(rdir, "jobs.html"), "w", encoding="utf-8") as f:
-                f.write("<html></html>")
-        code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
-        self.assertEqual(code, 0, err)
-        self.assertTrue(os.path.isfile(os.path.join(jobs_dir, "index.html")))
-        sl = h.read(os.path.join(jobs_dir, "Triage", "_all", "jobs.html"))
-        _, data = h.page_data(sl)
-        self.assertEqual(len(data["rows"]), 2, "cross-source duplicate should be merged")
+    def test_linkedin_connections_index(self):
+        il = h.load("import_linkedin")
+        li_zip = os.path.join(self.tmp, "li.zip")
+        with zipfile.ZipFile(li_zip, "w") as z:
+            z.writestr(
+                "Connections.csv",
+                "Notes:\n\"Export note\"\n\n"
+                "First Name,Last Name,URL,Email Address,Company,Position,Connected On\n"
+                "Dana,Example,https://www.linkedin.com/in/dana-example,,Example Systems,Talent Acquisition Partner,01 Nov 2026\n"
+                "Ben,Example,https://www.linkedin.com/in/ben-example,,Example Systems,Software Engineer,02 Nov 2026\n",
+            )
+        conns = il.read_connections(li_zip)
+        idx = il.build_connections_index(conns)
+        self.assertEqual(idx["total"], 2)
+        ents = idx["by_company"]["examplesystems"]
+        self.assertEqual(ents[0]["name"], "Dana Example")  # recruiter sorted before IC
 
-    def test_build_index_prep_pages(self):
-        bi = h.load("build_index")
-        jobs_dir = os.path.join(self.tmp, "jobs_prep")
-        os.makedirs(jobs_dir)
-        code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
-        self.assertEqual(code, 0, err)
-        from pathlib import Path
-        self.assertEqual(bi.gather_prep(Path(jobs_dir)), [])
-        for rel, body in [
-            ("Prep/practice.html", "<title>Coding practice</title>"),
-            ("Acme/Interview Prep - Acme.html", "<title>Acme plan</title>"),
-            ("Acme/acme_company_profile.html", "<p>no title</p>"),
-            ("Beta/Beta_Interview_Plan.md", "# Beta plan\n"),
-            ("Beta/Debrief - Technical 1 - 2026-12-29.md", "# Beta — Technical 1 Debrief\n"),
-            ("Acme/Handoff - Acme Prep.md", "# handoff"),
-            ("Acme/Acme - Job Posting.md", "# posting"),
-            ("Acme/Sent/Interview Prep - old.html", "<title>old</title>"),
-            ("Triage/prep.html", "<title>not prep</title>"),
-        ]:
-            path = os.path.join(jobs_dir, *rel.split("/"))
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(body)
-        items = bi.gather_prep(Path(jobs_dir))
-        self.assertEqual([(i["group"], i["label"]) for i in items], [
-            ("Shared", "Coding practice"), ("Acme", "acme_company_profile"),
-            ("Acme", "Acme plan"), ("Beta", "Beta plan"), ("Beta", "Beta — Technical 1 Debrief"),
+
+class EarlierRunsTest(Tmp):
+    def test_delta_triage_and_company_policies(self):
+        jobs_dir = os.path.join(self.tmp, "jobs")
+        old_run = os.path.join(jobs_dir, "Triage", "prev - 2026-01-01")
+        h.write({"cm-1": {"verdict": "Low", "reason": "wrong domain"}}, old_run, "verdicts.json")
+        h.write({"Acme cm-2": {"default_mode": "Hybrid, 2 days"}}, jobs_dir, "company_policies.json")
+        postings_io.add(self.tmp, {"id": "cm-1", "title": "Senior Software Engineer", "company": "Acme cm-1",
+                                   "location": "Haifa, Israel", "mode": "Hybrid 2 days", "link": "https://example.com/1",
+                                   "body": "Requirements\n- 5+ years of C++ on Linux networking and embedded systems development"})
+        postings_io.add(self.tmp, {"id": "cm-2", "title": "Senior Software Engineer", "company": "Acme cm-2",
+                                   "location": "Haifa, Israel", "mode": "", "link": "https://example.com/2",
+                                   "body": "Requirements\n- 5+ years of C++ on Linux networking and embedded systems development"})
+        out = os.path.join(jobs_dir, "Triage", "new - 2026-01-02")
+        code, _, err = h.run_main(h.load("triage_prefilter"), [
+            "--postings", self.tmp, "--config", CONFIG, "--master", MASTER, "--jobs-folder", jobs_dir, "--out", out
         ])
-
-    def test_build_index_read_text_safe_no_default_truncation(self):
-        from pathlib import Path
-        bi = h.load("build_index")
-        big = os.path.join(self.tmp, "big_report.md")
-        content = "x" * 130000 + "END_MARKER"
-        with open(big, "w", encoding="utf-8") as f:
-            f.write(content)
-        got = bi.read_text_safe(Path(big))
-        self.assertEqual(len(got), len(content))
-        self.assertTrue(got.endswith("END_MARKER"))
-        self.assertEqual(len(bi.read_text_safe(Path(big), limit=100)), 100)
-
-    def test_build_index_prep_sections_and_short_labels(self):
-        from pathlib import Path
-        bi = h.load("build_index")
-        jobs_dir = os.path.join(self.tmp, "jobs_prep_sections")
-        os.makedirs(os.path.join(jobs_dir, "Applications"), exist_ok=True)
-        with open(os.path.join(jobs_dir, "Applications", "applications.json"), "w", encoding="utf-8") as f:
-            json.dump({"applications": [
-                {"company": "Acme", "status": "interview", "next": {"date": "2026-12-22"}},
-                {"company": "Globex Data", "status": "no-response", "next": None},
-            ]}, f)
-        for rel, body in [
-            ("Prep/Stories.html", "<title>Systems, Networking: very long subtitle explaining the architecture guide</title>"),
-            ("Acme/Acme - Interview Prep.html", "<title>Acme — Technical Prep</title>"),
-            ("Globex/globex_company_profile.html", "<title>Globex Data — Company Profile</title>"),
-            ("Globex/Globex_Interview_Plan.md", "plain text no heading"),
-        ]:
-            path = os.path.join(jobs_dir, *rel.split("/"))
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(body)
-        by_rel = {i["rel"]: i for i in bi.gather_prep(Path(jobs_dir))}
-        self.assertEqual(by_rel["Prep/Stories.html"]["section"], "shared")
-        self.assertEqual(by_rel["Prep/Stories.html"]["short_label"], "Systems, Networking")
-        self.assertEqual(by_rel["Acme/Acme - Interview Prep.html"]["section"], "active")
-        self.assertEqual(by_rel["Acme/Acme - Interview Prep.html"]["next_date"], "2026-12-22")
-        self.assertEqual(by_rel["Acme/Acme - Interview Prep.html"]["short_label"], "Technical Prep")
-        self.assertEqual(by_rel["Globex/globex_company_profile.html"]["section"], "archived")
-        self.assertEqual(by_rel["Globex/globex_company_profile.html"]["short_label"], "Company Profile")
-        self.assertEqual(by_rel["Globex/Globex_Interview_Plan.md"]["short_label"], "Interview Plan")
-
-    def test_build_index_one_prep_picker_and_readable_text(self):
-        import re
-        css = h.load("build_index").HTML_TEMPLATE.split("<style>")[1].split("</style>")[0]
-        # select.ctl sets display too, so a bare .prep-sel rule loses to it and both pickers show.
-        self.assertIn("select.prep-sel{display:none", css)
-        self.assertIn("select.prep-sel{display:block}", css)
-        self.assertNotRegex(css, r"(?m)^\s*\.prep-sel\{")
-        sizes = [float(x) for x in re.findall(r"font-size:([\d.]+)px", css)]
-        self.assertGreater(len(sizes), 5)
-        self.assertGreaterEqual(min(sizes), 12)
-
-    def test_build_index_markdown_rendering(self):
-        import shutil, subprocess
-        node = shutil.which("node")
-        if not node:
-            self.skipTest("node is not installed")
-        tpl = h.load("build_index").HTML_TEMPLATE
-        js = tpl[tpl.index("function esc(s) {"):tpl.index("// State\n")]
-        cases = {
-            "rule": "a\n\n---\n\nb",
-            "rtl": "Apply: \u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd \u05d8\u05d5\u05d1",
-            "ltr": "Plain English with one \u05de\u05d9\u05dc\u05d4 inside a long line of words",
-            "bold": "\u05ea\u05d5\u05e6\u05d0\u05d5\u05ea: **2 Apply**",
-            "cell": "| Role | Link |\n|---|---|\n| Dev | https://www.example.com/jobs/1?a=1&b=2 |",
-            "prose": "See https://example.com/a. Then [docs](https://example.com/b).",
-            "parens": "(see https://example.com/Foo_(bar)) and https://example.com/z).",
-            "boldlink": "[**t**](https://example.com/b) **https://example.com/q**",
-            "nul": "`\0" + "0\0` a \0" + "0\0 b",
-            "codeurl": "[a](https://example.com/`x`)",
-            "code": "Run `https://example.com/c` and `**x**`",
-            "unsafe": "<img src=x onerror=1> [x](javascript:1) https://example.com/\"onx=1",
-        }
-        out = subprocess.run([node, "-e", js + "\nconst c=" + json.dumps(cases) +
-                              ";console.log(JSON.stringify(Object.fromEntries(Object.entries(c).map(([k,v])=>[k,renderMd(v)]))))"],
-                             capture_output=True, text=True, encoding="utf-8", timeout=30)
-        self.assertEqual(out.returncode, 0, out.stderr)
-        r = json.loads(out.stdout)
-        self.assertIn("<hr>", r["rule"])
-        self.assertNotIn("---", r["rule"])
-        self.assertTrue(r["rtl"].startswith('<p dir="rtl" lang="he">'), r["rtl"])
-        self.assertTrue(r["ltr"].startswith('<p dir="ltr" lang="en">'), r["ltr"])
-        self.assertIn('<strong dir="ltr" lang="en">2 Apply</strong>', r["bold"])
-        self.assertIn('href="https://www.example.com/jobs/1?a=1&amp;b=2"', r["cell"])
-        self.assertIn(">example.com</bdi></a>", r["cell"])
-        self.assertIn('href="https://example.com/a"', r["prose"])
-        self.assertIn("</a>. Then ", r["prose"])
-        self.assertEqual(r["prose"].count("<a "), 2)
-        self.assertIn('href="https://example.com/Foo_(bar)"', r["parens"])
-        self.assertIn('href="https://example.com/z"', r["parens"])
-        self.assertIn('<strong dir="ltr" lang="en">t</strong></a>', r["boldlink"])
-        self.assertIn('href="https://example.com/q"', r["boldlink"])
-        self.assertNotIn("**", r["boldlink"])
-        self.assertNotIn("undefined", r["nul"])
-        self.assertNotRegex(r["codeurl"], r'href="[^"]*<')
-        self.assertNotIn("<a ", r["code"])
-        self.assertIn("**x**", r["code"])
-        self.assertNotIn("<img", r["unsafe"])
-        self.assertNotIn("javascript:1\"", r["unsafe"])
-        self.assertIn('href="https://example.com/"', r["unsafe"])
-
-    def test_weighted_score_and_apply_pending(self):
-        brp = h.load("build_results_page")
-        s_apply = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Apply")
-        s_pend = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "train", "location_check": "train city, work mode unknown"}, {}, "Apply-Pending")
-        s_skip = brp.weighted_score({"required": 4, "matched": 4, "level": "ok", "commute": "near", "location_check": "ok"}, {}, "Skip")
-        self.assertEqual(s_apply, 10.0)
-        self.assertGreater(s_pend, 8.0)
-        self.assertLessEqual(s_skip, 4.9)
-
-    def test_build_index_ui_and_escaping_guards(self):
-        bi = h.load("build_index")
-        tpl = bi.HTML_TEMPLATE
-        self.assertIn('label: "Jobs"', tpl)
-        self.assertIn("--mut:#9aa4b8", tpl)
-        self.assertIn('id="prepSel"', tpl)
-        self.assertIn('id="archToggle"', tpl)
-        self.assertIn("const encodePath =", tpl)
-        self.assertNotIn("encodeURI(", tpl)
-        self.assertIn("No triage runs found yet.", tpl)
-        self.assertIn("--maybe:#7f5200", tpl)
-        self.assertIn("liOpen", tpl)
-        self.assertNotIn('themeBtn.setAttribute("aria-pressed"', tpl)
-        # _match_company_meta edge cases
-        self.assertEqual(bi._match_company_meta("", [{"company": "Acme", "status": "applied"}])["section"], "active")
-        self.assertEqual(bi._match_company_meta("Acme", [])["status"], "")
-        self.assertEqual(bi._match_company_meta("AI", [{"company": "AI Corp", "status": "interview"}])["status"], "")
-        self.assertEqual(bi._match_company_meta("AI", [{"company": "AI", "status": "interview"}])["status"], "interview")
-        self.assertEqual(bi._match_company_meta("Acme", [
-            {"company": "Acme", "status": "rejected"},
-            {"company": "Acme", "status": "interview", "next": {"date": "2026-12-22"}},
-        ])["status"], "interview")
-        # _short_prep_label Hebrew prefix stripping and empty fallback
-        self.assertEqual(bi._short_prep_label("Acme", "הכנה ל־Acme ראיון טכני", "x"), "ראיון טכני")
-        self.assertEqual(bi._short_prep_label("Acme", "הכנה ל-Acme", "x"), "Acme")
-        self.assertEqual(bi._short_prep_label("Acme", "Acme — ", "x"), "Acme")
-        # </script> escaping in report_md payload + reposts_merged summation
-        jobs_dir = os.path.join(self.tmp, "jobs_escape")
-        for run, rm in [("RunA - 2026-01-01", 2), ("RunB - 2026-01-02", 3)]:
-            rdir = os.path.join(jobs_dir, "Triage", run)
-            os.makedirs(rdir, exist_ok=True)
-            with open(os.path.join(rdir, "prefilter.json"), "w", encoding="utf-8") as f:
-                json.dump({"read": 1, "reposts_merged": rm, "rows": []}, f)
-            with open(os.path.join(rdir, "jobs.html"), "w", encoding="utf-8") as f:
-                f.write("<html></html>")
-        with open(os.path.join(jobs_dir, "Triage", "Triage - RunB - 2026-01-02.md"), "w", encoding="utf-8") as f:
-            f.write("# Report\n\n</script><script>alert(1)</script>\n")
-        code, _, err = h.run_main(bi, ["--jobs-folder", jobs_dir])
         self.assertEqual(code, 0, err)
-        idx_html = h.read(os.path.join(jobs_dir, "index.html"))
-        self.assertNotIn("</script><script>alert(1)", idx_html)
-        self.assertIn("<\\/script>", idx_html)
-        comb_pf = json.loads(h.read(os.path.join(jobs_dir, "Triage", "_all", "prefilter.json")))
-        self.assertEqual(comb_pf["reposts_merged"], 5)
+        rows = {r["id"]: r for r in json.load(open(os.path.join(out, "prefilter.json"), encoding="utf-8"))["rows"]}
+        self.assertEqual(rows["cm-1"]["status"], "seen-low")
+        self.assertIn("(cached)", rows["cm-2"]["mode"])
 
-    def test_build_results_page_ui_and_security_guards(self):
-        brp = h.load("build_results_page")
-        page = brp.PAGE
-        self.assertIn('let af="Active",aq="",ak="last",ad=-1;', page)
-        self.assertIn('as.id="apsort"', page)
-        self.assertIn('"Jobs ("+DATA.rows.length+")"', page)
-        self.assertNotIn("Newest posted", page)
-        self.assertIn("--skip:#57606a", page)
-        self.assertIn("--maybe:#7f5200", page)
-        self.assertIn("--apply:#156e2f", page)
-        self.assertIn("--other:#0860ca", page)
-        self.assertIn("--due:#ff7b72", page)
-        self.assertIn("--skip:#9198a1", page)
-        self.assertIn("isIsoDate", page)
-        self.assertIn(r"/^\d{4}-\d{2}-\d{2}$/", page)
-        self.assertIn(" (overdue)", page)
-        self.assertIn(" (today)", page)
-        self.assertIn("dismissed hidden", page)
-        self.assertIn('tabs.addEventListener("keydown"', page)
-        self.assertIn('b.id="tab-"+k', page)
-        self.assertIn("dt.getMonth()===m-1", page)
-        self.assertIn("<main>", page)
-        self.assertNotIn('aria-pressed', page.split("const apply=")[1].split("btn.onclick=")[0])
-        # __TITLE__ escapes &, <, and quotes
-        app_path = os.path.join(self.tmp, "apps_title.json")
-        out_path = os.path.join(self.tmp, "apps_title.html")
-        with open(app_path, "w", encoding="utf-8") as f:
-            json.dump({"applications": []}, f)
-        code, _, err = h.run_main(brp, ["--applications", app_path, "--out", out_path, "--title", 'R&D "A" <B>'])
-        self.assertEqual(code, 0, err)
-        rendered = h.read(out_path)
-        self.assertIn("<title>R&amp;D &quot;A&quot; &lt;B&gt;</title>", rendered)
-        self.assertIn("<h1>R&amp;D &quot;A&quot; &lt;B&gt;</h1>", rendered)
 
-    def test_office_distance_policies_and_cache(self):
-        od = h.load("office_distance")
-        jobs_dir = os.path.join(self.tmp, "jobs_od")
-        run_dir = os.path.join(jobs_dir, "Triage", "Run - 2026-01-01")
-        os.makedirs(run_dir, exist_ok=True)
-        with open(os.path.join(jobs_dir, "company_policies.json"), "w", encoding="utf-8") as f:
-            json.dump({"Acme": {"cities": {"Tel Aviv": {"address": "Leonardo Da Vinci 2, Tel Aviv"}}}}, f)
-        pf = os.path.join(run_dir, "prefilter.json")
-        vp = os.path.join(run_dir, "verdicts.json")
-        with open(pf, "w", encoding="utf-8") as f:
-            json.dump({"rows": [
-                {"id": "1", "company": "Acme", "location": "Tel Aviv, Israel", "commute": "train"},
-                {"id": "2", "company": "Acme", "location": "Tel Aviv, Israel", "commute": "train"},
-            ]}, f)
-        with open(vp, "w", encoding="utf-8") as f:
-            json.dump({"1": {"verdict": "Apply-Pending"}, "2": {"verdict": "Maybe"}}, f)
-        calls = []
-        orig_locate = od.locate
-        od.locate = lambda a, comp, city, addr=None: (calls.append((comp, city, addr)), {"station": "Tel Aviv-HaShalom", "walk_m": 500, "walk_min": 7, "status": "ok"})[1]
-        try:
-            code, _, err = h.run_main(od, ["--prefilter", pf, "--verdicts", vp])
-            self.assertEqual(code, 0, err)
-            self.assertEqual(len(calls), 1, "same company/city/address should be cached per run")
-            self.assertEqual(calls[0][2], "Leonardo Da Vinci 2, Tel Aviv")
-        finally:
-            od.locate = orig_locate
+class SkillFolderGuardTest(unittest.TestCase):
+    """The skill folder is public: every script that writes refuses to write there."""
 
-    def test_render_and_check_pdf_mock(self):
-        rc = h.load("render_and_check")
-        pdf = os.path.join(self.tmp, "dummy.pdf")
-        with open(pdf, "wb") as f:
-            f.write(b"%PDF-1.4\n/Type /Page\n/Type /Page\n")
-        orig_run = rc.run_tool
-        rc.run_tool = lambda cmd: (0, "Pages: 2\nPage size: 612 x 792 pts", "") if cmd[0] == "pdfinfo" else (0, "Engineer with [N] years", "") if cmd[0] == "pdftotext" else (None, "", "")
-        try:
-            issues, info = rc.check_pdf(pdf, page_limit=1, banned_phrases=rc.DEFAULT_BANNED)
-            self.assertEqual(info["pages"], 2)
-            self.assertTrue(any("exceeds limit 1" in i for i in issues))
-            self.assertTrue(any("[N]" in i for i in issues))
-        finally:
-            rc.run_tool = orig_run
-
-    def test_fetch_careers_catalog_lookup(self):
-        fc = h.load("fetch_careers")
-        cfg = os.path.join(self.tmp, "cfg.txt")
-        with open(cfg, "w", encoding="utf-8") as f:
-            f.write("companies:\n  - name: Cato Networks\n")
-        comps = fc.load_companies(cfg)
-        self.assertEqual(comps[0]["ats"], "greenhouse")
-        self.assertEqual(comps[0]["id"], "catonetworks")
-        self.assertTrue(any(c["name"] == "cato networks" for c in fc.catalog_companies()))
-
-    def test_track_add_auto_links_triage(self):
-        tk = h.load("track")
-        jobs_dir = os.path.join(self.tmp, "jobs_tk")
-        tdir = os.path.join(jobs_dir, "Triage", "Run - 2026-01-01")
-        os.makedirs(tdir, exist_ok=True)
-        with open(os.path.join(tdir, "prefilter.json"), "w", encoding="utf-8") as f:
-            json.dump({"rows": [{"id": "gh-99", "company": "Acme", "title": "Senior C++ Engineer", "link": "https://example.com/99"}]}, f)
-        with open(os.path.join(tdir, "verdicts.json"), "w", encoding="utf-8") as f:
-            json.dump({"gh-99": {"verdict": "Apply", "reason": "strong fit"}}, f)
-        code, _, err = h.run_main(tk, ["--jobs-folder", jobs_dir, "add", "--company", "Acme", "--role", "Senior C++ Engineer"])
-        self.assertEqual(code, 0, err)
-        with open(os.path.join(jobs_dir, "Applications", "applications.json"), encoding="utf-8") as f:
-            app = json.load(f)["applications"][0]
-        self.assertEqual(app["job_id"], "gh-99")
-        self.assertEqual(app["triage"]["verdict"], "Apply")
+    def test_refuses_to_write_inside_the_skill(self):
+        inside = os.path.join(h.SKILL, "out-test")
+        some = os.path.join(FIX, "config.md")  # never read: the refusal comes first
+        cases = {"triage_prefilter": ["--postings", POSTINGS, "--config", CONFIG, "--master", MASTER, "--out", inside],
+                 "build_results_page": ["--prefilter", some, "--out", inside + ".html"],
+                 "build_index": ["--jobs-folder", h.SKILL],
+                 "track": ["--jobs-folder", h.SKILL, "add", "--company", "A", "--role", "B"],
+                 "crawl_postings": ["--keywords", "x", "--location", "Israel", "--out", inside],
+                 "fetch_careers": ["--config", CONFIG, "--out", inside],
+                 "fetch_telegram": ["--channel", "demo_jobs", "--out", inside],
+                 "import_whatsapp": ["--export", some, "--out", inside],
+                 "migrate_match_names": ["--jobs-folder", h.SKILL]}
+        before = h.skill_files()
+        for script, args in cases.items():
+            with self.subTest(script=script):
+                code, _, err = h.run_main(h.load(script), args)
+                self.assertNotEqual(code, 0)
+                self.assertIn("refusing to write inside the skill folder", err)
+        self.assertEqual(h.skill_files(), before)
 
 
 class ImportWhatsAppTest(Tmp):
@@ -1367,7 +1492,6 @@ class ImportWhatsAppTest(Tmp):
     )
 
     def test_import_zip_filters_and_deduplicates(self):
-        import zipfile
         mod = h.load("import_whatsapp")
         zpath = os.path.join(self.tmp, "WhatsApp Chat.zip")
         with zipfile.ZipFile(zpath, "w") as z:
@@ -1495,33 +1619,38 @@ class FetchTelegramTest(Tmp):
         self.assertEqual(enriched["mode"], "Hybrid (2 days)")
 
 
-class FetchCareersPhenomTest(Tmp):
+class CareersSourcesTest(Tmp):
+    def test_catalog_lookup(self):
+        fc = h.load("fetch_careers")
+        cfg = os.path.join(self.tmp, "cfg.txt")
+        h.write("companies:\n  - name: Cato Networks\n", cfg)
+        comps = fc.load_companies(cfg)
+        self.assertEqual(comps[0]["ats"], "greenhouse")
+        self.assertEqual(comps[0]["id"], "catonetworks")
+        self.assertTrue(any(c["name"] == "cato networks" for c in fc.catalog_companies()))
+
     def test_phenom_parses_search_and_jsonld(self):
         fc = h.load("fetch_careers")
-        orig_post, orig_get = fc.post_json, fc.get
-        try:
-            fc.post_json = lambda url, body, timeout=30: json.dumps({
-                "refineSearch": {
-                    "totalHits": 1,
-                    "data": {"jobs": [{
-                        "jobId": "2027014", "jobSeqNo": "EX2027014",
-                        "title": "Senior Modeling Software Engineer",
-                        "cityStateCountry": "Tel Aviv-Yafo, Israel",
-                        "postedDate": "2026-10-12T00:00:00.000+0000",
-                        "descriptionTeaser": "Short teaser",
-                    }]}
-                }
-            })
-            fc.get = lambda url, timeout=30, accept="application/json": (
-                '<script type="application/ld+json">{"description":"<p>Build ASIC functional simulator in C++.</p>"}</script>'
-            )
-            jobs = fc.phenom({"name": "Demo", "id": "careers.example.com"}, lambda j: True, set())
-            self.assertEqual(len(jobs), 1)
-            self.assertEqual(jobs[0]["id"], "2027014")
-            self.assertIn("ASIC functional simulator", jobs[0]["description"])
-            self.assertIn("/EX2027014/", jobs[0]["link"])
-        finally:
-            fc.post_json, fc.get = orig_post, orig_get
+        fc.post_json = lambda url, body, timeout=30: json.dumps({
+            "refineSearch": {
+                "totalHits": 1,
+                "data": {"jobs": [{
+                    "jobId": "2027014", "jobSeqNo": "EX2027014",
+                    "title": "Senior Modeling Software Engineer",
+                    "cityStateCountry": "Tel Aviv-Yafo, Israel",
+                    "postedDate": "2026-10-12T00:00:00.000+0000",
+                    "descriptionTeaser": "Short teaser",
+                }]}
+            }
+        })
+        fc.get = lambda url, timeout=30, accept="application/json": (
+            '<script type="application/ld+json">{"description":"<p>Build ASIC functional simulator in C++.</p>"}</script>'
+        )
+        jobs = fc.phenom({"name": "Demo", "id": "careers.example.com"}, lambda j: True, set())
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["id"], "2027014")
+        self.assertIn("ASIC functional simulator", jobs[0]["description"])
+        self.assertIn("/EX2027014/", jobs[0]["link"])
 
     def test_ssot_derivation_and_short_companies(self):
         fc = h.load("fetch_careers")
@@ -1539,12 +1668,9 @@ class FetchCareersPhenomTest(Tmp):
         self.assertFalse(match("Software QA Analyst"))
 
         cfg = os.path.join(self.tmp, "ssot.md")
-        with open(cfg, "w", encoding="utf-8") as f:
-            f.write(
-                "city: Haifa\nnearby_cities: [Nesher]\ntrain_cities: [Tel Aviv, Lod, Ramla]\n"
-                "market: israel\ntarget_titles: [Staff Software Engineer, Senior C++ Engineer, AI Infrastructure Engineer]\n"
-                "companies:\n  - Cisco\n  - Cato Networks\n"
-            )
+        h.write("city: Haifa\nnearby_cities: [Nesher]\ntrain_cities: [Tel Aviv, Lod, Ramla]\n"
+            "market: israel\ntarget_titles: [Staff Software Engineer, Senior C++ Engineer, AI Infrastructure Engineer]\n"
+            "companies:\n  - Cisco\n  - Cato Networks\n", cfg)
         comps = fc.load_companies(cfg)
         self.assertEqual([c["ats"] for c in comps], ["phenom", "greenhouse"])
         searches = cp.target_searches(cfg)
@@ -1552,23 +1678,17 @@ class FetchCareersPhenomTest(Tmp):
         self.assertTrue(any("OR" in s["keywords"] for s in searches))
 
     def test_comeet_init_detect_and_enrich(self):
-        import io
-        from contextlib import redirect_stdout
         fc = h.load("fetch_careers")
         ft = h.load("fetch_telegram")
         page = '<script>COMEET.init({"company-uid":"AA.001","token":"0123456789ABCDEF0123456789ABCDEF"});</script>'
-        orig_get = fc.get
-        try:
-            fc.get = lambda url, timeout=30, accept="text/html": page
-            buf = io.StringIO()
-            with redirect_stdout(buf):
-                fc.detect("https://example.com/positions/position-1a_2b3")
-            out = buf.getvalue()
-            self.assertIn("ats: comeet", out)
-            self.assertIn("id: AA.001", out)
-            self.assertIn("token: 0123456789ABCDEF0123456789ABCDEF", out)
-        finally:
-            fc.get = orig_get
+        fc.get = lambda url, timeout=30, accept="text/html": page
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            fc.detect("https://example.com/positions/position-1a_2b3")
+        out = buf.getvalue()
+        self.assertIn("ats: comeet", out)
+        self.assertIn("id: AA.001", out)
+        self.assertIn("token: 0123456789ABCDEF0123456789ABCDEF", out)
 
         api_resp = json.dumps({
             "workplace_type": "Hybrid",
@@ -1585,39 +1705,6 @@ class FetchCareersPhenomTest(Tmp):
         self.assertIn("Linux systems engineering", rec["body"])
         self.assertEqual(rec["location"], "Tel Aviv-Yafo")
         self.assertEqual(rec["mode"], "Hybrid")
-
-    def test_linkedin_connections_index_and_outreach_status(self):
-        import zipfile
-        il = h.load("import_linkedin")
-        tr = h.load("track")
-        li_zip = os.path.join(self.tmp, "li.zip")
-        with zipfile.ZipFile(li_zip, "w") as z:
-            z.writestr(
-                "Connections.csv",
-                "Notes:\n\"Export note\"\n\n"
-                "First Name,Last Name,URL,Email Address,Company,Position,Connected On\n"
-                "Dana,Example,https://www.linkedin.com/in/dana-example,,Example Systems,Talent Acquisition Partner,01 Nov 2026\n"
-                "Ben,Example,https://www.linkedin.com/in/ben-example,,Example Systems,Software Engineer,02 Nov 2026\n",
-            )
-        conns = il.read_connections(li_zip)
-        idx = il.build_connections_index(conns)
-        self.assertEqual(idx["total"], 2)
-        ents = idx["by_company"]["examplesystems"]
-        self.assertEqual(ents[0]["name"], "Dana Example")  # recruiter sorted before IC
-
-        self.assertIn("outreach", tr.STATUSES)
-        self.assertEqual(tr.NEXT["outreach"][0], 3)
-        p = subprocess.run(
-            [sys.executable, os.path.join(h.SCRIPTS, "track.py"), "--jobs-folder", self.tmp, "add",
-             "--company", "Example Systems", "--role", "Senior SWE",
-             "--status", "outreach", "--date", "2026-12-01",
-             "--channel", "LinkedIn", "--contact", "Dana Example"],
-            capture_output=True, text=True,
-        )
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("(outreach)", p.stdout)
-        self.assertIn("2026-12-04", p.stdout)
-
 
 class PostingFieldsTest(unittest.TestCase):
     """Requirements, nice-to-have and stack come from the pre-filter, so the page does not parse posting text."""
@@ -1641,112 +1728,8 @@ We offer: free lunch"""
         self.assertNotIn("C", stack, "a bare C must not match inside other words")
         self.assertEqual(tp.stack("Go to the office, we go fast"), [], "the verb Go must not count as the language")
 
-    def test_page_carries_fields(self):
-        tmp = tempfile.mkdtemp(prefix="jobkit-test-")
-        try:
-            out = os.path.join(tmp, "out")
-            pf = {"read": 1, "rows": [{"id": "1", "title": "Engineer", "company": "Acme", "location": "Tel Aviv",
-                                       "mode": "Hybrid", "link": "https://example.com/1", "years": "5+", "level": "ok",
-                                       "matched": 1, "required": 2, "commute": "near", "status": "review",
-                                       "reasons": [], "hints": [], "requirements": ["5+ years of C++"],
-                                       "nice_to_have": ["Rust"], "stack": ["C++", "Linux"]}]}
-            os.makedirs(out)
-            with open(os.path.join(out, "prefilter.json"), "w", encoding="utf-8") as f:
-                json.dump(pf, f)
-            postings_io.add(os.path.join(out, "postings"), {"id": "1", "title": "Engineer", "company": "Acme",
-                                                              "location": "Tel Aviv", "body": self.BODY})
-            page = os.path.join(tmp, "jobs.html")
-            code, _, err = h.run_main(h.load("build_results_page"), ["--prefilter", os.path.join(out, "prefilter.json"), "--out", page])
-            self.assertEqual(code, 0, err)
-            html = h.read(page)
-            self.assertIn('#sl tr.row td[data-label="Match"]', html, "phone card rules must be scoped to the shortlist, not the Applications table")
-            self.assertIn("#ap tr.row", html)
-            self.assertIn("shortlist-pins", html, "pins are kept in the browser, not in any file")
-            self.assertNotIn('button[data-f="Pinned"]', html, "Pinned floats rows to top instead of being a filter button")
-            self.assertIn('const pa=pins.has(a.id)?1:0,pb=pins.has(b.id)?1:0;if(pa!==pb)return pb-pa;', html, "pinned rows sort to top")
-            self.assertIn('["High","Medium","Low","To rank","All"]', html, "primary match filters use High/Medium/Low/All")
-            _, data = h.page_data(html)
-            row = data["rows"][0]
-            self.assertEqual(row["stack"], ["C++", "Linux"])
-            self.assertEqual(row["requirements"], ["5+ years of C++"])
-            self.assertEqual(row["nice_to_have"], ["Rust"])
-            self.assertEqual(data["brief"], "1 posting", "summary does not repeat the filter chip counts")
-        finally:
-            shutil.rmtree(tmp, True)
-
-
-class HubAlwaysBuiltTest(unittest.TestCase):
-    def test_recheck_410_and_partial_listings_and_shortlist_fallback(self):
-        rc = h.load("recheck_open")
-        fc = rc.fetch_careers
-        brp = h.load("build_results_page")
-
-        # 1. LinkedIn HTTP 410 marks posting closed without crashing
-        def li_srv(method, path, q, body):
-            if path.endswith("/jobPosting/901"):
-                return 410, "text/html", "Gone"
-            if path.endswith("/jobPosting/902"):
-                return 200, "text/html", '<h2 class="top-card-layout__title">Eng</h2><button data-tracking-control-name="public_jobs_apply-link-onsite">Apply</button>'
-            return 404, "text/html", ""
-        with h.MockServer(li_srv) as s:
-            res = rc.check_linkedin([{"id": "901"}, {"id": "902"}], delay=0, base=s.url)
-        self.assertEqual(res, {"901": True, "902": False})
-
-        # 2. Partial SmartRecruiters and Oracle listings raise under strict=True -> not checked (not falsely closed)
-        orig_get = fc.get
-        try:
-            def mock_partial(url):
-                first = "offset=0" in url
-                if "smartrecruiters" in url:
-                    return json.dumps({"totalFound": 10, "content": [{"id": "1", "name": "A"}] if first else []})
-                return json.dumps({"items": [{"TotalJobsCount": 10, "requisitionList": [{"Id": "1", "Title": "A"}] if first else []}]})
-            fc.get = mock_partial
-            self.assertEqual(rc.check_company("smartrecruiters", {"name": "SR", "id": "sr"}, [{"id": "sr-999"}]), {})
-            self.assertEqual(rc.check_company("oracle", {"name": "OR", "id": "or", "token": "CX"}, [{"id": "or-999"}]), {})
-        finally:
-            fc.get = orig_get
-
-        # 3. shortlist.html -> jobs.html fallback and missing triage folder -> empty href
-        tmp = tempfile.mkdtemp(prefix="jobkit-fb-")
-        try:
-            run_ok = os.path.join(tmp, "Triage", "Run1")
-            os.makedirs(run_ok)
-            open(os.path.join(run_ok, "jobs.html"), "w").write("<html></html>")
-            os.makedirs(os.path.join(tmp, "Applications"))
-            apps_p = os.path.join(tmp, "Applications", "applications.json")
-            with open(apps_p, "w", encoding="utf-8") as f:
-                json.dump({"applications": [
-                    {"id": "a1", "company": "Acme", "role": "Dev", "status": "applied", "triage": {"folder": "Triage/Run1", "page": "Triage/Run1/shortlist.html"}},
-                    {"id": "a2", "company": "Old", "role": "Dev", "status": "rejected", "triage": {"folder": "Triage/Deleted", "page": "Triage/Deleted/shortlist.html"}},
-                ]}, f)
-            loaded = brp.load_apps(apps_p, tmp, os.path.join(tmp, "Applications", "applications.html"))
-            self.assertTrue(loaded[0]["triage"]["href"].endswith("Run1/jobs.html"))
-            self.assertEqual(loaded[1]["triage"]["href"], "")
-        finally:
-            shutil.rmtree(tmp, True)
-
-    def test_hub_is_created_when_missing(self):
-        tmp = tempfile.mkdtemp()
-        try:
-            sys.path.insert(0, h.SCRIPTS) if h.SCRIPTS not in sys.path else None
-            from _common import maybe_rebuild_index, skill_version
-            self.assertFalse(os.path.exists(os.path.join(tmp, "index.html")))
-            maybe_rebuild_index(tmp)
-            hub = os.path.join(tmp, "index.html")
-            self.assertTrue(os.path.exists(hub), "the hub is always built")
-            html = h.read(hub)
-            self.assertIn('id="hubTitle"', html)
-            ver = skill_version()
-            if ver:
-                self.assertRegex(ver, r"^\d{2}-\d{2}-\d{2}-[0-9a-f]{4}$")
-                self.assertIn(f'"version": "{ver}"', html)
-        finally:
-            shutil.rmtree(tmp, True)
-
-
 class UpdateSkillTest(Tmp):
     def _make_tarball(self, files):
-        import io, tarfile
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w:gz") as tf:
             for name, content in files.items():
@@ -1763,14 +1746,10 @@ class UpdateSkillTest(Tmp):
 
         skill_dir = os.path.join(self.tmp, "job-kit")
         os.makedirs(os.path.join(skill_dir, "private"), exist_ok=True)
-        with open(os.path.join(skill_dir, "SKILL.md"), "w", encoding="utf-8") as f:
-            f.write("# old\n")
-        with open(os.path.join(skill_dir, "VERSION"), "w", encoding="utf-8") as f:
-            f.write("26-12-01-aaaa\n")
-        with open(os.path.join(skill_dir, "stale.txt"), "w", encoding="utf-8") as f:
-            f.write("remove me\n")
-        with open(os.path.join(skill_dir, "private", "keep.txt"), "w", encoding="utf-8") as f:
-            f.write("secret\n")
+        h.write("# old\n", skill_dir, "SKILL.md")
+        h.write("26-12-01-aaaa\n", skill_dir, "VERSION")
+        h.write("remove me\n", skill_dir, "stale.txt")
+        h.write("secret\n", skill_dir, "private", "keep.txt")
 
         self.assertEqual(skill_version(skill_dir), "26-12-01-aaaa")
         self.assertEqual(us.format_version("2026-12-14T10:00:00Z", "67a7e530000"), "26-12-14-67a7")

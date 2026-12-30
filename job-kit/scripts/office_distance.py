@@ -5,7 +5,7 @@ Standard library only.
     python office_distance.py --company "Cato Networks" --city "Tel Aviv" [--address "..."]
     python office_distance.py --prefilter DIR/prefilter.json --verdicts DIR/verdicts.json [--addresses DIR/addresses.json]
 
-Batch mode handles the Apply and Maybe rows in the train tier (--tiers to change) and writes an
+Batch mode handles the High and Medium rows in the train tier (--tiers to change) and writes an
 "office" entry into verdicts.json for each: the address found, the nearest heavy-rail station,
 and the walking distance and time. addresses.json (optional) maps job ID to an office address
 the model found on the company's own site; without one, the company name is searched in the
@@ -153,7 +153,7 @@ def main():
     done, cache = 0, {}
     for r in rows:
         v = ver.get(r["id"], {})
-        if v.get("verdict") not in ("Apply", "Apply-Pending", "Maybe") or r.get("commute") not in tiers:
+        if v.get("verdict") not in ("High", "Medium") or r.get("commute") not in tiers:
             continue
         city = re.sub(r"\s+District$", "", r["location"].split(",")[0].strip())  # "Tel Aviv District" -> "Tel Aviv"
         explicit_addr = addr.get(r["id"]) or policy_address_for(policies, r["company"], city)

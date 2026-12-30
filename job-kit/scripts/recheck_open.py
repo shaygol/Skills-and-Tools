@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check whether the shortlisted postings (Apply, Apply-Pending, Maybe) still accept applications, and hide the
+"""Check whether the shortlisted postings (High and Medium matches) still accept applications, and hide the
 closed ones by adding them to <jobs folder>/Triage/dismissed.json. Standard library only.
 
     python recheck_open.py --jobs-folder DIR                    # LinkedIn and careers pages
@@ -21,7 +21,7 @@ import fetch_careers
 import serve_dashboard
 from _common import maybe_rebuild_index, refuse_inside_skill
 
-OPEN_VERDICTS = {"Apply", "Apply-Pending", "Maybe"}
+OPEN_VERDICTS = {"High", "Medium"}
 SYSTEM_OF = {prefix: system for system, prefix in fetch_careers.PREFIX.items()}
 WORKERS = 8  # companies checked at the same time; each company still gets one request at a time
 MIN_FOR_GUARD = 5

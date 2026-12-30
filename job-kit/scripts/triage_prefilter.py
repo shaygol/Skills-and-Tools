@@ -2,8 +2,8 @@
 """Deterministic pre-filter for job-kit Triage.
 
 Reads saved postings (postings.jsonl, or old one-Markdown-file-per-job folders), the user's config and master resume,
-and writes a de-duplicated, pre-sorted table with facts and skip hints. It does not
-decide Apply / Maybe / Skip: the model does that for the rows marked "review" and
+and writes a de-duplicated, pre-sorted table with facts and low hints. It does not
+decide the match (High / Medium / Low): the model does that for the rows marked "review" and
 spot-checks the hints. Standard library only.
 
 Posting file format (what Triage intake saves):
@@ -25,7 +25,7 @@ import argparse, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
-from _common import load_policies, maybe_rebuild_index, parse_config, place, policy_mode_for, refuse_inside_skill
+from _common import check_match_levels, load_policies, match_label, maybe_rebuild_index, parse_config, place, policy_mode_for, refuse_inside_skill
 
 INJECTION = re.compile(
     r"ignore (all |your |any )?(previous|prior) instructions|to ai assistants|automated screening tools|"
@@ -198,7 +198,7 @@ def tracked_jobs(jobs_folder):
 
 
 def prior_verdicts(jobs_folder, out_dir):
-    """Load verdicts.json from earlier Triage runs so previously skipped jobs are not re-ranked."""
+    """Load verdicts.json from earlier Triage runs so jobs already ranked Low are not re-ranked."""
     triage_dir = os.path.join(jobs_folder or "", "Triage")
     if not os.path.isdir(triage_dir):
         return {}
@@ -216,9 +216,9 @@ def prior_verdicts(jobs_folder, out_dir):
         except (OSError, ValueError):
             continue
         if isinstance(data, dict):
-            for jid, info in data.items():
+            for jid, info in check_match_levels(data, vp).items():
                 if isinstance(info, dict) and info.get("verdict"):
-                    out[str(jid)] = {"verdict": info["verdict"], "reason": info.get("reason", ""), "run": name}
+                    out[str(jid)] = {"verdict": info["verdict"], "check_days": info.get("check_days"), "reason": info.get("reason", ""), "run": name}
     dp = os.path.join(triage_dir, "dismissed.json")
     if os.path.isfile(dp):
         try:
@@ -226,7 +226,7 @@ def prior_verdicts(jobs_folder, out_dir):
             if isinstance(ddata, dict):
                 for jid, info in ddata.items():
                     reason = (info.get("reason") if isinstance(info, dict) else "") or "Dismissed by user"
-                    out[str(jid)] = {"verdict": "Skip", "reason": reason, "run": "dismissed"}
+                    out[str(jid)] = {"verdict": "Low", "reason": reason, "run": "dismissed"}
         except (OSError, ValueError):
             pass
     return out
@@ -262,7 +262,7 @@ def main():
     ap.add_argument("--master", required=True)
     ap.add_argument("--jobs-folder")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--no-delta", action="store_true", help="do not mark jobs already ranked Skip in prior Triage runs")
+    ap.add_argument("--no-delta", action="store_true", help="do not mark jobs already ranked Low in prior Triage runs")
     a = ap.parse_args()
     refuse_inside_skill(a.out)
 
@@ -377,16 +377,16 @@ def main():
         if gaps:
             hints.append("required but listed as not used in master: " + ", ".join(gaps))
 
-        skip_hint = loc == "fail" or level in ("inflated", "below") or bool(gaps) or level == "above"
-        if status == "review" and skip_hint:
-            status = "skip-hint"
-        if d["id"] in prior and status in ("review", "skip-hint"):
+        low_hint = loc == "fail" or level in ("inflated", "below") or bool(gaps) or level == "above"
+        if status == "review" and low_hint:
+            status = "low-hint"
+        if d["id"] in prior and status in ("review", "low-hint"):
             pv = prior[d["id"]]
-            if pv["verdict"] == "Skip":
-                status = "seen-skip"
-                reasons.append(f"previously Skip in {pv['run']}: {pv['reason']}")
+            if pv["verdict"] == "Low":
+                status = "seen-low"
+                reasons.append(f"previously {match_label(pv)} in {pv['run']}: {pv['reason']}")
             else:
-                hints.append(f"previously {pv['verdict']} in {pv['run']}: {pv['reason']}")
+                hints.append(f"previously {match_label(pv)} in {pv['run']}: {pv['reason']}")
         rows.append({"id": d["id"], "title": d["title"], "company": d["company"], "location": d["location"],
                      "mode": d["mode"], "posted": d["posted"], "link": d["link"], "source": d["source"] or ("LinkedIn" if "linkedin.com" in d["link"] else ""), "years": ("" if not lo else f"{lo}+" if lo == hi else f"{lo}-{hi}"),
                      "level": level, "location_check": loc, "commute": commute, "required": len(reqs), "matched": matched,
@@ -394,19 +394,19 @@ def main():
                      "gaps": gaps, "status": status, "reasons": reasons, "hints": hints, "file": d["file"]})
         seen_key[key] = rows[-1]
 
-    order = {"review": 0, "skip-hint": 1, "unread": 2, "in-progress": 3, "seen-skip": 4}
+    order = {"review": 0, "low-hint": 1, "unread": 2, "in-progress": 3, "seen-low": 4}
     rows.sort(key=lambda r: (order[r["status"]], -(r["matched"] / r["required"] if r["required"] else 0), r["company"]))
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "prefilter.json"), "w", encoding="utf-8") as f:
         json.dump({"read": len(posts), "duplicates_dropped": dropped, "reposts_merged": reposts,
                    "candidate_years": my_years, "rows": rows}, f, indent=2)
     counts = {s: sum(1 for r in rows if r["status"] == s) for s in order}
-    seen_note = f", seen-skip {counts['seen-skip']}" if counts["seen-skip"] else ""
+    seen_note = f", seen-low {counts['seen-low']}" if counts["seen-low"] else ""
     with open(os.path.join(a.out, "prefilter.md"), "w", encoding="utf-8") as f:
         f.write(f"# Pre-filter\n\nRead {len(posts)} files, dropped {dropped} duplicates by job ID and merged {reposts} reposts (same title, company, place). "
-                f"Review {counts['review']}, skip hints {counts['skip-hint']}, unread {counts['unread']}, "
+                f"Review {counts['review']}, low hints {counts['low-hint']}, unread {counts['unread']}, "
                 f"in progress {counts['in-progress']}{seen_note}. Candidate years: {my_years}.\n\n"
-                "Hints are facts and suggestions; the verdict is for the model to give.\n\n"
+                "Hints are facts and suggestions; the match level is for the model to give.\n\n"
                 "| Status | Role, company | Location / mode | Years asked | Required matched | Notes | Link |\n|---|---|---|---|---|---|---|\n")
         for r in rows:
             notes = "; ".join(r["reasons"] + r["hints"])

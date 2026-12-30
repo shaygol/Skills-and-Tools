@@ -4,13 +4,14 @@ The rail data and config.example.md checks always run. The config and results ch
 personal config / Triage results are found (see helpers.py) and print only IDs and counts.
 """
 import json, os, re, subprocess, sys, unittest, urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 import helpers as h
 
 RAIL = os.path.join(h.DATA, "israel-rail.md")
 ISRAEL = (29.4, 33.4, 34.2, 35.95)  # lat min, lat max, lon min, lon max
-STATUSES = {"review", "skip-hint", "unread", "in-progress", "seen-skip"}
-VERDICTS = {"Apply", "Apply-Pending", "Maybe", "Skip"}
+STATUSES = {"review", "low-hint", "unread", "in-progress", "seen-low"}
+VERDICTS = {"High", "Medium", "Low"}
 ROW_FIELDS = {"id", "title", "company", "location", "mode", "link", "status", "level",
               "required", "matched", "gaps", "reasons", "hints", "file"}
 NEWER_FIELDS = {"commute", "location_check", "source"}  # missing only in results made by an older version
@@ -126,6 +127,35 @@ class CompanyDataTest(unittest.TestCase):
                 if isinstance(info.get("ats"), dict):
                     self.assertIn((info["ats"].get("ats") or "").lower(), fc.PREFIX)
                     self.assertTrue(info["ats"].get("id"))
+
+
+class MatchTermsTest(unittest.TestCase):
+    """Match levels are High / Medium / Low everywhere; only the migration script knows the old names."""
+    OLD = re.compile(r"Apply-Pending|\bMaybe\b|\bSkip\b|(?i:apply / maybe)|\bApply (?:rows?|postings)\b|\*\*Apply|(?i:skip[- ]hint|seen-skip)")
+
+    def test_docs_use_the_match_levels(self):
+        for name in ("SKILL.md", "README.md"):
+            with self.subTest(file=name):
+                lines = h.read(os.path.join(h.SKILL, name)).splitlines()
+                self.assertEqual([n for n, line in enumerate(lines, 1) if self.OLD.search(line)], [],
+                                 "old match names on these lines: use High / Medium / Low")
+
+    def test_match_names_are_migrated_before_pages_are_rebuilt(self):
+        doc = h.read(os.path.join(h.SKILL, "SKILL.md")).split("## 8. Upgrades and migrations")[1]
+        self.assertLess(doc.index("migrate_match_names.py"), doc.index("build_results_page.py"),
+                        "the page builders stop on the old names, so that migration comes first")
+
+    def test_scripts_do_not_use_the_old_names(self):
+        old = re.compile(r"Apply-Pending|\bMaybe\b|[\"']Apply[\"']|[\"']Skip[\"']|Seen \(Skip\)|(?i:skip[- ]hint|seen-skip)")
+        for name in sorted(os.listdir(h.SCRIPTS)):
+            if name.endswith(".py") and name != "migrate_match_names.py":
+                with self.subTest(script=name):
+                    self.assertIsNone(old.search(h.read(os.path.join(h.SCRIPTS, name))))
+
+    def test_report_summary_shows_the_match_levels(self):
+        src = h.read(os.path.join(h.SCRIPTS, "build_index.py"))
+        pills = re.findall(r'<span class="pill[^>]*>\$\{[^}]*\} ([^<]+)</span>', src)
+        self.assertEqual(pills, ["High", "High \\u00b7 check days", "Medium", "Low", "Low in earlier runs"])
 
 
 def keys_read_by_scripts():
@@ -251,6 +281,13 @@ class PersonalConfigTest(unittest.TestCase):
     def test_companies(self):
         check_companies(self, self.path, required=False)
 
+    def test_notes_use_the_match_levels(self):
+        """Notes are free text that the migration leaves alone, so an old name here is a warning."""
+        old = re.compile(r"Apply-Pending|\bMaybe\b|auto-Skip|skip-hint|seen-skip")
+        lines = [n for n, line in enumerate(h.read(self.path).splitlines(), 1) if old.search(line)]
+        if lines:
+            h.warn(f"the config uses old match names on line(s) {', '.join(map(str, lines))}; use High / Medium / Low")
+
 
 class DocsTest(unittest.TestCase):
     def test_scripts_named_in_docs_exist(self):
@@ -271,15 +308,16 @@ class DocsTest(unittest.TestCase):
         self.assertRegex(m.group(1), r"(?m)^name:\s*[\"']?job-kit[\"']?\s*$")
         self.assertRegex(m.group(1), r"(?m)^description:\s*\S")
 
-    def test_scripts_compile_and_show_help(self):
-        for f in sorted(os.listdir(h.SCRIPTS)):
-            if not f.endswith(".py"):
-                continue
-            with self.subTest(script=f):
-                compile(h.read(os.path.join(h.SCRIPTS, f)), f, "exec")
-                r = subprocess.run([sys.executable, os.path.join(h.SCRIPTS, f), "--help"], capture_output=True,
-                                   text=True, timeout=60, env=h.subprocess_env(), encoding="utf-8")
-                self.assertEqual(r.returncode, 0, r.stderr[-500:])
+    def test_scripts_show_help(self):
+        """Each script starts on its own, in a real process: imports resolve and the arguments parse."""
+        def run(f):
+            return subprocess.run([sys.executable, os.path.join(h.SCRIPTS, f), "--help"], capture_output=True,
+                                  text=True, timeout=60, env=h.subprocess_env(), encoding="utf-8")
+        scripts = sorted(f for f in os.listdir(h.SCRIPTS) if f.endswith(".py"))
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+            for f, r in zip(scripts, pool.map(run, scripts)):
+                with self.subTest(script=f):
+                    self.assertEqual(r.returncode, 0, r.stderr[-500:])
 
 
 class TriageResultsTest(unittest.TestCase):
@@ -337,11 +375,11 @@ class TriageResultsTest(unittest.TestCase):
                     if o and o.get("status") == "ok":
                         self.assertIsInstance(o.get("walk_m"), (int, float), jid)
                         self.assertTrue(o.get("station"), jid)
-                    if v["verdict"] in ("Apply", "Maybe"):
-                        for k in ("strengths", "gaps") + (("question",) if v["verdict"] == "Maybe" else ()):
+                    if v["verdict"] in ("High", "Medium"):
+                        for k in ("strengths", "gaps") + (("question",) if v["verdict"] == "Medium" else ()):
                             if not v.get(k):
                                 h.warn(f"{label}: {v['verdict']} row {jid} has no {k}")
-                unranked = [r["id"] for r in pf["rows"] if r["status"] in ("review", "skip-hint") and r["id"] not in ver]
+                unranked = [r["id"] for r in pf["rows"] if r["status"] in ("review", "low-hint") and r["id"] not in ver]
                 if unranked:
                     h.warn(f"{label}: {len(unranked)} rows to rank have no verdict")
 
