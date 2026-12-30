@@ -708,6 +708,38 @@ class MigrateMatchNamesTest(Tmp):
         self.assertIn("0 files to change", h.run_main(mod, ["--jobs-folder", self.tmp])[1])
         self.assertEqual(len(self.zips()), 1)
 
+    def test_upgrade_from_an_old_version_in_the_documented_order(self):
+        """SKILL.md section 8 on a folder that has every old format at once."""
+        unranked, posts = os.path.join("Triage", "Old - 2026-01-02"), os.path.join(self.tmp, self.RUN, "postings")
+        row = json.loads(self.text(self.RUN, "prefilter.json"))["rows"][0]
+        self.put({"read": 1, "rows": [dict(row, id="9", company="Other")]}, unranked, "prefilter.json")
+        for run in (self.RUN, unranked):
+            self.put("<html>old page</html>", run, "shortlist.html")
+        self.put("# Engineer\n\n- Company: Acme 1\n- Location: Haifa\n- Job ID: 1\n\nBuild things.\n", self.RUN, "postings", "Acme - 1.md")
+        apps = json.loads(self.text("Applications", "applications.json"))
+        apps["applications"][0]["triage"]["page"] = "Triage/Search - 2026-01-01/shortlist.html"
+        self.put(apps, "Applications", "applications.json")
+        index = h.load("build_index")
+
+        code, out, err = h.run_main(index, ["--jobs-folder", self.tmp])
+        self.assertNotEqual(code, 0)
+        self.assertIn("migrate_match_names.py", str(code) + out + err)
+
+        code, out, err = h.run_main(h.load("migrate_match_names"), ["--jobs-folder", self.tmp])
+        self.assertEqual(code, 0, err)
+        for run in (self.RUN, unranked):
+            self.assertNotIn("old page", self.text(run, "jobs.html"))
+            os.remove(os.path.join(self.tmp, run, "shortlist.html"))
+        code, out, err = h.run_main(index, ["--jobs-folder", self.tmp])
+        self.assertIn(code, (0, None), err)
+        code, out, err = h.run_main(h.load("postings_io"), ["convert", "--folder", posts])
+        self.assertIn("converted 1 postings", out, err)
+
+        for parts in ((self.RUN, "verdicts.json"), (self.RUN, "prefilter.json"), (self.RUN, "jobs.html"), (unranked, "jobs.html"),
+                      ("Triage", "_all", "jobs.html"), ("Triage", "_all", "verdicts.json"), ("Applications", "applications.html"), ("index.html",)):
+            with self.subTest(file="/".join(parts)):
+                self.assertNotRegex(self.text(*parts), r'Apply-Pending|skip-hint|seen-skip|"(?:Apply|Maybe|Skip)"')
+
     def test_old_results_stop_the_page_build(self):
         run = os.path.join(self.tmp, self.RUN)
         code, out, err = h.run_main(h.load("build_results_page"), ["--prefilter", os.path.join(run, "prefilter.json"),

@@ -279,6 +279,13 @@ class PersonalConfigTest(unittest.TestCase):
     def test_companies(self):
         check_companies(self, self.path, required=False)
 
+    def test_notes_use_the_match_levels(self):
+        """Notes are free text that the migration leaves alone, so an old name here is a warning."""
+        old = re.compile(r"Apply-Pending|\bMaybe\b|auto-Skip|skip-hint|seen-skip")
+        lines = [n for n, line in enumerate(h.read(self.path).splitlines(), 1) if old.search(line)]
+        if lines:
+            h.warn(f"the config uses old match names on line(s) {', '.join(map(str, lines))}; use High / Medium / Low")
+
 
 class DocsTest(unittest.TestCase):
     def test_scripts_named_in_docs_exist(self):
