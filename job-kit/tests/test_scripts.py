@@ -160,6 +160,31 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual(short, "Hybrid, 2-3 days")
         self.assertIn("team-driven", note)
 
+    def test_commute_tier_when_location_has_a_country_prefix(self):
+        # "Office - Israel - <city>" has no comma, so the city must be found inside the location text
+        tmp = tempfile.mkdtemp(prefix="jobkit-prefix-")
+        try:
+            with open(POSTINGS, encoding="utf-8") as f:
+                base = json.loads(f.readline())
+            postings = [dict(base, id=i, location=loc) for i, loc in [
+                ("p-near", "Office - Israel - Haifa"),
+                ("p-train", "Office - Israel - Tel Aviv"),
+                ("p-far", "Office - Israel - Jerusalem"),
+                ("p-district", "Office - Israel - Haifa District")]]
+            path = h.write("".join(json.dumps(p) + "\n" for p in postings), tmp, "postings.jsonl")
+            out = os.path.join(tmp, "out")
+            code, _, err = h.run_main(h.load("triage_prefilter"), [
+                "--postings", path, "--config", CONFIG, "--master", MASTER, "--jobs-folder", tmp, "--out", out])
+            self.assertEqual(code, 0, err)
+            pf = json.load(open(os.path.join(out, "prefilter.json"), encoding="utf-8"))
+            commute = {r["id"]: r["commute"] for r in pf["rows"]}
+            self.assertEqual(commute["p-near"], "near")
+            self.assertEqual(commute["p-train"], "train")
+            self.assertEqual(commute["p-far"], "far")
+            self.assertEqual(commute["p-district"], "near")
+        finally:
+            shutil.rmtree(tmp, True)
+
 # ---------------------------------------------------------------- track.py (application tracker)
 
 class TrackTest(Tmp):
