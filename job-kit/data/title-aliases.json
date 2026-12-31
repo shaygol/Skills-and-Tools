@@ -1,0 +1,45 @@
+{
+  "_about": "Wordings that mean the same job. role_families: the closing word of a title. same_words: anywhere in a title. abbreviations: matched both ways. Add your own in <jobs folder>/title-aliases.json, same shape.",
+  "role_families": [
+    ["engineer", "engineering", "developer", "development", "dev", "programmer"],
+    ["manager", "management", "mgr"],
+    ["designer", "design"],
+    ["analyst", "analysis", "analytics"],
+    ["researcher", "research"],
+    ["scientist", "science"],
+    ["architect", "architecture"],
+    ["consultant", "consulting"],
+    ["administrator", "administration", "admin"],
+    ["accountant", "accounting"],
+    ["recruiter", "recruiting", "recruitment"]
+  ],
+  "same_words": [
+    ["software", "sw"],
+    ["hardware", "hw"],
+    ["system", "systems"],
+    ["qa", "quality assurance"],
+    ["hr", "human resources"],
+    ["ux", "user experience"],
+    ["frontend", "front end"],
+    ["backend", "back end"],
+    ["fullstack", "full stack"],
+    ["devops", "dev ops"],
+    ["machine learning", "ml"],
+    ["ai", "artificial intelligence"],
+    ["cybersecurity", "cyber security"],
+    ["business development", "bizdev", "biz dev"],
+    ["lawyer", "attorney"]
+  ],
+  "abbreviations": {
+    "pm": ["product manager", "project manager", "program manager"],
+    "tpm": ["technical program manager"],
+    "csm": ["customer success manager"],
+    "sre": ["site reliability engineer"],
+    "dba": ["database administrator"],
+    "swe": ["software engineer"],
+    "sde": ["software development engineer"],
+    "sdr": ["sales development representative"],
+    "bdr": ["business development representative"],
+    "cfo": ["chief financial officer"]
+  }
+}

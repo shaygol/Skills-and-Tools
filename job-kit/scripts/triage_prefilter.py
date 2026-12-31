@@ -25,7 +25,8 @@ import argparse, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
-from _common import check_match_levels, load_policies, match_label, maybe_rebuild_index, parse_config, place, policy_mode_for, refuse_inside_skill
+from _common import (check_match_levels, cities_in_text, load_policies, match_label, maybe_rebuild_index, parse_config, place,
+                     policy_mode_for, refuse_inside_skill)
 
 INJECTION = re.compile(
     r"ignore (all |your |any )?(previous|prior) instructions|to ai assistants|automated screening tools|"
@@ -355,6 +356,11 @@ def main():
 
         # location
         loc_city = d["location"].split(",")[0].strip()
+        if not in_list(loc_city, nearby + train):
+            # "Office - Israel - <city>" has no comma: take the one Israeli city the location names
+            named = cities_in_text(d["location"], jfolder)
+            if len(named) == 1:
+                loc_city = named[0]
         effective_mode = d["mode"]
         if not effective_mode:
             cached = policy_mode_for(policies, d["company"], loc_city)

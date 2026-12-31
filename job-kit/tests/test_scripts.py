@@ -160,6 +160,31 @@ class PrefilterTest(unittest.TestCase):
         self.assertEqual(short, "Hybrid, 2-3 days")
         self.assertIn("team-driven", note)
 
+    def test_commute_tier_when_location_has_a_country_prefix(self):
+        # "Office - Israel - <city>" has no comma, so the city must be found inside the location text
+        tmp = tempfile.mkdtemp(prefix="jobkit-prefix-")
+        try:
+            with open(POSTINGS, encoding="utf-8") as f:
+                base = json.loads(f.readline())
+            postings = [dict(base, id=i, location=loc) for i, loc in [
+                ("p-near", "Office - Israel - Haifa"),
+                ("p-train", "Office - Israel - Tel Aviv"),
+                ("p-far", "Office - Israel - Jerusalem"),
+                ("p-district", "Office - Israel - Haifa District")]]
+            path = h.write("".join(json.dumps(p) + "\n" for p in postings), tmp, "postings.jsonl")
+            out = os.path.join(tmp, "out")
+            code, _, err = h.run_main(h.load("triage_prefilter"), [
+                "--postings", path, "--config", CONFIG, "--master", MASTER, "--jobs-folder", tmp, "--out", out])
+            self.assertEqual(code, 0, err)
+            pf = json.load(open(os.path.join(out, "prefilter.json"), encoding="utf-8"))
+            commute = {r["id"]: r["commute"] for r in pf["rows"]}
+            self.assertEqual(commute["p-near"], "near")
+            self.assertEqual(commute["p-train"], "train")
+            self.assertEqual(commute["p-far"], "far")
+            self.assertEqual(commute["p-district"], "near")
+        finally:
+            shutil.rmtree(tmp, True)
+
 # ---------------------------------------------------------------- track.py (application tracker)
 
 class TrackTest(Tmp):
@@ -627,6 +652,103 @@ class CareersTest(Tmp):
         self.assertEqual((lv["mode"], lv["posted"]), ("Hybrid", "2026-01-01"))
         code, out, _ = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
         self.assertIn("total new postings: 0", out)
+
+    def test_lists_location_drops_and_warns_on_an_empty_listing(self):
+        code, out, err = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
+        self.assertIn("by location 1", out)
+        with open(os.path.join(self.tmp, "location-filtered.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read().splitlines(), ["Acme\tLondon, UK\tSoftware Engineer"])
+        self.assertNotIn("listed no positions", out)
+        self.fc.get = lambda url, timeout=30: json.dumps({"jobs": []} if "greenhouse" in url else [])
+        code, out, err = h.run_main(self.fc, ["--config", CONFIG, "--out", self.tmp])
+        self.assertIn("listed no positions", out)
+
+    def test_title_role_wordings_are_one_role(self):
+        for target in ("Senior Software Engineer", "Software Developer", "Software Development Engineer"):
+            pats = self.fc.derive_title_matchers([target])
+            for title in ("Software Engineer", "Software Developer", "R&D Software Development", "SW Development Engineer",
+                          "Director, Software Engineering"):
+                self.assertTrue(any(p.search(title) for p in pats), (target, title))
+            self.assertFalse(any(p.search("Software Sales Manager") for p in pats), target)
+        pats = self.fc.derive_title_matchers(["AI Engineer", "Software Development Engineer"])
+        self.assertTrue(any(p.search("AI Developer") for p in pats))
+        self.assertFalse(any(p.search("AI Instructor") for p in pats))
+        self.assertFalse(any(p.search("Business Development Manager") for p in pats))
+
+    def test_title_wordings_across_professions(self):
+        cases = {
+            "Product Manager": ["Senior Product Manager", "Product Management Lead"],
+            "QA Engineer": ["Quality Assurance Engineer", "QA Developer"],
+            "Frontend Developer": ["Front-End Engineer", "Front End Developer"],
+            "Full Stack Developer": ["Fullstack Engineer", "Full-Stack Developer"],
+            "Data Analyst": ["Data Analytics Specialist", "Data Analysis Lead"],
+            "HR Manager": ["Human Resources Manager"],
+            "DevOps Engineer": ["Dev Ops Engineer"],
+            "System Administrator": ["Systems Admin", "System Administration"],
+            "Machine Learning Engineer": ["ML Engineer"],
+            "Business Development Manager": ["BizDev Manager"],
+        }
+        for target, titles in cases.items():
+            pats = self.fc.derive_title_matchers([target])
+            for title in titles:
+                self.assertTrue(any(p.search(title) for p in pats), (target, title))
+            self.assertFalse(any(p.search("Office Cleaner") for p in pats), target)
+        product = self.fc.derive_title_matchers(["Product Manager"])
+        self.assertFalse(any(p.search("Product Designer") for p in product))
+        self.assertTrue(self.fc._term_pattern("software developer").search("SW Engineer"))
+        self.assertFalse(self.fc._term_pattern("engineer").search("Developer"))
+
+    def test_title_abbreviations_match_both_ways(self):
+        def matches(target, title):
+            return any(p.search(title) for p in self.fc.derive_title_matchers([target]))
+        for target, title in [("Senior Product Manager", "Senior PM"), ("PM", "Product Manager"), ("PM", "Project Management Lead"),
+                              ("SRE", "Site Reliability Engineer"), ("Site Reliability Engineer", "Senior SRE"),
+                              ("Software Engineer", "SWE II"), ("Database Administrator", "DBA")]:
+            self.assertTrue(matches(target, title), (target, title))
+        self.assertFalse(matches("Product Manager", "Product Designer"))
+        self.assertFalse(matches("Software Engineer", "Senior PM"))
+        self.assertTrue(self.fc._term_pattern("product manager").search("PM, Platform"))
+
+    def test_personal_alias_and_city_files_extend_the_shipped_ones(self):
+        h.write('{"same_words": [["sw", "firmware"]], "abbreviations": {"fae": ["field application engineer"]}}',
+                os.path.join(self.tmp, "title-aliases.json"))
+        h.write('{"cities": [["kibbutz example"]]}', os.path.join(self.tmp, "israel-cities.json"))
+        pats = self.fc.derive_title_matchers(["Software Engineer", "FAE"], [], self.tmp)
+        for title in ("Firmware Engineer", "SW Developer", "Field Application Engineer"):
+            self.assertTrue(any(p.search(title) for p in pats), title)
+        cities = self.fc.israeli_cities(self.tmp)
+        self.assertTrue(self.fc.in_place("Kibbutz Example", ["israel"], cities))
+        self.assertTrue(self.fc.in_place("Haifa", ["israel"], cities))
+        h.write("{not json", os.path.join(self.tmp, "title-aliases.json"))
+        with self.assertRaises(SystemExit) as stop:
+            self.fc.derive_title_matchers(["PM"], [], self.tmp)
+        self.assertIn("title-aliases.json", str(stop.exception))
+
+    def test_whatsapp_reads_cities_from_the_shared_file(self):
+        extract = h.load("import_whatsapp").extract_location
+        for text, city in [("משרה בתל-אביב", "Tel Aviv"), ('משרדים בת"א', "Tel Aviv"), ("Office in Petach Tikva", "Petah Tikva"),
+                           ("בכפר-סבא", "Kfar Saba"), ("Based in Ra'anana", "Ra'anana"), ("Yoqneam site", "Yokneam")]:
+            self.assertIn(city, extract(text), text)
+        for text in ("תא דלק", "מיקום: לא צוין"):
+            self.assertEqual(extract(text), "", text)
+
+    def test_location_spellings(self):
+        places = ["israel", "Ra'anana", "Tel Aviv"]
+        for location in ("", "Tel-Aviv", "Raanana", "Ra\u2019anana", "TLV", "TLV - ISR", "ISR-Tel Aviv University", "IL"):
+            self.assertTrue(self.fc.in_place(location, places), location)
+        for location in ("Chicago, IL", "London, UK", "2 Locations"):
+            self.assertFalse(self.fc.in_place(location, places), location)
+        # any Israeli city, whatever the user's own config lists
+        for location in ("PETACH-TIKVA", "Herzeliya Pituach", "Kfar Sava", "Yoqneam Illit", "Ra\u2019anana",
+                         "Rosh Ha'Ayin", "כפר-סבא", "בחיפה", "ראשון לציון"):
+            self.assertTrue(self.fc.in_place(location, places), location)
+        for location in ("Lodz, Poland", "Comer, Italy", "Holonix, US", "Haifax"):
+            self.assertFalse(self.fc.in_place(location, places), location)
+        cities = ["Petah Tikva", "Lod"]
+        self.assertTrue(self.fc.in_place("PETAH TIKVA", places, cities))
+        self.assertFalse(self.fc.in_place("Lodz, Poland", places, cities))
+        self.assertEqual(self.fc.with_israel("Herzliya, il", "il"), "Herzliya, il, Israel")
+        self.assertEqual(self.fc.with_israel("Chicago, IL", "US"), "Chicago, IL")
 
     def test_one_company(self):
         h.run_main(self.fc, ["--config", CONFIG, "--company", "beta labs", "--out", self.tmp])

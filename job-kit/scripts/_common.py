@@ -61,6 +61,79 @@ def place(s):
     return re.sub(r"[^a-z\u0590-\u05ff]+", "", (s or "").lower())
 
 
+_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
+
+
+def _read_data_files(name, jobs_folder=None):
+    """The skill's data/<name> and the user's <jobs folder>/<name>, in that order. A broken file stops the run."""
+    paths = [os.path.join(_DATA, name)]
+    if jobs_folder:
+        paths.append(os.path.join(jobs_folder, name))
+    out = []
+    for path in paths:
+        if path != paths[0] and not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                raise ValueError("expected a JSON object")
+        except (OSError, ValueError) as e:
+            sys.exit(f"cannot read {path}: {e}")
+        out.append(data)
+    return out
+
+
+def israel_city_spellings(jobs_folder=None):
+    """Every spelling of every Israeli city in israel-cities.json, the user's additions included."""
+    return tuple(name for data in _read_data_files("israel-cities.json", jobs_folder)
+                 for row in data.get("cities", []) for name in row if name)
+
+
+def cities_in_text(text, jobs_folder=None):
+    """The Israeli cities a free text names, by their shown names, in israel-cities.json order."""
+    data = _read_data_files("israel-cities.json", jobs_folder)
+    skip = {name for d in data for name in d.get("not_in_free_text", [])}
+    plain = re.sub(r"['\u2018\u2019`\u05f3]", "", (text or "").lower())
+    found = []
+    for row in (row for d in data for row in d.get("cities", []) if row):
+        for name in row:
+            words = re.sub(r"['\u2019]", "", name.lower()).split()
+            if name.lower() in skip or not words:
+                continue
+            body = r"[\s\-\u05be]*".join(map(re.escape, words))
+            # Hebrew attaches "in", "to", "the" and "and" to the city name.
+            if re.search(rf"(?<!\w)[בלהומ]{{0,2}}{body}(?!\w)", plain):
+                if row[0] not in found:
+                    found.append(row[0])
+                break
+    return found
+
+
+def title_aliases(jobs_folder=None):
+    """title-aliases.json merged with the user's: a group that shares a word with a shipped one extends it."""
+    out = {"role_families": [], "same_words": [], "abbreviations": {}}
+    for data in _read_data_files("title-aliases.json", jobs_folder):
+        for key in ("role_families", "same_words"):
+            for row in data.get(key, []):
+                words = [str(w).lower() for w in row]
+                group = next((g for g in out[key] if set(g) & set(words)), None)
+                if group is None:
+                    out[key].append(words)
+                else:
+                    group.extend(w for w in words if w not in group)
+        for short, fulls in data.get("abbreviations", {}).items():
+            known = out["abbreviations"].setdefault(short.lower(), [])
+            known.extend(f.lower() for f in fulls if f.lower() not in known)
+    return out
+
+
+def place_key(text):
+    """One spelling per place: "Petah-Tikva" and "petah tikva" compare equal."""
+    plain = re.sub(r"['\u2018\u2019`\u05f3\u05f4\"]", "", (text or "").lower())
+    return " ".join(re.sub(r"[-\u2013\u2014\u05be_]", " ", plain).split())
+
+
 def _read_json_dict(path):
     if not path or not os.path.isfile(path):
         return {}

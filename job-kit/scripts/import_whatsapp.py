@@ -21,7 +21,7 @@ import urllib.parse
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import refuse_inside_skill
+from _common import cities_in_text, place_key, refuse_inside_skill
 import postings_io
 
 # Invisible directional / BOM characters WhatsApp inserts around timestamps and RTL text.
@@ -67,30 +67,7 @@ _JOB_SIGNALS_RE = re.compile(
     r")"
 )
 
-# Map Hebrew & English city names to canonical English names (additional cities loaded from data/israel-rail.md).
-_CITY_PATTERNS = [
-    (r"(?:תל[\s\-]?אביב|ת\"א|ת״א|\btel[\s\-]?aviv\b|\btlv\b)", "Tel Aviv"),
-    (r"(?:הרצליה|\bherzliya\b|\bherzelia\b)", "Herzliya"),
-    (r"(?:רעננה|\bra'?anana\b)", "Ra'anana"),
-    (r"(?:פתח[\s\-]?תקווה|פ\"ת|פ״ת|\bpetah[\s\-]?tikva\b|\bpetach[\s\-]?tikva\b)", "Petah Tikva"),
-    (r"(?:רמת[\s\-]?גן|\bramat[\s\-]?gan\b)", "Ramat Gan"),
-    (r"(?:חיפה|\bhaifa\b)", "Haifa"),
-    (r"(?:יקנעם|\byokneam\b)", "Yokneam"),
-    (r"(?:ירושלים|\bjerusalem\b)", "Jerusalem"),
-    (r"(?:רחובות|\brehovot\b)", "Rehovot"),
-    (r"(?:כפר[\s\-]?סבא|\bkfar[\s\-]?saba\b)", "Kfar Saba"),
-    (r"(?:הוד[\s\-]?השרון|\bhod[\s\-]?hasharon\b)", "Hod HaSharon"),
-    (r"(?:נתניה|\bnetanya\b)", "Netanya"),
-    (r"(?:לוד|\blod\b)", "Lod"),
-    (r"(?:רמלה|\bramla\b)", "Ramla"),
-    (r"(?:אשקלון|\bashkelon\b)", "Ashkelon"),
-    (r"(?:שדרות|\bsderot\b)", "Sderot"),
-    (r"(?:קיסריה|\bcaesarea\b)", "Caesarea"),
-    (r"(?:מודיעין|\bmodi'?in\b)", "Modi'in"),
-    (r"(?:חולון|\bholon\b)", "Holon"),
-    (r"(?:בני[\s\-]?ברק|\bbnei[\s\-]?brak\b)", "Bnei Brak"),
-]
-
+# City spellings live in data/israel-cities.json; station cities are added from data/israel-rail.md.
 _RAIL_CITIES_CACHE = None
 
 
@@ -256,13 +233,9 @@ def extract_company(body):
 
 
 def extract_location(body):
-    found = []
-    for pat, canon in _CITY_PATTERNS:
-        if re.search(pat, body, re.I):
-            if canon not in found:
-                found.append(canon)
+    found = cities_in_text(body)
     for city in _rail_cities():
-        if city not in found and re.search(r"\b" + re.escape(city) + r"\b", body, re.I):
+        if place_key(city) not in {place_key(f) for f in found} and re.search(r"\b" + re.escape(city) + r"\b", body, re.I):
             found.append(city)
     if found:
         return ", ".join(found[:3])

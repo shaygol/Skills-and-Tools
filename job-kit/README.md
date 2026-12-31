@@ -31,6 +31,7 @@ Every claim is checked against your master resume. The skill never invents numbe
 | `scripts/update_skill.py` | Maintenance: checks for and applies `job-kit` updates (git fast-forward for clones, or tarball update + `VERSION` stamp for URL/standalone installs) |
 | `scripts/rail_reach.py` | One-time setup: cities reachable from home by a direct train, from `data/israel-rail.md` |
 | `data/israel-rail.md` | Generic Israel Railways stations and lines (no personal data) |
+| `data/title-aliases.json`, `data/israel-cities.json` | Job-title wordings and Israeli city spellings the careers filter treats as the same; files of the same names in the jobs folder add to them |
 | `data/israel-companies.json` | Generic catalog of Israeli tech company office addresses, public hybrid notes, and live-verified ATS endpoints |
 | `LICENSE` | MIT License |
 | `scripts/migrate_match_names.py` | One-time migration: renames the match values of older results to High / Medium / Low, with a backup |
