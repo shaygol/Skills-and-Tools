@@ -43,12 +43,16 @@ nearby_cities, train_cities), and, if keywords are set (per company, or `careers
 all), when the title contains one of them. Job IDs are prefixed by system ("gh-123") so they never
 clash with LinkedIn IDs. Rerunning skips IDs already saved. Positions in the right place that only the title
 filter dropped are counted, and listed in title-filtered.txt in the output folder (rewritten on every run).
+Positions the location filter dropped are listed the same way in location-filtered.txt. Spelling variants
+such as "Tel-Aviv", "Petach Tikva", "TLV", "ISR" and Hebrew names count as Israel, for every
+Israeli city, not only the ones in the config.
 """
 import argparse, html, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import postings_io
-from _common import curl_fallback, load_policies, parse_config, refuse_inside_skill
+from _common import (curl_fallback, israel_city_spellings, load_policies, parse_config, place_key, refuse_inside_skill,
+                     title_aliases)
 
 UA = "job-kit-triage/1.0 (personal job search)"
 PREFIX = {"greenhouse": "gh", "lever": "lv", "ashby": "ab", "smartrecruiters": "sr", "comeet": "cm", "workday": "wd", "oracle": "or", "phenom": "ph"}
@@ -108,6 +112,38 @@ def mode_of(*vals):
     return ""
 
 
+# --- location
+
+LOCATION_DROPPED_NAME = "location-filtered.txt"
+
+
+def with_israel(where, country):
+    """The system's own country field decides: a location of an Israeli posting always says Israel."""
+    if str(country or "").upper() in ("IL", "ISRAEL") and "israel" not in where.lower():
+        return f"{where}, Israel".strip(", ")
+    return where
+
+
+def israeli_cities(jobs_folder=None):
+    """For careers pages that name a city and no country: israel-cities.json and the catalog companies' offices."""
+    offices = {city for e in load_policies(jobs_folder).values() if isinstance(e, dict) for city in e.get("cities") or {}}
+    return sorted(offices | set(israel_city_spellings(jobs_folder)))
+
+
+def in_place(location, places, cities=None):
+    """Whether a posting's location is in Israel or one of `places`. An empty location is kept."""
+    loc = place_key(location)
+    # "il" counts only as the whole location: in "Chicago, IL" it is Illinois.
+    if not loc or loc == "il" or re.search(r"\b(isr|tlv)\b", loc):
+        return True
+    if any(p and place_key(p) in loc for p in places):
+        return True
+    cities = israel_city_spellings() if cities is None else cities
+    # Whole words only: "Lod" must not keep "Lodz".
+    # Hebrew attaches "in", "to" and "the" to the city name, so those prefixes are allowed.
+    return any(re.search(rf"(?<!\w)[בלהו]?{re.escape(place_key(c))}(?!\w)", loc) for c in cities)
+
+
 # --- one function per system: each returns a list of dicts with id, title, location, mode, posted, link, description
 
 def greenhouse(c):
@@ -127,7 +163,7 @@ def lever(c):
             parts.append(l.get("text", "") + "\n" + text_of(l.get("content")))
         parts.append(j.get("additionalPlain") or text_of(j.get("additional")))
         posted = time.strftime("%Y-%m-%d", time.gmtime(j["createdAt"] / 1000)) if j.get("createdAt") else ""
-        out.append({"id": j["id"], "title": j.get("text", ""), "location": cat.get("location", ""),
+        out.append({"id": j["id"], "title": j.get("text", ""), "location": with_israel(cat.get("location", ""), j.get("country")),
                     "mode": mode_of(j.get("workplaceType"), cat.get("location")), "posted": posted,
                     "link": j.get("hostedUrl", ""), "description": "\n\n".join(p for p in parts if p)})
     return out
@@ -156,6 +192,7 @@ def smartrecruiters(c, keep, strict=False):
         for j in content:
             loc = j.get("location") or {}
             where = ", ".join(x for x in (loc.get("city"), loc.get("country")) if x)
+            where = with_israel(where, loc.get("country"))
             item = {"id": j["id"], "title": j.get("name", ""), "location": where,
                     "mode": "Remote" if loc.get("remote") else mode_of(loc.get("hybrid") and "hybrid"),
                     "posted": (j.get("releasedDate") or "")[:10],
@@ -183,6 +220,7 @@ def comeet(c):
     for j in d:
         loc = j.get("location") or {}
         where = loc.get("name") or ", ".join(x for x in (loc.get("city"), loc.get("country")) if x)
+        where = with_israel(where, loc.get("country"))
         desc = "\n\n".join(f"{x.get('name', '')}\n{text_of(x.get('value'))}" for x in (j.get("details") or []))
         out.append({"id": j.get("uid", ""), "title": j.get("name", ""), "location": where,
                     "mode": mode_of(j.get("workplace_type")), "posted": (j.get("time_updated") or "")[:10],
@@ -204,12 +242,25 @@ def workday(c, keep, known):
         key, _, ids = c["facet"].partition("=")
         applied = {key.strip(): [i.strip() for i in ids.split("|") if i.strip()]}
     out, offset, total, seen = [], 0, None, set()
+
+    def listing(facets, offset, text):
+        return json.loads(post_json(f"{api}/jobs", {"appliedFacets": facets, "limit": 20, "offset": offset, "searchText": text}))
+
     try:
         while total is None or offset < total:
-            d = json.loads(post_json(f"{api}/jobs", {"appliedFacets": applied, "limit": 20, "offset": offset,
-                                                      "searchText": "" if applied else "Israel"}))
+            d = listing(applied, offset, "" if applied else "Israel")
             if total is None:  # the total is only reliable on the first page
                 total = d.get("total", 0)
+                if not total and not applied:
+                    # Some sites write "ISR-Tel Aviv", so the text search finds nothing: pick their Israel locations.
+                    found = location_facets(listing({}, 0, "").get("facets", []))
+                    for key, leaves in found.items():
+                        ids = [i for i, name, _ in leaves if re.search(r"israel|^isr\b", str(name), re.I)]
+                        if ids:
+                            applied = {key: ids}
+                            d = listing(applied, 0, "")
+                            total = d.get("total", 0)
+                            break
             page = d.get("jobPostings") or []
             paths = [j.get("externalPath", "") for j in page]
             if not page or set(paths) <= seen:  # past the end Workday repeats the first page
@@ -220,7 +271,9 @@ def workday(c, keep, known):
                 jid = ((j.get("bulletFields") or [""])[0] or path.rsplit("_", 1)[-1] or path).strip()
                 item = {"id": jid, "title": j.get("title", ""), "location": "Israel" if applied else j.get("locationsText", ""),
                         "mode": "", "posted": "", "link": f"https://{host}/{site}{path}", "description": ""}
-                if f"{PREFIX['workday']}-{jid}" in known or not keep(item):
+                # "2 Locations" names no place: let the posting's own country decide below.
+                unnamed = re.fullmatch(r"\d+ Locations", item["location"])
+                if not keep({**item, "location": ""} if unnamed else item) or f"{PREFIX['workday']}-{jid}" in known:
                     continue
                 info = json.loads(get(api + path)).get("jobPostingInfo") or {}
                 country = (info.get("jobRequisitionLocation") or {}).get("country") or info.get("country") or {}
@@ -235,6 +288,7 @@ def workday(c, keep, known):
                 out.append(item)
             offset += 20
     except OSError as e:  # blocked half way: keep what was read; the rerun fetches the rest
+        c["_stopped"] = True
         print(f"[{c['name']}] stopped: {e}; kept {len(out)} read so far, run again later for the rest")
     return out
 
@@ -269,7 +323,7 @@ def oracle(c, keep, known, strict=False):
             item = {"id": jid, "title": j.get("Title", ""), "location": where, "mode": mode_of(j.get("WorkplaceType")),
                     "posted": j.get("PostedDate", ""), "description": "",
                     "link": f"https://{host}/hcmUI/CandidateExperience/en/sites/{c.get('slug') or 'careers'}/job/{jid}"}
-            if j.get("PrimaryLocationCountry") not in (None, "", "IL") or f"{PREFIX['oracle']}-{jid}" in known or not keep(item):
+            if j.get("PrimaryLocationCountry") not in (None, "", "IL") or not keep(item) or f"{PREFIX['oracle']}-{jid}" in known:
                 continue
             det = json.loads(get(f"{api}/recruitingCEJobRequisitionDetails?expand=all&onlyData=true"
                                  f"&finder=ById;Id=%22{urllib.parse.quote(jid)}%22,siteNumber={site}"))
@@ -315,7 +369,7 @@ def phenom(c, keep, known, strict=False):
                 "posted": (j.get("postedDate") or "")[:10], "link": link,
                 "description": text_of(j.get("descriptionTeaser")),
             }
-            if not jid or f"{PREFIX['phenom']}-{jid}" in known or not keep(item):
+            if not jid or not keep(item) or f"{PREFIX['phenom']}-{jid}" in known:
                 continue
             try:
                 page_html = get(link, accept="text/html")
@@ -343,7 +397,7 @@ _LEVEL_WORDS = {
     "head", "director", "vp", "chief", "manager", "mgr", "i", "ii", "iii", "iv", "v",
 }
 _ROLE_WORDS = {
-    "engineer", "engineering", "developer", "dev", "programmer", "architect", "architecture",
+    "engineer", "engineering", "development", "developer", "dev", "programmer", "architect", "architecture",
     "specialist", "analyst", "scientist", "researcher", "consultant", "technician",
     "admin", "administrator", "member", "technical", "tech",
 }
@@ -353,51 +407,106 @@ _BROAD_WORDS = {
 }
 
 
-def _term_pattern(term):
-    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(term) + r"(?![A-Za-z0-9])", re.I)
+# Job boards write one role or field in several ways; data/title-aliases.json lists them, and the user's own
+# title-aliases.json in the jobs folder adds to it. Add a line when title-filtered.txt shows a new wording.
+_BUILDER_ROLES = ("engineer", "developer", "dev")
 
 
-def derive_title_matchers(titles, extra_keywords=None):
+def _abbreviation_bodies(words, aliases):
+    """Extra regex bodies for a term that is an abbreviation, or has one."""
+    term = " ".join(words)
+    bodies = [_term_body(full.split(), aliases) for full in aliases["abbreviations"].get(term, ())]
+    for short, fulls in aliases["abbreviations"].items():
+        if any(re.fullmatch(_term_body(full.split(), aliases), term, re.I) for full in fulls):
+            bodies.append(re.escape(short))
+    return bodies
+
+
+def _phrase_re(words, aliases):
+    """A regex for a phrase: words may be joined by a space or a hyphen, and same-meaning spellings match."""
+    text, parts, i = " ".join(words), [], 0
+    words = text.replace("-", " ").split()
+    groups = sorted(((spelling.split(), group) for group in aliases["same_words"] for spelling in group),
+                    key=lambda g: -len(g[0]))
+    while i < len(words):
+        for spelling, group in groups:
+            if words[i:i + len(spelling)] == spelling:
+                parts.append("(?:" + "|".join(r"[\s-]*".join(map(re.escape, g.split())) for g in group) + ")")
+                i += len(spelling)
+                break
+        else:
+            parts.append(re.escape(words[i]))
+            i += 1
+    return r"[\s-]+".join(parts)
+
+
+def _role_re(word, aliases):
+    group = next((g for g in aliases["role_families"] if word in g), None)
+    return "(?:" + "|".join(map(re.escape, sorted(group, key=len, reverse=True))) + ")" if group else None
+
+
+def _bounded(body):
+    return r"(?<![A-Za-z0-9])" + body + r"(?![A-Za-z0-9])"
+
+
+def _term_body(words, aliases):
+    """The regex body for a term; in a phrase the closing role word matches its whole family."""
+    role = _role_re(words[-1], aliases) if len(words) >= 2 else None
+    return _phrase_re(words[:-1], aliases) + r"[\s-]+" + role if role else _phrase_re(words, aliases)
+
+
+def _term_pattern(term, jobs_folder=None):
+    words = term.lower().split()
+    if not words:
+        return re.compile(_bounded(re.escape(term)), re.I)
+    aliases = title_aliases(jobs_folder)
+    bodies = [_term_body(words, aliases), *_abbreviation_bodies(words, aliases)]
+    return re.compile(_bounded("(?:" + "|".join(bodies) + ")"), re.I)
+
+
+def derive_title_matchers(titles, extra_keywords=None, jobs_folder=None):
     """Derive boundary-safe regex matchers from target_titles + extra_keywords without matching noisy words."""
-    pats, seen = [], set()
+    pats, seen, aliases = [], set(), title_aliases(jobs_folder)
 
-    def add_pat(raw_re):
+    def add_pat(body):
+        raw_re = _bounded(body)
         if raw_re not in seen:
             seen.add(raw_re)
             pats.append(re.compile(raw_re, re.I))
 
-    def add_term(term):
-        t = term.strip().lower()
-        if not t:
-            return
-        add_pat(r"(?<![A-Za-z0-9])" + re.escape(t) + r"(?![A-Za-z0-9])")
-
     for title in (titles or []):
-        toks = re.findall(r"[A-Za-z0-9][A-Za-z0-9+#.-]*", str(title).lower())
+        toks = re.findall(r"[A-Za-z0-9][A-Za-z0-9+#.&-]*", str(title).lower())
         if not toks:
             continue
         # 1. Single-token niche/domain terms
         for tok in toks:
             if len(tok) >= 2 and tok not in _LEVEL_WORDS and tok not in _ROLE_WORDS and tok not in _BROAD_WORDS:
-                add_term(tok)
-        # 2. Core phrase stripped of leading/trailing level words
+                add_pat(_phrase_re([tok], aliases))
+        # 2. Core phrase stripped of leading/trailing level words. A closing "manager" is the role, not a level.
         core = list(toks)
-        while len(core) > 1 and core[0] in _LEVEL_WORDS:
+        while len(core) > 1 and core[0] in _LEVEL_WORDS | {"of"}:
             core.pop(0)
-        while len(core) > 1 and core[-1] in _LEVEL_WORDS and core != ["technical", "lead"]:
+        while len(core) > 1 and core[-1] in _LEVEL_WORDS - {"manager", "mgr"} and core != ["technical", "lead"]:
             core.pop()
-        if len(core) >= 2:
-            if core in (["software", "engineer"], ["software", "developer"], ["sw", "engineer"]):
-                add_pat(r"(?<![A-Za-z0-9])(?:software|sw)\s+(?:development\s+)?(?:engineer|developer|dev)(?![A-Za-z0-9])")
-            elif core in (["technical", "lead"], ["tech", "lead"]):
-                add_pat(r"(?<![A-Za-z0-9])(?:technical|tech)\s+lead(?:er)?(?![A-Za-z0-9])")
-            else:
-                if len(core) >= 3 and core[-1] in ("engineer", "developer", "dev"):
-                    core = core[:-1]
-                add_pat(r"(?<![A-Za-z0-9])" + r"\s+".join(re.escape(w) for w in core) + r"(?![A-Za-z0-9])")
+        for body in _abbreviation_bodies(core, aliases):
+            add_pat(body)
+        if len(core) < 2:
+            continue
+        builds = core[-1] in _BUILDER_ROLES
+        if core in (["technical", "lead"], ["tech", "lead"]):
+            add_pat(r"(?:technical|tech)\s+lead(?:er)?")
+        elif builds and core[0] in ("software", "sw") and core[1:-1] in ([], ["development"]):
+            add_pat(_term_body(["software", core[-1]], aliases))
+        elif builds and len(core) >= 3:
+            add_pat(_phrase_re(core[:-1], aliases))  # a longer title matches without its role word
+        else:
+            add_pat(_term_body(core, aliases))
 
     for kw in (extra_keywords or []):
-        add_term(str(kw))
+        words = str(kw).lower().split()
+        if words:
+            for body in (_term_body(words, aliases), *_abbreviation_bodies(words, aliases)):
+                add_pat(body)
     return pats
 
 
@@ -481,6 +590,16 @@ def write_dropped(out, dropped):
         for name in sorted(dropped, key=str.lower):
             for title in sorted(dropped[name].values(), key=str.lower):
                 f.write(f"{name}\t{title}\n")
+    return path
+
+
+def write_location_dropped(out, moved):
+    """List the positions the location filter dropped, so a spelling it misses shows up. `moved`: {company: {id: (location, title)}}."""
+    path = os.path.join(out, LOCATION_DROPPED_NAME)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        for name in sorted(moved, key=str.lower):
+            for location, title in sorted(moved[name].values()):
+                f.write(f"{name}\t{location}\t{title}\n")
     return path
 
 
@@ -577,9 +696,11 @@ def main():
         derived_pats = derive_title_matchers(
             config_value(a.config, "target_titles"),
             config_value(a.config, "extra_keywords"),
+            os.path.dirname(os.path.abspath(a.config)),
         )
+    cities = israeli_cities(os.path.dirname(os.path.abspath(a.config)) if a.config else None)
     total = 0
-    dropped = {}
+    dropped, moved = {}, {}
     known = postings_io.known_ids(a.out)
     for c in comps:
         if c.get("_no_public_api"):
@@ -591,20 +712,25 @@ def main():
             continue
         co_kw = [k.strip().lower() for k in c.get("keywords", "").split(",") if k.strip()]
         if co_kw:
-            title_pats = [_term_pattern(k) for k in co_kw]
+            title_pats = [_term_pattern(k, a.config and os.path.dirname(os.path.abspath(a.config))) for k in co_kw]
         elif gkw:
-            title_pats = [_term_pattern(k) for k in gkw]
+            title_pats = [_term_pattern(k, os.path.dirname(os.path.abspath(a.config))) for k in gkw]
         else:
             title_pats = derived_pats
         missed = dropped.setdefault(c["name"], {})
 
+        elsewhere = moved.setdefault(c["name"], {})
+        listed = set()
+
         def keep(j):
-            loc = (j["location"] or "").lower()
-            in_place = not loc or any(p and p in loc for p in places) or j["mode"] == "Remote" and "israel" in loc
-            if in_place and title_pats and not any(p.search(j["title"]) for p in title_pats):
+            listed.add(j["id"])
+            if not in_place(j["location"], places, cities):
+                elsewhere[j["id"]] = (" ".join(j["location"].split()), " ".join(j["title"].split()))
+                return False
+            if title_pats and not any(p.search(j["title"]) for p in title_pats):
                 missed[j["id"]] = " ".join(j["title"].split())
                 return False
-            return in_place
+            return True
 
         try:
             if system == "smartrecruiters":
@@ -627,12 +753,18 @@ def main():
             known.add(save(a.out, c["name"], system, j))
             new += 1
         total += new
-        print(f"[{c['name']}] {system}: kept {len(jobs)}, new {new}, dropped by title {len(missed)}")
+        print(f"[{c['name']}] {system}: kept {len(jobs)}, new {new}, dropped by title {len(missed)}, by location {len(elsewhere)}")
+        if not listed and not c.pop("_stopped", False):
+            print(f"[{c['name']}] warning: the careers site listed no positions; check `id`, `token` and `facet` (--detect)")
     print(f"total new postings: {total}")
     path = write_dropped(a.out, dropped)
     n_dropped = sum(len(v) for v in dropped.values())
     if n_dropped:
         print(f"dropped by title: {n_dropped} (listed in {path}; add a missing term to extra_keywords in the config)")
+    path = write_location_dropped(a.out, moved)
+    n_moved = sum(len(v) for v in moved.values())
+    if n_moved:
+        print(f"dropped by location: {n_moved} (listed in {path})")
     if a.recheck:
         import recheck_open
         recheck_open.recheck(os.path.dirname(os.path.abspath(a.config)), "careers", a.config)

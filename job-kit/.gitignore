@@ -3,6 +3,8 @@
 private/
 job-kit.config.md
 companies.json
+/title-aliases.json
+/israel-cities.json
 company_policies.json
 connections.json
 private-terms.txt

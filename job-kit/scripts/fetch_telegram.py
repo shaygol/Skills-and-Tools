@@ -457,13 +457,15 @@ def main():
     title_matchers = None
     if a.config and not kw and not a.keep_all:
         import fetch_careers as fc
+        jobs_folder = os.path.dirname(os.path.abspath(a.config))
         gkw = [k.lower() for k in fc.config_value(a.config, "careers_keywords")]
         if gkw:
-            title_matchers = [fc._term_pattern(k) for k in gkw]
+            title_matchers = [fc._term_pattern(k, jobs_folder) for k in gkw]
         else:
             title_matchers = fc.derive_title_matchers(
                 fc.config_value(a.config, "target_titles"),
                 fc.config_value(a.config, "extra_keywords"),
+                jobs_folder,
             ) or None
     total_saved = 0
     for ch in channels:

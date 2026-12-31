@@ -69,6 +69,23 @@ class WorkdayOracleTest(unittest.TestCase):
         self.assertEqual(len(again), 1, "a rerun fetches only the posting that was not saved (Ireland), not the saved ones")
         self.assertIn("JR3", again[0])
 
+    def test_no_facet_reads_multi_location_postings_and_finds_isr_locations(self):
+        open(self.cfg, "w").write("city: Haifa\ncareers_keywords: [engineer]\ncompanies:\n"
+                                  "  - name: Nv\n    ats: workday\n    id: nv.wd5\n    token: Site\n")
+        def isr_only(url, body, timeout=30):
+            self.posts.append((url, body))
+            if body["searchText"] == "Israel":
+                return json.dumps({"total": 0, "jobPostings": []})
+            d = wd_list(body["offset"])
+            d["facets"][0]["values"][0]["values"].append({"id": "isr", "descriptor": "ISR-Tel Aviv", "count": 3})
+            return json.dumps(d)
+        self.fc.post_json = isr_only
+        out = os.path.join(self.tmp, "p")
+        code, so, err = h.run_main(self.fc, ["--config", self.cfg, "--out", out])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.posts[-1][1]["appliedFacets"], {"locations": ["isr"]})
+        self.assertEqual(sorted(r["id"] for r in h.load("postings_io").load(out)), ["wd-JR1", "wd-JR2"])
+
     def test_detect_workday_lists_location_facets(self):
         code, out, err = h.run_main(self.fc, ["--detect", "https://nv.wd5.myworkdayjobs.com/en-US/Site"])
         self.assertEqual(code, 0, err)
